@@ -145,7 +145,9 @@ class BrainSearchTest {
         watchRepo.save(null, "Duna", WatchKind.BOOK, null, emptyList())
 
         val listResults = fullSearch.search("detergente")
-        assertTrue(listResults.any { it is BrainItem.ListItem && it.name == "Mercado" })
+        val listItem = listResults.single { it is BrainItem.ListItem && it.name == "Mercado" }
+        assertEquals(LIST_SEARCH_DAY, listItem.day)
+        assertTrue(listItem.day != LocalDate.MIN)
 
         val debtResults = fullSearch.search("rennan")
         assertTrue(debtResults.any { it is BrainItem.DebtItem && it.debt.person == "Rennan" })

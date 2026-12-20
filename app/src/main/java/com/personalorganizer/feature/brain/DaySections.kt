@@ -25,12 +25,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,12 +82,14 @@ fun BrainDaySections(
     val debtsOnDay by remember(day) { container.debts.observeOn(day) }.collectAsState(initial = emptyList())
     val allDates by remember(day) { container.brainReminders.observeDatesOn(day) }.collectAsState(initial = emptyList())
     val datesOnDay = remember(allDates, day) { allDates.filter { it.daysUntil == 0 } }
-    val today = remember { container.logicalDay.today() }
-    val isFuture = day.isAfter(today)
-    var scheduledReminders by remember(day) { mutableStateOf<List<ReminderEntity>>(emptyList()) }
-    LaunchedEffect(day, isFuture) {
-        scheduledReminders = if (isFuture) container.brainReminders.dueOn(day) else emptyList()
+    var today by remember { mutableStateOf(container.logicalDay.today()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        today = container.logicalDay.today()
     }
+    val isFuture = day.isAfter(today)
+    val scheduledReminders by remember(day, isFuture) {
+        if (isFuture) container.brainReminders.observeDueOn(day) else flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
 
     BrainDaySectionsContent(
         day = day,
@@ -227,7 +231,7 @@ fun BrainDaySectionsContent(
                 count = datesOnDay.size,
             )
             datesOnDay.forEach { d ->
-                val suffix = d.age?.let { " (faz $it anos)" }.orEmpty()
+                val suffix = d.age?.let { " (${pluralStringResource(R.plurals.date_turns_years, it, it)})" }.orEmpty()
                 Text(
                     text = "★ ${d.title}$suffix",
                     style = MaterialTheme.typography.bodyMedium,
@@ -245,7 +249,7 @@ fun BrainDaySectionsContent(
             )
             finishedWatch.forEach { w ->
                 Text(
-                    text = "✓ Terminou: ${w.title}",
+                    text = stringResource(R.string.day_section_finished_item, w.title),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(vertical = 6.dp),
@@ -262,9 +266,17 @@ fun BrainDaySectionsContent(
             debtsOnDay.forEach { debt ->
                 val text = if (debt.paidEpochDay == day.toEpochDay()) {
                     if (debt.direction == DebtDirection.OWED_TO_ME) {
-                        "✓ ${debt.person} pagou ${formatMoney(debt.amountCents)}"
+                        stringResource(
+                            R.string.day_section_debt_paid_to_me,
+                            debt.person,
+                            formatMoney(debt.amountCents),
+                        )
                     } else {
-                        "✓ Você pagou ${formatMoney(debt.amountCents)} para ${debt.person}"
+                        stringResource(
+                            R.string.day_section_debt_paid_by_me,
+                            formatMoney(debt.amountCents),
+                            debt.person,
+                        )
                     }
                 } else {
                     val desc = debt.description?.let { " ($it)" }.orEmpty()

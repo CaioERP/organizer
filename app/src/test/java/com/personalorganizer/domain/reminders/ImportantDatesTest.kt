@@ -48,9 +48,9 @@ class ImportantDatesTest {
     }
 
     @Test
-    fun countdownLabels() {
-        assertEquals("hoje", ImportantDates.countdownLabel(0))
-        assertEquals("amanhã", ImportantDates.countdownLabel(1))
-        assertEquals("em 5 dias", ImportantDates.countdownLabel(5))
+    fun countdownValues() {
+        assertEquals(DateCountdown.Today, ImportantDates.countdown(0))
+        assertEquals(DateCountdown.Tomorrow, ImportantDates.countdown(1))
+        assertEquals(DateCountdown.InDays(5), ImportantDates.countdown(5))
     }
 }

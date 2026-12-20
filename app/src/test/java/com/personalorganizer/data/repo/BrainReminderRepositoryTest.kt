@@ -158,4 +158,25 @@ class BrainReminderRepositoryTest {
         assertEquals(58, inWindow.single().age)
         assertTrue(repo.observeDatesInAlertWindow(LocalDate.of(2026, 12, 21)).first().isEmpty())
     }
+
+    @Test
+    fun observeDueOn_emitsUpdatesForFutureDay() = runBlocking {
+        val futureDay = LocalDate.of(2026, 12, 25)
+        assertTrue(repo.observeDueOn(futureDay).first().isEmpty())
+
+        val id = repo.saveReminder(
+            id = null,
+            title = "Lembrete de Natal",
+            note = null,
+            repeat = Repeat.ONCE,
+            anchor = futureDay,
+            time = null,
+        )
+        val afterAdd = repo.observeDueOn(futureDay).first()
+        assertEquals(1, afterAdd.size)
+        assertEquals("Lembrete de Natal", afterAdd.single().title)
+
+        repo.deleteReminder(id)
+        assertTrue(repo.observeDueOn(futureDay).first().isEmpty())
+    }
 }

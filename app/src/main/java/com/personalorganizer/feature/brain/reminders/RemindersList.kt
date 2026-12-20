@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
 import com.personalorganizer.data.db.ReminderEntity
 import com.personalorganizer.data.repo.UpcomingDate
+import com.personalorganizer.domain.reminders.DateCountdown
 import com.personalorganizer.domain.reminders.ImportantDates
 import com.personalorganizer.domain.reminders.Repeat
 import com.personalorganizer.ui.theme.Palette
@@ -205,7 +207,7 @@ private fun ReminderRow(
                 )
                 if (overdueDays > 0) {
                     Text(
-                        text = "atrasado ${overdueDays}d",
+                        text = stringResource(R.string.reminder_overdue_days, overdueDays),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = Palette.flame,
                         modifier = Modifier
@@ -274,10 +276,15 @@ private fun ImportantDateRow(
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onBackground,
             )
+            val countdownText = when (val c = ImportantDates.countdown(date.daysUntil)) {
+                DateCountdown.Today -> stringResource(R.string.date_countdown_today)
+                DateCountdown.Tomorrow -> stringResource(R.string.date_countdown_tomorrow)
+                is DateCountdown.InDays -> pluralStringResource(R.plurals.date_countdown_in_days, c.days, c.days)
+            }
             val subtitleParts = buildList {
                 add(date.occurrence.format(SHORT_DATE_FMT))
-                add(ImportantDates.countdownLabel(date.daysUntil))
-                date.age?.let { add("faz $it anos") }
+                add(countdownText)
+                date.age?.let { add(pluralStringResource(R.plurals.date_turns_years, it, it)) }
             }
             Text(
                 text = subtitleParts.joinToString(" · "),

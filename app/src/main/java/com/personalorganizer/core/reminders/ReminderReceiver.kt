@@ -9,6 +9,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalTime
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -51,6 +53,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 when (action) {
                     BrainReminderScheduler.ACTION_BRAIN_DONE -> {
                         if (reminderId != null) {
+                            container.reminders.cancelBrainReminder(reminderId)
                             container.brainReminders.markDone(reminderId)
                             NotificationHelper.cancelBrainTimedNotification(context, reminderId)
                         }
@@ -58,6 +61,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     }
                     BrainReminderScheduler.ACTION_BRAIN_SKIP -> {
                         if (reminderId != null) {
+                            container.reminders.cancelBrainReminder(reminderId)
                             container.brainReminders.skip(reminderId)
                             NotificationHelper.cancelBrainTimedNotification(context, reminderId)
                         }
@@ -67,7 +71,11 @@ class ReminderReceiver : BroadcastReceiver() {
                         if (targetEpochDay != null && targetEpochDay != today.toEpochDay()) return
                         val reminder = reminderId?.let { container.brainReminders.getReminder(it) } ?: return
                         val dueEpoch = reminder.nextDueEpochDay ?: return
-                        if (dueEpoch <= today.toEpochDay()) {
+                        val dueDate = LocalDate.ofEpochDay(dueEpoch)
+                        val dueLogicalDay = reminder.minuteOfDay?.let { m ->
+                            ReminderPlanner.logicalDayForWallClock(dueDate, LocalTime.of(m / 60, m % 60))
+                        } ?: dueDate
+                        if (dueLogicalDay.toEpochDay() <= today.toEpochDay()) {
                             NotificationHelper.showBrainTimedReminder(context, reminder)
                         }
                         return

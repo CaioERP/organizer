@@ -28,7 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,11 +65,12 @@ fun DebtEditorSheet(
     ) -> Unit,
     onDelete: (Long) -> Unit = {},
 ) {
-    var direction by remember(editingDebt) {
+    val key = editingDebt?.id
+    var direction by rememberSaveable(key) {
         mutableStateOf(editingDebt?.direction ?: DebtDirection.OWED_TO_ME)
     }
-    var person by remember(editingDebt) { mutableStateOf(editingDebt?.person.orEmpty()) }
-    var amountText by remember(editingDebt) {
+    var person by rememberSaveable(key) { mutableStateOf(editingDebt?.person.orEmpty()) }
+    var amountText by rememberSaveable(key) {
         mutableStateOf(
             editingDebt?.let {
                 val reais = it.amountCents / 100
@@ -78,11 +79,11 @@ fun DebtEditorSheet(
             }.orEmpty(),
         )
     }
-    var description by remember(editingDebt) { mutableStateOf(editingDebt?.description.orEmpty()) }
-    var day by remember(editingDebt) {
+    var description by rememberSaveable(key) { mutableStateOf(editingDebt?.description.orEmpty()) }
+    var day by rememberSaveable(key) {
         mutableStateOf(editingDebt?.let { LocalDate.ofEpochDay(it.epochDay) } ?: today)
     }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showDeleteConfirm by rememberSaveable(key) { mutableStateOf(false) }
     val context = LocalContext.current
 
     val parsedCents = parseMoneyPtBr(amountText)?.takeIf { it > 0L }

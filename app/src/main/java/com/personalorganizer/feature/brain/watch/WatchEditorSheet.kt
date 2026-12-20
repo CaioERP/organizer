@@ -25,7 +25,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,11 +49,18 @@ fun WatchEditorSheet(
     onSave: (id: Long?, title: String, kind: WatchKind, note: String?, tags: List<String>) -> Unit,
     onDelete: (Long) -> Unit = {},
 ) {
-    var title by remember(editingItem) { mutableStateOf(editingItem?.title.orEmpty()) }
-    var kind by remember(editingItem) { mutableStateOf(editingItem?.kind ?: WatchKind.MOVIE) }
-    var note by remember(editingItem) { mutableStateOf(editingItem?.note.orEmpty()) }
-    var selectedTags by remember(editingItem, initialTags) { mutableStateOf(initialTags) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    val key = editingItem?.id
+    var title by rememberSaveable(key) { mutableStateOf(editingItem?.title.orEmpty()) }
+    var kind by rememberSaveable(key) { mutableStateOf(editingItem?.kind ?: WatchKind.MOVIE) }
+    var note by rememberSaveable(key) { mutableStateOf(editingItem?.note.orEmpty()) }
+    var selectedTags by rememberSaveable(
+        key,
+        stateSaver = listSaver(
+            save = { it },
+            restore = { it },
+        ),
+    ) { mutableStateOf(initialTags) }
+    var showDeleteConfirm by rememberSaveable(key) { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(

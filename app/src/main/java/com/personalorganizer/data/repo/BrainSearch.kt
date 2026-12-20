@@ -5,6 +5,8 @@ import com.personalorganizer.domain.reminders.ImportantDates
 import com.personalorganizer.feature.brain.BrainItem
 import java.time.LocalDate
 
+val LIST_SEARCH_DAY: LocalDate = LocalDate.MIN.plusDays(1)
+
 fun interface BrainSearchSource {
     suspend fun search(normalizedQuery: String): List<BrainItem>
 }
@@ -98,7 +100,7 @@ fun brainBSearchSources(
                     id = list.id,
                     name = list.name,
                     subtitle = matchingItem?.text,
-                    day = LocalDate.MIN,
+                    day = LIST_SEARCH_DAY,
                     sortKey = list.createdAt,
                 )
             } else {

@@ -257,4 +257,115 @@ class ReminderReceiverTest {
             shadowNotificationManager.allNotifications.first().extras.getString(Notification.EXTRA_TEXT),
         )
     }
+
+    @Test
+    fun timedBrainReminder_at0200_notifiesOnSameLogicalDay() = runBlocking {
+        val earlyMorning = LocalDateTime.of(2026, 12, 21, 2, 0).atZone(sp).toInstant()
+        val earlyContainer = object : AppContainer(
+            context = context,
+            clock = Clock.fixed(earlyMorning, sp),
+            zone = { sp },
+            db = db,
+            dataStore = container.settings.let {
+                PreferenceDataStoreFactory.create(
+                    scope = dsScope,
+                    produceFile = { File(tempFolder.newFolder(), "early_test.preferences_pb") },
+                )
+            },
+        ) {
+            override val reminders: ReminderScheduling = fakeScheduler
+        }
+        val logicalDec20 = LocalDate.of(2026, 12, 20)
+        earlyContainer.settings.completeOnboarding(logicalDec20)
+        val id = earlyContainer.brainReminders.saveReminder(
+            id = null,
+            title = "Remédio da madrugada",
+            note = null,
+            repeat = com.personalorganizer.domain.reminders.Repeat.ONCE,
+            anchor = LocalDate.of(2026, 12, 21),
+            time = java.time.LocalTime.of(2, 0),
+        )
+
+        ReminderReceiver.handleAction(
+            context = context,
+            container = earlyContainer,
+            action = BrainReminderScheduler.ACTION_BRAIN_TIMED,
+            targetEpochDay = logicalDec20.toEpochDay(),
+            reminderId = id,
+        )
+
+        val notifications = shadowNotificationManager.allNotifications
+        assertEquals(1, notifications.size)
+        assertEquals("Remédio da madrugada", notifications.single().extras.getString(Notification.EXTRA_TITLE))
+    }
+
+    @Test
+    fun timedBrainReminder_at1000_notifiesOnCivilDay() = runBlocking {
+        val morning = LocalDateTime.of(2026, 12, 21, 10, 0).atZone(sp).toInstant()
+        val morningContainer = object : AppContainer(
+            context = context,
+            clock = Clock.fixed(morning, sp),
+            zone = { sp },
+            db = db,
+            dataStore = PreferenceDataStoreFactory.create(
+                scope = dsScope,
+                produceFile = { File(tempFolder.newFolder(), "morning_test.preferences_pb") },
+            ),
+        ) {
+            override val reminders: ReminderScheduling = fakeScheduler
+        }
+        val dec21 = LocalDate.of(2026, 12, 21)
+        morningContainer.settings.completeOnboarding(dec21)
+        val id = morningContainer.brainReminders.saveReminder(
+            id = null,
+            title = "Reunião das 10h",
+            note = null,
+            repeat = com.personalorganizer.domain.reminders.Repeat.ONCE,
+            anchor = dec21,
+            time = java.time.LocalTime.of(10, 0),
+        )
+
+        ReminderReceiver.handleAction(
+            context = context,
+            container = morningContainer,
+            action = BrainReminderScheduler.ACTION_BRAIN_TIMED,
+            targetEpochDay = dec21.toEpochDay(),
+            reminderId = id,
+        )
+
+        val notifications = shadowNotificationManager.allNotifications
+        assertEquals(1, notifications.size)
+        assertEquals("Reunião das 10h", notifications.single().extras.getString(Notification.EXTRA_TITLE))
+    }
+
+    @Test
+    fun brainNotifications_checkBrainChannelImportance_notCheckInChannel() = runBlocking {
+        NotificationHelper.ensureChannels(context)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.getNotificationChannel(NotificationHelper.CHANNEL_CHECKIN).importance = NotificationManager.IMPORTANCE_NONE
+        nm.getNotificationChannel(NotificationHelper.CHANNEL_BRAIN).importance = NotificationManager.IMPORTANCE_DEFAULT
+
+        assertTrue(!NotificationHelper.hasNotificationPermission(context, NotificationHelper.CHANNEL_CHECKIN))
+        assertTrue(NotificationHelper.hasNotificationPermission(context, NotificationHelper.CHANNEL_BRAIN))
+
+        val id = container.brainReminders.saveReminder(
+            id = null,
+            title = "Brain ativo",
+            note = null,
+            repeat = com.personalorganizer.domain.reminders.Repeat.ONCE,
+            anchor = today,
+            time = java.time.LocalTime.of(21, 30),
+        )
+        val entity = container.brainReminders.getReminder(id)!!
+        NotificationHelper.showBrainTimedReminder(context, entity)
+        assertEquals(1, shadowNotificationManager.allNotifications.size)
+
+        nm.cancelAll()
+        nm.getNotificationChannel(NotificationHelper.CHANNEL_CHECKIN).importance = NotificationManager.IMPORTANCE_DEFAULT
+        nm.getNotificationChannel(NotificationHelper.CHANNEL_BRAIN).importance = NotificationManager.IMPORTANCE_NONE
+
+        NotificationHelper.showBrainTimedReminder(context, entity)
+        NotificationHelper.showBrainDailySummary(context, today.toEpochDay(), listOf("Item"))
+        assertTrue(shadowNotificationManager.allNotifications.isEmpty())
+    }
 }

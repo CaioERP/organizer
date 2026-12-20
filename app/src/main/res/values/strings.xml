@@ -372,4 +372,19 @@
     <string name="day_section_dates">Datas</string>
     <string name="day_section_finished">Terminados</string>
     <string name="day_section_debts">Acertos</string>
+    <string name="day_section_finished_item">✓ Terminou: %1$s</string>
+    <string name="day_section_debt_paid_to_me">✓ %1$s pagou %2$s</string>
+    <string name="day_section_debt_paid_by_me">✓ Você pagou %1$s para %2$s</string>
+    <string name="brain_search_lists_header">Listas</string>
+    <string name="reminder_overdue_days">atrasado %1$dd</string>
+    <string name="date_countdown_today">hoje</string>
+    <string name="date_countdown_tomorrow">amanhã</string>
+    <plurals name="date_countdown_in_days">
+        <item quantity="one">em %d dia</item>
+        <item quantity="other">em %d dias</item>
+    </plurals>
+    <plurals name="date_turns_years">
+        <item quantity="one">faz %d ano</item>
+        <item quantity="other">faz %d anos</item>
+    </plurals>
 </resources>

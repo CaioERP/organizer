@@ -30,8 +30,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,19 +57,26 @@ fun ImportantDateEditorScreen(
     container: AppContainer,
     onClose: () -> Unit,
 ) {
-    val today = remember { container.logicalDay.today() }
-    var title by remember { mutableStateOf("") }
-    var dayText by remember { mutableStateOf(today.dayOfMonth.toString()) }
-    var monthText by remember { mutableStateOf(today.monthValue.toString()) }
-    var yearText by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var alerts by remember { mutableStateOf(setOf(0, 3)) }
-    var saving by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    val today = rememberSaveable { container.logicalDay.today() }
+    var title by rememberSaveable(id) { mutableStateOf("") }
+    var dayText by rememberSaveable(id) { mutableStateOf(today.dayOfMonth.toString()) }
+    var monthText by rememberSaveable(id) { mutableStateOf(today.monthValue.toString()) }
+    var yearText by rememberSaveable(id) { mutableStateOf("") }
+    var note by rememberSaveable(id) { mutableStateOf("") }
+    var alerts by rememberSaveable(
+        id,
+        stateSaver = listSaver(
+            save = { it.toList() },
+            restore = { it.toSet() },
+        ),
+    ) { mutableStateOf(setOf(0, 3)) }
+    var loaded by rememberSaveable(id) { mutableStateOf(false) }
+    var saving by rememberSaveable(id) { mutableStateOf(false) }
+    var showDeleteConfirm by rememberSaveable(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(id) {
-        if (id != null) {
+        if (id != null && !loaded) {
             val existing = container.brainReminders.getDate(id) ?: return@LaunchedEffect
             title = existing.title
             dayText = existing.day.toString()
@@ -76,6 +84,7 @@ fun ImportantDateEditorScreen(
             yearText = existing.year?.toString().orEmpty()
             note = existing.note.orEmpty()
             alerts = BrainReminderRepository.parseAlertDays(existing.alertDaysBeforeJson)
+            loaded = true
         }
     }
 

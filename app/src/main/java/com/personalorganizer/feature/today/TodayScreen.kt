@@ -21,7 +21,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +59,7 @@ import com.personalorganizer.data.repo.OnThisDay
 import com.personalorganizer.data.repo.OnThisDayCount
 import com.personalorganizer.data.repo.OnThisDayKind
 import com.personalorganizer.data.repo.UpcomingDate
+import com.personalorganizer.domain.reminders.DateCountdown
 import com.personalorganizer.domain.reminders.ImportantDates
 import com.personalorganizer.domain.streak.StreakUnit
 import com.personalorganizer.feature.brain.BrainItemRow
@@ -402,7 +403,7 @@ private fun ForTodaySection(
                     )
                     if (rem.overdueDays > 0) {
                         Text(
-                            text = "atrasado ${rem.overdueDays}d",
+                            text = stringResource(R.string.reminder_overdue_days, rem.overdueDays),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = Palette.flame,
                             modifier = Modifier
@@ -414,9 +415,14 @@ private fun ForTodaySection(
                 }
             }
             upcomingDates.forEach { date ->
+                val countdownText = when (val c = ImportantDates.countdown(date.daysUntil)) {
+                    DateCountdown.Today -> stringResource(R.string.date_countdown_today)
+                    DateCountdown.Tomorrow -> stringResource(R.string.date_countdown_tomorrow)
+                    is DateCountdown.InDays -> pluralStringResource(R.plurals.date_countdown_in_days, c.days, c.days)
+                }
                 val parts = buildList {
-                    add("${date.title} ${ImportantDates.countdownLabel(date.daysUntil)}")
-                    date.age?.let { add("faz $it anos") }
+                    add("${date.title} $countdownText")
+                    date.age?.let { add(pluralStringResource(R.plurals.date_turns_years, it, it)) }
                 }
                 Text(
                     text = parts.joinToString(" · "),

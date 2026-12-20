@@ -95,6 +95,7 @@ open class AppContainer(
         zone = zone,
         settings = settings,
         hasDailyBrainItems = { brainReminders.hasUntimedOrImportantDates() },
+        onCancelBrainReminder = { brainReminderScheduler.cancel(it) },
     ).apply {
         registerExtraScheduler { brainReminderScheduler.schedule() }
     }

@@ -19,6 +19,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.time.LocalDate
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 data class NoteEditorUiState(
     val isEditing: Boolean = false,
@@ -45,6 +47,7 @@ class NoteEditorViewModel(
     private val tags: TagRepository,
     private val photoStore: PhotoStore,
     private val logicalDay: LogicalDay,
+    private val extraSaveContext: CoroutineContext = EmptyCoroutineContext,
 ) : ViewModel() {
     private val today: LocalDate = logicalDay.today()
     private val initialDay: LocalDate = initialEpochDay?.let(LocalDate::ofEpochDay) ?: today
@@ -74,13 +77,14 @@ class NoteEditorViewModel(
             viewModelScope.launch {
                 val existing = notes.get(noteId)
                 if (existing != null) {
+                    val pendingSnapshot = synchronized(lock) { pendingAddedPhotos.toList() }
                     _state.update { current ->
                         current.copy(
                             title = existing.title.orEmpty(),
                             body = existing.body,
                             day = existing.day,
                             selectedTags = existing.tags,
-                            photos = existing.photos + pendingAddedPhotos,
+                            photos = existing.photos + pendingSnapshot,
                         )
                     }
                 }
@@ -217,7 +221,9 @@ class NoteEditorViewModel(
             persisted = true
             added to removed
         }
-        viewModelScope.launch {
+        val remainingToAdd = toAdd.toMutableList()
+        val remainingToRemove = toRemove.toMutableList()
+        viewModelScope.launch(extraSaveContext) {
             val savedId = try {
                 withContext(NonCancellable) {
                     val id = notes.save(
@@ -227,18 +233,22 @@ class NoteEditorViewModel(
                         body = snapshot.body,
                         tags = snapshot.selectedTags,
                     )
-                    for (fileName in toRemove) {
+                    while (remainingToRemove.isNotEmpty()) {
+                        val fileName = remainingToRemove.first()
                         notes.removePhoto(id, fileName)
+                        remainingToRemove.removeAt(0)
                     }
-                    for (photo in toAdd) {
+                    while (remainingToAdd.isNotEmpty()) {
+                        val photo = remainingToAdd.first()
                         notes.addPhoto(id, photo)
+                        remainingToAdd.removeAt(0)
                     }
                     id
                 }
             } catch (e: Throwable) {
                 synchronized(lock) {
-                    pendingAddedPhotos.addAll(toAdd)
-                    removedExistingPhotos.addAll(toRemove)
+                    pendingAddedPhotos.addAll(remainingToAdd)
+                    removedExistingPhotos.addAll(remainingToRemove)
                     persisted = false
                 }
                 _state.update { it.copy(saving = false) }

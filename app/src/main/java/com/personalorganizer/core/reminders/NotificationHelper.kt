@@ -46,8 +46,8 @@ object NotificationHelper {
         manager.createNotificationChannel(brainChannel)
     }
 
-    /** True only when check-in notifications can actually appear (permission, app switch and channel). */
-    fun hasNotificationPermission(context: Context): Boolean {
+    /** True only when notifications on [channelId] can actually appear (permission, app switch and channel). */
+    fun hasNotificationPermission(context: Context, channelId: String = CHANNEL_CHECKIN): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -56,7 +56,7 @@ object NotificationHelper {
         }
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channel = manager.getNotificationChannel(CHANNEL_CHECKIN) ?: return true
+        val channel = manager.getNotificationChannel(channelId) ?: return true
         return channel.importance != NotificationManager.IMPORTANCE_NONE
     }
 
@@ -67,7 +67,7 @@ object NotificationHelper {
         currentStreak: Int,
         extraSummaryCount: Int = 0,
     ) {
-        if (!hasNotificationPermission(context)) return
+        if (!hasNotificationPermission(context, CHANNEL_BRAIN)) return
         ensureChannels(context)
         val baseBody = if (currentStreak > 0) {
             if (currentStreak == 1) {
@@ -105,7 +105,7 @@ object NotificationHelper {
         epochDay: Long,
         lines: List<String>,
     ) {
-        if (lines.isEmpty() || !hasNotificationPermission(context)) return
+        if (lines.isEmpty() || !hasNotificationPermission(context, CHANNEL_BRAIN)) return
         ensureChannels(context)
         val inbox = NotificationCompat.InboxStyle()
             .setBigContentTitle(context.getString(R.string.notif_brain_summary_title))
@@ -134,7 +134,7 @@ object NotificationHelper {
 
     @SuppressLint("MissingPermission")
     fun showBrainTimedReminder(context: Context, reminder: ReminderEntity) {
-        if (!hasNotificationPermission(context)) return
+        if (!hasNotificationPermission(context, CHANNEL_BRAIN)) return
         ensureChannels(context)
         val body = reminder.note?.takeIf { it.isNotBlank() }
             ?: context.getString(R.string.notif_brain_tap_to_view)
@@ -186,7 +186,7 @@ object NotificationHelper {
 
     @SuppressLint("MissingPermission")
     fun showRescue(context: Context, epochDay: Long, currentStreak: Int) {
-        if (!hasNotificationPermission(context)) return
+        if (!hasNotificationPermission(context, CHANNEL_BRAIN)) return
         ensureChannels(context)
         val title = if (currentStreak == 1) {
             context.getString(R.string.notif_rescue_title_one)

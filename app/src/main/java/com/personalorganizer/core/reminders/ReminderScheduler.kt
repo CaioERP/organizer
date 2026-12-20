@@ -18,6 +18,7 @@ interface ReminderScheduling {
     suspend fun rescheduleAll()
     fun canScheduleExact(): Boolean
     fun registerExtraScheduler(block: suspend () -> Unit)
+    fun cancelBrainReminder(id: Long) {}
 }
 
 class ReminderScheduler(
@@ -26,6 +27,7 @@ class ReminderScheduler(
     private val zone: () -> ZoneId,
     private val settings: SettingsRepository,
     private val hasDailyBrainItems: suspend () -> Boolean = { false },
+    private val onCancelBrainReminder: (Long) -> Unit = {},
 ) : ReminderScheduling {
     private val appContext: Context = context.applicationContext
     private val alarmManager: AlarmManager =
@@ -35,6 +37,10 @@ class ReminderScheduler(
 
     override fun registerExtraScheduler(block: suspend () -> Unit) {
         extraSchedulers.add(block)
+    }
+
+    override fun cancelBrainReminder(id: Long) {
+        onCancelBrainReminder(id)
     }
 
     override fun canScheduleExact(): Boolean {

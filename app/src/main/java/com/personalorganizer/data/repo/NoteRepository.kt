@@ -22,7 +22,7 @@ data class Note(
     val createdAt: Long,
 )
 
-class NoteRepository(
+open class NoteRepository(
     private val db: AppDatabase,
     private val photos: PhotoStore,
     private val tags: TagRepository,
@@ -110,7 +110,7 @@ class NoteRepository(
         return savedId
     }
 
-    suspend fun addPhoto(noteId: Long, photo: StoredPhoto) {
+    open suspend fun addPhoto(noteId: Long, photo: StoredPhoto) {
         val existing = db.notes().photosFor(noteId)
         val nextOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
         db.notes().insertPhoto(

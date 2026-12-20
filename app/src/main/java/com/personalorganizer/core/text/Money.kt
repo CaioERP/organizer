@@ -21,29 +21,48 @@ fun parseMoneyPtBr(input: String): Long? {
     val (intRaw, fracRaw) = if (hasComma) {
         val parts = cleaned.split(',')
         if (parts.size != 2) return null
-        parts[0].replace(".", "") to parts[1]
+        val intPart = if ('.' in parts[0]) {
+            parseThousandsGroups(parts[0]) ?: return null
+        } else {
+            parts[0]
+        }
+        intPart to parts[1]
     } else if ('.' in cleaned) {
         val parts = cleaned.split('.')
         if (parts.size == 2 && parts[1].length in 1..2 && parts[0].all(Char::isDigit) && parts[1].all(Char::isDigit)) {
             parts[0] to parts[1]
         } else {
-            cleaned.replace(".", "") to ""
+            val intPart = parseThousandsGroups(cleaned) ?: return null
+            intPart to ""
         }
     } else {
         cleaned to ""
     }
 
-    if (intRaw.isEmpty() || !intRaw.all(Char::isDigit)) return null
+    if ((intRaw.isEmpty() && fracRaw.isEmpty()) || !intRaw.all(Char::isDigit)) return null
     if (!fracRaw.all(Char::isDigit) || fracRaw.length > 2) return null
 
-    val reais = intRaw.toLongOrNull() ?: return null
+    val reais = if (intRaw.isEmpty()) 0L else intRaw.toLongOrNull() ?: return null
     val cents = when (fracRaw.length) {
         0 -> 0L
         1 -> fracRaw.toLong() * 10L
         2 -> fracRaw.toLong()
         else -> return null
     }
-    return reais * 100L + cents
+    return try {
+        Math.addExact(Math.multiplyExact(reais, 100L), cents)
+    } catch (_: ArithmeticException) {
+        null
+    }
+}
+
+private fun parseThousandsGroups(raw: String): String? {
+    val groups = raw.split('.')
+    if (groups.size < 2) return null
+    val first = groups.first()
+    if (first.length !in 1..3 || !first.all(Char::isDigit)) return null
+    if (groups.drop(1).any { it.length != 3 || !it.all(Char::isDigit) }) return null
+    return groups.joinToString("")
 }
 
 fun formatMoney(cents: Long): String {

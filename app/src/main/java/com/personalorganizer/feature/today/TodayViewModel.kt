@@ -178,6 +178,7 @@ class TodayViewModel(
         val repo = brainReminders ?: return
         viewModelScope.launch {
             withContext(NonCancellable) {
+                reminderScheduler?.cancelBrainReminder(id)
                 repo.markDone(id)
                 reminderScheduler?.rescheduleAll()
             }

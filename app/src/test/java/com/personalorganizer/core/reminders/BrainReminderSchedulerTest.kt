@@ -192,4 +192,34 @@ class BrainReminderSchedulerTest {
         val expectedSundayMs = LocalDateTime.of(today, LocalTime.of(21, 0)).atZone(sp).toInstant().toEpochMilli()
         assertEquals(expectedSundayMs, dailyAlarm.triggerAtTime)
     }
+
+    @Test
+    fun deleteAfterProcessDeath_cancelsAlarmEvenWithFreshScheduler() = runBlocking {
+        container.settings.completeOnboarding(today)
+        val id = container.brainReminders.saveReminder(null, "Apagar depois", null, Repeat.ONCE, today, LocalTime.of(14, 0))
+        container.brainReminderScheduler.schedule()
+        assertEquals(
+            1,
+            shadowAlarmManager.scheduledAlarms.count {
+                Shadows.shadowOf(it.operation).savedIntent.action == BrainReminderScheduler.ACTION_BRAIN_TIMED
+            },
+        )
+
+        // Fresh scheduler with empty in-memory scheduledIds (simulating process death)
+        val freshScheduler = BrainReminderScheduler(
+            context = context,
+            clock = container.clock,
+            zone = container.zone,
+            repo = container.brainReminders,
+            settings = container.settings,
+        )
+        freshScheduler.cancel(id)
+        container.brainReminders.deleteReminder(id)
+        freshScheduler.schedule()
+
+        val remaining = shadowAlarmManager.scheduledAlarms.count {
+            Shadows.shadowOf(it.operation).savedIntent.action == BrainReminderScheduler.ACTION_BRAIN_TIMED
+        }
+        assertEquals(0, remaining)
+    }
 }

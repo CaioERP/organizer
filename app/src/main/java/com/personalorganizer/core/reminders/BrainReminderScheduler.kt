@@ -66,6 +66,11 @@ class BrainReminderScheduler(
         }
     }
 
+    fun cancel(id: Long) {
+        cancelForId(id)
+        scheduledIds.remove(id)
+    }
+
     private fun cancelAllScheduled() {
         for (id in scheduledIds.toList()) {
             cancelForId(id)

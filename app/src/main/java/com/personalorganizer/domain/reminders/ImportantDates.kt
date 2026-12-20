@@ -4,6 +4,12 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
+sealed interface DateCountdown {
+    data object Today : DateCountdown
+    data object Tomorrow : DateCountdown
+    data class InDays(val days: Int) : DateCountdown
+}
+
 object ImportantDates {
     fun nextOccurrence(month: Int, day: Int, from: LocalDate): LocalDate {
         val thisYear = dateInYear(from.year, month, day)
@@ -23,10 +29,10 @@ object ImportantDates {
     fun isInAlertWindow(month: Int, day: Int, alertDaysBefore: Set<Int>, today: LocalDate): Boolean =
         daysUntil(month, day, today) in alertDaysBefore
 
-    fun countdownLabel(daysUntil: Int): String = when (daysUntil) {
-        0 -> "hoje"
-        1 -> "amanhã"
-        else -> "em $daysUntil dias"
+    fun countdown(daysUntil: Int): DateCountdown = when (daysUntil) {
+        0 -> DateCountdown.Today
+        1 -> DateCountdown.Tomorrow
+        else -> DateCountdown.InDays(daysUntil)
     }
 
     private fun dateInYear(year: Int, month: Int, day: Int): LocalDate {

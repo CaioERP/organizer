@@ -277,4 +277,44 @@ class NoteEditorViewModelTest {
         source.gate.countDown()
         assertTrue(cleaned.await(5, TimeUnit.SECONDS))
     }
+
+    @Test
+    fun addPhotoThrowsMidLoop_onClearedDoesNotDeleteAlreadyPersistedPhotos() = runBlocking {
+        var calls = 0
+        val failingNotes = object : NoteRepository(db, photoStore, tags, logicalDay) {
+            override suspend fun addPhoto(noteId: Long, photo: StoredPhoto) {
+                calls++
+                if (calls == 2) throw IllegalStateException("disk full")
+                super.addPhoto(noteId, photo)
+            }
+        }
+        val caught = mutableListOf<Throwable>()
+        val localStore = ViewModelStore()
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = NoteEditorViewModel(
+                noteId = null,
+                initialEpochDay = null,
+                notes = failingNotes,
+                tags = tags,
+                photoStore = photoStore,
+                logicalDay = logicalDay,
+                extraSaveContext = kotlinx.coroutines.CoroutineExceptionHandler { _, e -> caught.add(e) },
+            ) as T
+        }
+        val vm = ViewModelProvider(localStore, factory)[NoteEditorViewModel::class.java]
+        val firstFile = File(photosDir, "first.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val secondFile = File(photosDir, "second.jpg").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        vm.addStoredPhoto(StoredPhoto("first.jpg", 100, 100))
+        vm.addStoredPhoto(StoredPhoto("second.jpg", 100, 100))
+
+        vm.save { }
+        awaitUntil { !vm.state.value.saving }
+        assertEquals(1, caught.size)
+
+        localStore.clear()
+        awaitUntil { !secondFile.exists() }
+        assertTrue(firstFile.exists(), "already-persisted photo must not be deleted on clear")
+        assertFalse(secondFile.exists(), "unpersisted photo should be deleted on clear")
+    }
 }

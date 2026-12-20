@@ -221,13 +221,18 @@ class BrainReminderRepository(
     fun observeLogsOn(day: LocalDate): Flow<List<Pair<ReminderLogEntity, String>>> =
         reminderDao.observeLogsWithTitleOn(day.toEpochDay()).map { list -> list.map { it.toPair() } }
 
+    fun observeDueOn(day: LocalDate): Flow<List<ReminderEntity>> =
+        reminderDao.observeAll().map { list -> list.filter { isDueOn(it, day) } }
+
     suspend fun dueOn(day: LocalDate): List<ReminderEntity> =
-        reminderDao.getAll().filter { entity ->
-            if (entity.nextDueEpochDay == null) return@filter false
-            val rule = RecurrenceRule(entity.repeat, LocalDate.ofEpochDay(entity.anchorEpochDay))
-            val due = LocalDate.ofEpochDay(entity.nextDueEpochDay)
-            !day.isBefore(due) && Recurrence.occurrencesBetween(rule, day, day).isNotEmpty()
-        }
+        reminderDao.getAll().filter { isDueOn(it, day) }
+
+    private fun isDueOn(entity: ReminderEntity, day: LocalDate): Boolean {
+        if (entity.nextDueEpochDay == null) return false
+        val rule = RecurrenceRule(entity.repeat, LocalDate.ofEpochDay(entity.anchorEpochDay))
+        val due = LocalDate.ofEpochDay(entity.nextDueEpochDay)
+        return !day.isBefore(due) && Recurrence.occurrencesBetween(rule, day, day).isNotEmpty()
+    }
 
     suspend fun hasUntimedOrImportantDates(): Boolean =
         reminderDao.countActiveUntimed() > 0 || dateDao.countAll() > 0

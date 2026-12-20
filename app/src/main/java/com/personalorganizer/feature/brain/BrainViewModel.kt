@@ -328,6 +328,7 @@ class BrainViewModel(
         val repo = brainReminders ?: return
         viewModelScope.launch {
             withContext(NonCancellable) {
+                reminderScheduler?.cancelBrainReminder(id)
                 repo.markDone(id)
                 reminderScheduler?.rescheduleAll()
             }
@@ -338,6 +339,7 @@ class BrainViewModel(
         val repo = brainReminders ?: return
         viewModelScope.launch {
             withContext(NonCancellable) {
+                reminderScheduler?.cancelBrainReminder(id)
                 repo.skip(id)
                 reminderScheduler?.rescheduleAll()
             }

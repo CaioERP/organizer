@@ -50,6 +50,7 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.data.db.DebtEntity
 import com.personalorganizer.data.db.WatchItemEntity
+import com.personalorganizer.data.repo.LIST_SEARCH_DAY
 import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.domain.watch.WatchKind
@@ -567,6 +568,7 @@ private fun LinkStatusSubfilter(
 @Composable
 private fun formatBrainDayHeader(day: LocalDate, today: LocalDate): String = when (day) {
     LocalDate.MIN -> stringResource(R.string.tasks_section_pending)
+    LIST_SEARCH_DAY -> stringResource(R.string.brain_search_lists_header)
     today -> stringResource(R.string.today_title)
     today.minusDays(1) -> stringResource(R.string.brain_day_yesterday)
     else -> formatLongDate(day)

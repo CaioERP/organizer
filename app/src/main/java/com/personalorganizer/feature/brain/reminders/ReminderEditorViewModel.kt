@@ -93,6 +93,7 @@ class ReminderEditorViewModel(
         _state.update { it.copy(saving = true) }
         viewModelScope.launch {
             withContext(NonCancellable) {
+                scheduler.cancelBrainReminder(id)
                 repo.deleteReminder(id)
                 scheduler.rescheduleAll()
             }
