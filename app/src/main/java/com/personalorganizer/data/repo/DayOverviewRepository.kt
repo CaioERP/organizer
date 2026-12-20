@@ -4,6 +4,7 @@ import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.DayEntity
 import com.personalorganizer.data.db.EntryEntity
+import com.personalorganizer.domain.habit.habitAppliesOn
 import com.personalorganizer.domain.habit.habitMark
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.Category
@@ -83,7 +84,9 @@ class DayOverviewRepository(
                     entriesByEpochAndCat[epoch to humor.id]?.let(::decodeMoodLevel)
                 }
 
-                val applicableHabits = habitCategories.filter { it.appliesOn(date) }
+                val applicableHabits = habitCategories.filter { habit ->
+                    habitAppliesOn(habit, date, entriesByEpochAndCat[epoch to habit.id])
+                }
                 val allHabitsDone = !isFuture &&
                     !paused &&
                     applicableHabits.isNotEmpty() &&

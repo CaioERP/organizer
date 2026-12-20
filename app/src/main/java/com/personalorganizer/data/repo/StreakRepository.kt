@@ -8,6 +8,7 @@ import com.personalorganizer.data.db.EntryEntity
 import com.personalorganizer.data.db.StreakRecordEntity
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.domain.habit.checkInMark
+import com.personalorganizer.domain.habit.habitAppliesOn
 import com.personalorganizer.domain.habit.habitMark
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.Frequency
@@ -126,9 +127,10 @@ class StreakRepository(
                 var d = startRange
                 while (!d.isAfter(endRange)) {
                     val paused = daysByEpoch[d.toEpochDay()]?.paused == true
-                    if (!category.appliesOn(d) || paused) {
+                    val entry = entriesByDay[d]
+                    if (!habitAppliesOn(category, d, entry) || paused) {
                         skipDays.add(d)
-                    } else if (habitMark(category, d, today, entriesByDay[d], paused = false) == DayMark.DONE) {
+                    } else if (habitMark(category, d, today, entry, paused = false) == DayMark.DONE) {
                         doneDays.add(d)
                     }
                     d = d.plusDays(1)

@@ -256,4 +256,34 @@ class DayOverviewRepositoryTest {
         val moods = overview.moodLevels(d16, d19)
         assertEquals(mapOf(d16 to 5, d18 to 2), moods)
     }
+
+    @Test
+    fun allHabitsDone_preservesPastDayAfterFrequencyChange() = runTest {
+        val tuesday = LocalDate.of(2026, 12, 15)
+        currentLocal = LocalDateTime.of(2026, 12, 15, 12, 0)
+        val checkIns = setupCheckIns(backgroundScope, tuesday)
+        categories.activateFromCatalog(listOf("remedios"))
+        val cat = categories.observeAll().first().single()
+
+        checkIns.answer(tuesday, cat.id, AnswerValue.YesNo(true))
+        checkIns.complete(tuesday)
+
+        // On Thursday Dec 17, change frequency to Mon/Wed/Fri
+        currentLocal = LocalDateTime.of(2026, 12, 17, 12, 0)
+        categories.update(
+            cat.id,
+            CategoryDraft(
+                name = cat.name,
+                emoji = cat.emoji,
+                colorIndex = cat.colorIndex,
+                prompt = cat.prompt,
+                config = cat.config,
+                frequency = Frequency.SpecificDays(setOf(1, 3, 5)),
+            ),
+        )
+
+        currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
+        val tuesdayCal = overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == tuesday }
+        assertTrue(tuesdayCal.allHabitsDone)
+    }
 }

@@ -154,6 +154,45 @@ class StreakRepositoryTest {
     }
 
     @Test
+    fun habit_frequencyChange_doesNotRewritePast() = runTest {
+        val settings = setupSettings(backgroundScope, LocalDate.of(2026, 12, 14))
+        val checkIns = CheckInRepository(db, logicalDay, categories, settings)
+        val streaks = StreakRepository(db, logicalDay, categories, settings)
+
+        // Mon Dec 14, Tue Dec 15, Wed Dec 16 as Daily
+        currentLocal = LocalDateTime.of(2026, 12, 14, 12, 0)
+        categories.activateFromCatalog(listOf("remedios"))
+        val cat = categories.observeAll().first().single()
+        for (d in 14..16) {
+            currentLocal = LocalDateTime.of(2026, 12, d, 12, 0)
+            checkIns.answer(LocalDate.of(2026, 12, d), cat.id, AnswerValue.YesNo(true))
+        }
+
+        // Thu Dec 17: change to Mon/Wed/Fri
+        currentLocal = LocalDateTime.of(2026, 12, 17, 12, 0)
+        categories.update(
+            cat.id,
+            CategoryDraft(
+                name = cat.name,
+                emoji = cat.emoji,
+                colorIndex = cat.colorIndex,
+                prompt = cat.prompt,
+                config = cat.config,
+                frequency = Frequency.SpecificDays(setOf(1, 3, 5)),
+            ),
+        )
+
+        // Fri Dec 18 fulfilled
+        currentLocal = LocalDateTime.of(2026, 12, 18, 12, 0)
+        checkIns.answer(LocalDate.of(2026, 12, 18), cat.id, AnswerValue.YesNo(true))
+
+        // Sat Dec 19: Mon + Tue(snapshot) + Wed + Fri = 4
+        currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
+        val summary = streaks.summary()
+        assertEquals(4, summary.habits.single().streak.current)
+    }
+
+    @Test
     fun habit_archivedDays_areSkipped() = runTest {
         val settings = setupSettings(backgroundScope, LocalDate.of(2026, 12, 15))
         val checkIns = CheckInRepository(db, logicalDay, categories, settings)

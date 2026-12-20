@@ -10,6 +10,17 @@ import com.personalorganizer.domain.model.appJson
 import com.personalorganizer.domain.streak.DayMark
 import java.time.LocalDate
 
+fun habitAppliesOn(
+    category: Category,
+    day: LocalDate,
+    entry: EntryEntity?,
+): Boolean {
+    val effectiveFrequency = entry?.let {
+        appJson.decodeFromString<HabitRule>(it.ruleJson).frequency
+    } ?: category.frequency
+    return category.appliesOn(day, effectiveFrequency)
+}
+
 fun habitMark(
     category: Category,
     day: LocalDate,
@@ -17,10 +28,15 @@ fun habitMark(
     entry: EntryEntity?,
     paused: Boolean,
 ): DayMark {
-    if (!category.appliesOn(day) || paused || day.isAfter(today)) {
+    if (paused || day.isAfter(today)) {
         return DayMark.SKIP
     }
-    val fulfilled = entry != null && isEntryFulfilled(category, entry)
+    val rule = entry?.let { appJson.decodeFromString<HabitRule>(it.ruleJson) }
+    val effectiveFrequency = rule?.frequency ?: category.frequency
+    if (!category.appliesOn(day, effectiveFrequency)) {
+        return DayMark.SKIP
+    }
+    val fulfilled = entry != null && rule != null && isEntryFulfilled(category, entry, rule)
     return when {
         fulfilled -> DayMark.DONE
         day == today -> DayMark.SKIP
@@ -40,9 +56,12 @@ fun checkInMark(
     else -> DayMark.MISSED
 }
 
-internal fun isEntryFulfilled(category: Category, entry: EntryEntity): Boolean {
+internal fun isEntryFulfilled(
+    category: Category,
+    entry: EntryEntity,
+    rule: HabitRule = appJson.decodeFromString<HabitRule>(entry.ruleJson),
+): Boolean {
     val value = entry.valueJson?.let { appJson.decodeFromString<AnswerValue>(it) }
     val answer = Answer(value = value, skipped = entry.skipped)
-    val rule = appJson.decodeFromString<HabitRule>(entry.ruleJson)
     return isFulfilled(category.type, answer, rule) == true
 }

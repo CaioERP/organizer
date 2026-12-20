@@ -37,13 +37,19 @@ class DayMarksTest {
         archivedRanges = archivedRanges,
     )
 
-    private fun entry(day: LocalDate, value: AnswerValue?, skipped: Boolean = false, goal: Double? = 2000.0) =
+    private fun entry(
+        day: LocalDate,
+        value: AnswerValue?,
+        skipped: Boolean = false,
+        goal: Double? = 2000.0,
+        frequency: Frequency = Frequency.Daily,
+    ) =
         EntryEntity(
             epochDay = day.toEpochDay(),
             categoryId = 1L,
             valueJson = value?.let { appJson.encodeToString<AnswerValue>(it) },
             skipped = skipped,
-            ruleJson = appJson.encodeToString(HabitRule(goal, GoalDirection.AT_LEAST, Frequency.Daily)),
+            ruleJson = appJson.encodeToString(HabitRule(goal, GoalDirection.AT_LEAST, frequency)),
             updatedAt = 1L,
         )
 
@@ -88,6 +94,46 @@ class DayMarksTest {
             ),
         )
         assertEquals(DayMark.SKIP, habitMark(waterCategory(), today.plusDays(1), today, entry = null, paused = false))
+    }
+
+    @Test
+    fun habitMark_frequencyChange_usesSnapshotFromEntry() {
+        val tuesday = LocalDate.of(2026, 12, 15) // Tuesday (isoDay = 2)
+        val monWedFri = Frequency.SpecificDays(setOf(1, 3, 5))
+        val cat = waterCategory(frequency = monWedFri)
+
+        // Entry recorded when habit was Daily: Tuesday must stay DONE, not flip to SKIP
+        val fulfilledDailyEntry = entry(tuesday, AnswerValue.Number(2000.0), frequency = Frequency.Daily)
+        assertEquals(DayMark.DONE, habitMark(cat, tuesday, today, fulfilledDailyEntry, paused = false))
+
+        // Unfulfilled Daily entry on Tuesday must stay MISSED
+        val unfulfilledDailyEntry = entry(tuesday, AnswerValue.Number(500.0), frequency = Frequency.Daily)
+        assertEquals(DayMark.MISSED, habitMark(cat, tuesday, today, unfulfilledDailyEntry, paused = false))
+
+        // Without an entry, current frequency applies (Tuesday not in Mon/Wed/Fri -> SKIP)
+        assertEquals(DayMark.SKIP, habitMark(cat, tuesday, today, entry = null, paused = false))
+
+        // createdDay and archivedRanges still take precedence over entry snapshot
+        assertEquals(
+            DayMark.SKIP,
+            habitMark(
+                waterCategory(createdDay = LocalDate.of(2026, 12, 16), frequency = monWedFri),
+                tuesday,
+                today,
+                fulfilledDailyEntry,
+                paused = false,
+            ),
+        )
+        assertEquals(
+            DayMark.SKIP,
+            habitMark(
+                waterCategory(archivedRanges = listOf(DayRange(tuesday, tuesday)), frequency = monWedFri),
+                tuesday,
+                today,
+                fulfilledDailyEntry,
+                paused = false,
+            ),
+        )
     }
 
     @Test

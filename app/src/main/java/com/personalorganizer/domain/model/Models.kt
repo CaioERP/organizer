@@ -167,16 +167,16 @@ data class Category(
         else -> HabitRule(null, null, frequency)
     }
 
-    fun appliesOn(day: LocalDate): Boolean {
+    fun appliesOn(day: LocalDate, frequencyOverride: Frequency = frequency): Boolean {
         if (day.isBefore(createdDay)) return false
         val inArchived = archivedRanges.any { range ->
             !day.isBefore(range.start) && (range.end == null || !day.isAfter(range.end))
         }
         if (inArchived) return false
-        return when (frequency) {
+        return when (frequencyOverride) {
             Frequency.Daily -> true
             is Frequency.TimesPerWeek -> true
-            is Frequency.SpecificDays -> day.dayOfWeek.value in frequency.isoDays
+            is Frequency.SpecificDays -> day.dayOfWeek.value in frequencyOverride.isoDays
         }
     }
 }
