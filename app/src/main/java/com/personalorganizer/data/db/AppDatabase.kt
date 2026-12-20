@@ -51,6 +51,8 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java,
                 "organizer.db",
-            ).build()
+            )
+                .setJournalMode(JournalMode.TRUNCATE)
+                .build()
     }
 }
