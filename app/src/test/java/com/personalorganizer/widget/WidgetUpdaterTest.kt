@@ -152,6 +152,7 @@ class WidgetUpdaterTest {
     @Test
     fun rollover_scheduledAtNextFourAm() = runTest {
         currentLocal = LocalDateTime.of(2026, 12, 20, 14, 0)
+        container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
         container.reminders.rescheduleAll()
 
         val shadowAlarms = shadowOf(context.getSystemService(Context.ALARM_SERVICE) as AlarmManager)

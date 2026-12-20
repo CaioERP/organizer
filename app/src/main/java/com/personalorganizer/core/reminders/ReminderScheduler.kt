@@ -61,7 +61,6 @@ class ReminderScheduler(
         } else {
             cancelAll()
         }
-        scheduleRollover()
         extraSchedulers.forEach { it() }
     }
 

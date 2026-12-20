@@ -42,6 +42,7 @@ import com.personalorganizer.update.UpdateRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import java.io.File
 import java.time.Clock
 import java.time.ZoneId
@@ -99,6 +100,11 @@ open class AppContainer(
         onCancelBrainReminder = { brainReminderScheduler.cancel(it) },
     ).apply {
         registerExtraScheduler { brainReminderScheduler.schedule() }
+        registerExtraScheduler {
+            if (settings.settings.first().onboardingDone) {
+                scheduleRollover()
+            }
+        }
     }
     val tokenStore: TokenStore = TokenStore(appContext)
     val releaseApi: ReleaseApi = HttpReleaseApi()

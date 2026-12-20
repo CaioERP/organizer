@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.personalorganizer.App
+import com.personalorganizer.core.reminders.ReminderScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,7 +17,7 @@ class RolloverReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 WidgetUpdater.updateAll(app)
-                app.container.reminders.rescheduleAll()
+                (app.container.reminders as? ReminderScheduler)?.scheduleRollover()
             } finally {
                 pendingResult?.finish()
             }
