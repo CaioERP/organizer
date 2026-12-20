@@ -7,9 +7,8 @@ import com.personalorganizer.data.db.DayEntity
 import com.personalorganizer.data.db.EntryEntity
 import com.personalorganizer.data.db.StreakRecordEntity
 import com.personalorganizer.data.settings.SettingsRepository
-import com.personalorganizer.domain.habit.isFulfilled
-import com.personalorganizer.domain.model.Answer
-import com.personalorganizer.domain.model.AnswerValue
+import com.personalorganizer.domain.habit.checkInMark
+import com.personalorganizer.domain.habit.habitMark
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.Frequency
 import com.personalorganizer.domain.model.HabitRule
@@ -74,13 +73,7 @@ class StreakRepository(
             Streak(current = 0, best = 0, unit = StreakUnit.DAYS)
         } else {
             StreakCalculator.days(firstDay, today) { day ->
-                val entity = daysByEpoch[day.toEpochDay()]
-                when {
-                    entity?.paused == true -> DayMark.SKIP
-                    entity?.checkInCompletedAt != null -> DayMark.DONE
-                    day == today -> DayMark.SKIP
-                    else -> DayMark.MISSED
-                }
+                checkInMark(day, today, daysByEpoch[day.toEpochDay()])
             }
         }
         return withPersistedBest("checkin", calculated)
@@ -104,11 +97,8 @@ class StreakRepository(
                     val paused = daysByEpoch[d.toEpochDay()]?.paused == true
                     if (!category.appliesOn(d) || paused) {
                         skipDays.add(d)
-                    } else if (!d.isAfter(today)) {
-                        val entry = entriesByDay[d]
-                        if (entry != null && isEntryFulfilled(category, entry)) {
-                            doneDays.add(d)
-                        }
+                    } else if (habitMark(category, d, today, entriesByDay[d], paused = false) == DayMark.DONE) {
+                        doneDays.add(d)
                     }
                     d = d.plusDays(1)
                 }
@@ -134,28 +124,11 @@ class StreakRepository(
             Frequency.Daily, is Frequency.SpecificDays -> {
                 StreakCalculator.days(category.createdDay, today) { day ->
                     val paused = daysByEpoch[day.toEpochDay()]?.paused == true
-                    if (!category.appliesOn(day) || paused) {
-                        DayMark.SKIP
-                    } else {
-                        val entry = entriesByDay[day]
-                        val fulfilled = entry != null && isEntryFulfilled(category, entry)
-                        when {
-                            fulfilled -> DayMark.DONE
-                            day == today -> DayMark.SKIP
-                            else -> DayMark.MISSED
-                        }
-                    }
+                    habitMark(category, day, today, entriesByDay[day], paused)
                 }
             }
         }
         return withPersistedBest("cat:${category.id}", calculated)
-    }
-
-    private fun isEntryFulfilled(category: Category, entry: EntryEntity): Boolean {
-        val value = entry.valueJson?.let { appJson.decodeFromString<AnswerValue>(it) }
-        val answer = Answer(value = value, skipped = entry.skipped)
-        val rule = appJson.decodeFromString<HabitRule>(entry.ruleJson)
-        return isFulfilled(category.type, answer, rule) == true
     }
 
     private suspend fun withPersistedBest(key: String, calculated: Streak): Streak {

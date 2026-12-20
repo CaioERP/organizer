@@ -1,0 +1,227 @@
+package com.personalorganizer.data.repo
+
+import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.db.DayEntity
+import com.personalorganizer.data.settings.SettingsRepository
+import com.personalorganizer.domain.model.AnswerValue
+import com.personalorganizer.domain.model.CategoryConfig
+import com.personalorganizer.domain.model.Frequency
+import com.personalorganizer.domain.streak.DayMark
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+import java.time.ZoneId
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@RunWith(RobolectricTestRunner::class)
+class DayOverviewRepositoryTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private val sp = ZoneId.of("America/Sao_Paulo")
+    private var currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
+    private lateinit var db: AppDatabase
+    private lateinit var logicalDay: LogicalDay
+    private lateinit var categories: CategoryRepository
+    private val markerSources = mutableListOf<DayMarkerSource>()
+    private lateinit var overview: DayOverviewRepository
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val clock = object : Clock() {
+            override fun getZone(): ZoneId = sp
+            override fun withZone(zone: ZoneId): Clock = this
+            override fun instant() = currentLocal.atZone(sp).toInstant()
+        }
+        logicalDay = LogicalDay(clock) { sp }
+        categories = CategoryRepository(db, logicalDay)
+        markerSources.clear()
+        overview = DayOverviewRepository(db, logicalDay, categories) { markerSources }
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    private suspend fun setupCheckIns(
+        scope: kotlinx.coroutines.CoroutineScope,
+        firstDay: LocalDate = LocalDate.of(2026, 12, 1),
+    ): CheckInRepository {
+        val ds = PreferenceDataStoreFactory.create(
+            scope = scope,
+            produceFile = { File(tempFolder.newFolder(), "settings.preferences_pb") },
+        )
+        val settings = SettingsRepository(ds).also { it.completeOnboarding(firstDay) }
+        return CheckInRepository(db, logicalDay, categories, settings)
+    }
+
+    @Test
+    fun month_hasOneItemPerDay() = runTest {
+        val days = overview.observeMonth(YearMonth.of(2026, 12)).first()
+        assertEquals(31, days.size)
+        assertEquals(LocalDate.of(2026, 12, 1), days.first().date)
+        assertEquals(LocalDate.of(2026, 12, 31), days.last().date)
+    }
+
+    @Test
+    fun moodColorsOnlyFromCatalogHumor() = runTest {
+        val checkIns = setupCheckIns(backgroundScope)
+        val customScaleId = categories.create(
+            CategoryDraft(
+                name = "Foco",
+                emoji = "🎯",
+                colorIndex = 1,
+                prompt = "Foco?",
+                config = CategoryConfig.Scale(listOf("1", "2", "3", "4", "5")),
+                frequency = Frequency.Daily,
+            ),
+        )
+        val day = LocalDate.of(2026, 12, 19)
+        checkIns.answer(day, customScaleId, AnswerValue.Scale(5))
+        checkIns.complete(day)
+
+        val calDay = overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == day }
+        assertNull(calDay.moodLevel)
+        assertTrue(calDay.checkInDone)
+
+        categories.activateFromCatalog(listOf("humor"))
+        val humor = categories.observeAll().first().first { it.catalogKey == "humor" }
+        checkIns.answer(day, humor.id, AnswerValue.Scale(4))
+
+        val calDayWithHumor = overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == day }
+        assertEquals(4, calDayWithHumor.moodLevel)
+    }
+
+    @Test
+    fun noMood_butCompleted_isNeutral() = runTest {
+        val checkIns = setupCheckIns(backgroundScope)
+        val day = LocalDate.of(2026, 12, 18)
+        checkIns.complete(day)
+
+        val calDay = overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == day }
+        assertNull(calDay.moodLevel)
+        assertTrue(calDay.checkInDone)
+    }
+
+    @Test
+    fun allHabitsDone_requiresAtLeastOneHabit() = runTest {
+        val checkIns = setupCheckIns(backgroundScope)
+        categories.activateFromCatalog(listOf("humor"))
+        val humor = categories.observeAll().first().single()
+        val day = LocalDate.of(2026, 12, 19)
+        checkIns.answer(day, humor.id, AnswerValue.Scale(5))
+        checkIns.complete(day)
+
+        val calDay = overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == day }
+        assertFalse(calDay.allHabitsDone)
+    }
+
+    @Test
+    fun allHabitsDone_falseWhenOneMissed() = runTest {
+        currentLocal = LocalDateTime.of(2026, 12, 18, 12, 0)
+        val checkIns = setupCheckIns(backgroundScope)
+        categories.activateFromCatalog(listOf("agua", "remedios"))
+        val all = categories.observeAll().first()
+        val agua = all.first { it.catalogKey == "agua" }
+        val remedios = all.first { it.catalogKey == "remedios" }
+
+        val day = LocalDate.of(2026, 12, 18)
+        checkIns.answer(day, agua.id, AnswerValue.Number(2000.0))
+        checkIns.answer(day, remedios.id, AnswerValue.YesNo(false))
+        checkIns.complete(day)
+
+        currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
+        val partial = overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == day }
+        assertFalse(partial.allHabitsDone)
+
+        checkIns.answer(day, remedios.id, AnswerValue.YesNo(true))
+        val complete = overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == day }
+        assertTrue(complete.allHabitsDone)
+    }
+
+    @Test
+    fun pausedDayFlagged() = runTest {
+        val day = LocalDate.of(2026, 12, 17)
+        db.days().upsert(DayEntity(day.toEpochDay(), checkInCompletedAt = null, paused = true))
+
+        val calDay = overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == day }
+        assertTrue(calDay.paused)
+    }
+
+    @Test
+    fun futureDaysFlagged() = runTest {
+        val days = overview.observeMonth(YearMonth.of(2026, 12)).first()
+        val dec19 = days.first { it.date == LocalDate.of(2026, 12, 19) }
+        val dec20 = days.first { it.date == LocalDate.of(2026, 12, 20) }
+        assertFalse(dec19.isFuture)
+        assertTrue(dec20.isFuture)
+    }
+
+    @Test
+    fun markersFromSources() = runTest {
+        val dec20 = LocalDate.of(2026, 12, 20)
+        markerSources.add(DayMarkerSource { from, to ->
+            if (dec20 in from..to) setOf(dec20) else emptySet()
+        })
+
+        val days = overview.observeMonth(YearMonth.of(2026, 12)).first()
+        for (d in days) {
+            assertEquals(d.date == dec20, d.hasMarkers, "Unexpected hasMarkers for ${d.date}")
+        }
+    }
+
+    @Test
+    fun habitMarks_andMoodLevels_returnExpectedMaps() = runTest {
+        currentLocal = LocalDateTime.of(2026, 12, 16, 12, 0)
+        val checkIns = setupCheckIns(backgroundScope, LocalDate.of(2026, 12, 16))
+        categories.activateFromCatalog(listOf("humor", "remedios"))
+        val all = categories.observeAll().first()
+        val humor = all.first { it.catalogKey == "humor" }
+        val remedios = all.first { it.catalogKey == "remedios" }
+
+        val d16 = LocalDate.of(2026, 12, 16)
+        val d17 = LocalDate.of(2026, 12, 17)
+        val d18 = LocalDate.of(2026, 12, 18)
+        val d19 = LocalDate.of(2026, 12, 19)
+
+        checkIns.answer(d16, humor.id, AnswerValue.Scale(5))
+        checkIns.answer(d16, remedios.id, AnswerValue.YesNo(true))
+        currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
+        db.days().upsert(DayEntity(d17.toEpochDay(), null, paused = true))
+        checkIns.answer(d18, humor.id, AnswerValue.Scale(2))
+        checkIns.answer(d18, remedios.id, AnswerValue.YesNo(false))
+
+        val marks = overview.habitMarks(remedios, d16, d19)
+        assertEquals(DayMark.DONE, marks[d16])
+        assertEquals(DayMark.SKIP, marks[d17])
+        assertEquals(DayMark.MISSED, marks[d18])
+        assertEquals(DayMark.SKIP, marks[d19])
+
+        val moods = overview.moodLevels(d16, d19)
+        assertEquals(mapOf(d16 to 5, d18 to 2), moods)
+    }
+}
