@@ -138,6 +138,32 @@ fun MonthGrid(
     }
 }
 
+internal enum class DayBorderKind {
+    NONE,
+    EMPTY_OUTLINE,
+    PAUSED_DASHED,
+    TODAY_SOLID,
+    TODAY_PAUSED_DASHED,
+}
+
+internal fun dayIndicatorColor(moodLevel: Int?, onBackground: Color): Color = when {
+    moodLevel == 1 -> Color.White
+    moodLevel != null -> Palette.ink
+    else -> onBackground
+}
+
+internal fun dayBorderKind(
+    isToday: Boolean,
+    paused: Boolean,
+    hasFill: Boolean,
+): DayBorderKind = when {
+    isToday && paused -> DayBorderKind.TODAY_PAUSED_DASHED
+    isToday -> DayBorderKind.TODAY_SOLID
+    paused -> DayBorderKind.PAUSED_DASHED
+    !hasFill -> DayBorderKind.EMPTY_OUTLINE
+    else -> DayBorderKind.NONE
+}
+
 @Composable
 private fun CalendarDayCell(
     date: LocalDate,
@@ -169,7 +195,12 @@ private fun CalendarDayCell(
     val outlineColor = MaterialTheme.colorScheme.outline
     val pausedStrokeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val todayStrokeColor = MaterialTheme.colorScheme.onBackground
-    val indicatorColor = if (moodLevel == 1) Color.White else MaterialTheme.colorScheme.onBackground
+    val indicatorColor = dayIndicatorColor(moodLevel, MaterialTheme.colorScheme.onBackground)
+    val borderKind = dayBorderKind(
+        isToday = isToday,
+        paused = paused,
+        hasFill = fillColor != Color.Transparent,
+    )
 
     Box(
         modifier = modifier
@@ -184,22 +215,10 @@ private fun CalendarDayCell(
                     cornerRadius = radius,
                 )
             }
-            when {
-                paused -> {
-                    val strokePx = 1.5.dp.toPx()
-                    val inset = strokePx / 2f
-                    drawRoundRect(
-                        color = pausedStrokeColor,
-                        topLeft = Offset(inset, inset),
-                        size = Size(size.width - strokePx, size.height - strokePx),
-                        cornerRadius = radius,
-                        style = Stroke(
-                            width = strokePx,
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
-                        ),
-                    )
-                }
-                fillColor == Color.Transparent -> {
+            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+            when (borderKind) {
+                DayBorderKind.NONE -> Unit
+                DayBorderKind.EMPTY_OUTLINE -> {
                     val strokePx = 1.dp.toPx()
                     val inset = strokePx / 2f
                     drawRoundRect(
@@ -210,17 +229,39 @@ private fun CalendarDayCell(
                         style = Stroke(width = strokePx),
                     )
                 }
-            }
-            if (isToday) {
-                val strokePx = 2.dp.toPx()
-                val inset = strokePx / 2f
-                drawRoundRect(
-                    color = todayStrokeColor,
-                    topLeft = Offset(inset, inset),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = radius,
-                    style = Stroke(width = strokePx),
-                )
+                DayBorderKind.PAUSED_DASHED -> {
+                    val strokePx = 1.5.dp.toPx()
+                    val inset = strokePx / 2f
+                    drawRoundRect(
+                        color = pausedStrokeColor,
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - strokePx, size.height - strokePx),
+                        cornerRadius = radius,
+                        style = Stroke(width = strokePx, pathEffect = dashEffect),
+                    )
+                }
+                DayBorderKind.TODAY_SOLID -> {
+                    val strokePx = 2.dp.toPx()
+                    val inset = strokePx / 2f
+                    drawRoundRect(
+                        color = todayStrokeColor,
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - strokePx, size.height - strokePx),
+                        cornerRadius = radius,
+                        style = Stroke(width = strokePx),
+                    )
+                }
+                DayBorderKind.TODAY_PAUSED_DASHED -> {
+                    val strokePx = 2.dp.toPx()
+                    val inset = strokePx / 2f
+                    drawRoundRect(
+                        color = todayStrokeColor,
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - strokePx, size.height - strokePx),
+                        cornerRadius = radius,
+                        style = Stroke(width = strokePx, pathEffect = dashEffect),
+                    )
+                }
             }
         }
 

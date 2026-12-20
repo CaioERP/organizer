@@ -247,6 +247,7 @@ fun TodayContent(
             Spacer(modifier = Modifier.height(14.dp))
             OnThisDayCard(
                 onThisDay = memory,
+                todayYear = state.today.year,
                 onClick = { onOpenDay(memory.day) },
             )
         }
@@ -636,6 +637,7 @@ private fun StreakChip(text: String) {
 @Composable
 private fun OnThisDayCard(
     onThisDay: OnThisDay,
+    todayYear: Int,
     onClick: () -> Unit,
 ) {
     val heading = when (onThisDay.kind) {
@@ -665,7 +667,7 @@ private fun OnThisDayCard(
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = formatLongDate(onThisDay.day),
+                        text = formatLongDate(onThisDay.day, includeYear = onThisDay.day.year != todayYear),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

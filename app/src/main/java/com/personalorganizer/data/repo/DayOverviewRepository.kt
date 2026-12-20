@@ -76,16 +76,24 @@ class DayOverviewRepository(
                 val date = month.atDay(dayOfMonth)
                 val epoch = date.toEpochDay()
                 val dayEntity = daysByEpoch[epoch]
-                val paused = dayEntity?.paused == true
-                val checkInDone = dayEntity?.checkInCompletedAt != null
                 val isFuture = date.isAfter(today)
+                val paused = !isFuture && dayEntity?.paused == true
+                val checkInDone = !isFuture && dayEntity?.checkInCompletedAt != null
 
-                val moodLevel = humorCategory?.let { humor ->
-                    entriesByEpochAndCat[epoch to humor.id]?.let(::decodeMoodLevel)
+                val moodLevel = if (isFuture) {
+                    null
+                } else {
+                    humorCategory?.let { humor ->
+                        entriesByEpochAndCat[epoch to humor.id]?.let(::decodeMoodLevel)
+                    }
                 }
 
-                val applicableHabits = habitCategories.filter { habit ->
-                    habitAppliesOn(habit, date, entriesByEpochAndCat[epoch to habit.id])
+                val applicableHabits = if (isFuture || paused) {
+                    emptyList()
+                } else {
+                    habitCategories.filter { habit ->
+                        habitAppliesOn(habit, date, entriesByEpochAndCat[epoch to habit.id])
+                    }
                 }
                 val allHabitsDone = !isFuture &&
                     !paused &&

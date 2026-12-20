@@ -286,4 +286,28 @@ class DayOverviewRepositoryTest {
         val tuesdayCal = overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == tuesday }
         assertTrue(tuesdayCal.allHabitsDone)
     }
+
+    @Test
+    fun futureDay_suppressesMoodCheckInAndPaused_keepsMarkers() = runTest {
+        // Simulate recording data on Dec 20 then moving west across timezones back to Dec 19
+        currentLocal = LocalDateTime.of(2026, 12, 20, 12, 0)
+        val checkIns = setupCheckIns(backgroundScope, LocalDate.of(2026, 12, 1))
+        categories.activateFromCatalog(listOf("humor"))
+        val humor = categories.observeAll().first().single()
+        val dec20 = LocalDate.of(2026, 12, 20)
+        checkIns.answer(dec20, humor.id, AnswerValue.Scale(5))
+        db.days().upsert(DayEntity(dec20.toEpochDay(), checkInCompletedAt = 100L, paused = true))
+        markerSources.add(DayMarkerSource { from, to ->
+            flowOf(if (dec20 in from..to) setOf(dec20) else emptySet())
+        })
+
+        currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
+        val calDay = overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == dec20 }
+        assertTrue(calDay.isFuture)
+        assertNull(calDay.moodLevel)
+        assertFalse(calDay.checkInDone)
+        assertFalse(calDay.paused)
+        assertFalse(calDay.allHabitsDone)
+        assertTrue(calDay.hasMarkers)
+    }
 }

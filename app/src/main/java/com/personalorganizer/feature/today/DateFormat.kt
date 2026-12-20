@@ -35,5 +35,7 @@ private fun monthPtBr(month: Month): String = when (month) {
 fun formatWeekdayDate(day: LocalDate): String =
     "${weekdayPtBr(day.dayOfWeek)}, ${day.dayOfMonth} de ${monthPtBr(day.month)}"
 
-fun formatLongDate(day: LocalDate): String =
-    formatWeekdayDate(day).replaceFirstChar { it.titlecase(ptBr) }
+fun formatLongDate(day: LocalDate, includeYear: Boolean = false): String {
+    val base = formatWeekdayDate(day).replaceFirstChar { it.titlecase(ptBr) }
+    return if (includeYear) "$base de ${day.year}" else base
+}

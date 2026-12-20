@@ -1,5 +1,7 @@
 package com.personalorganizer.feature.days
 
+import androidx.compose.ui.graphics.Color
+import com.personalorganizer.ui.theme.Palette
 import org.junit.Test
 import java.time.LocalDate
 import java.time.YearMonth
@@ -32,5 +34,26 @@ class MonthGridTest {
         for (i in 37..41) {
             assertNull(cells[i])
         }
+    }
+
+    @Test
+    fun dayIndicatorColor_usesInkOnPastelMoodsEvenInDarkMode() {
+        val darkOnBackground = Color(0xFFF2F0F8)
+        assertEquals(Color.White, dayIndicatorColor(moodLevel = 1, onBackground = darkOnBackground))
+        for (level in 2..5) {
+            assertEquals(Palette.ink, dayIndicatorColor(moodLevel = level, onBackground = darkOnBackground))
+        }
+        assertEquals(darkOnBackground, dayIndicatorColor(moodLevel = null, onBackground = darkOnBackground))
+        assertEquals(Palette.ink, dayIndicatorColor(moodLevel = null, onBackground = Palette.ink))
+    }
+
+    @Test
+    fun dayBorderKind_todayPausedIsDashed() {
+        assertEquals(DayBorderKind.TODAY_PAUSED_DASHED, dayBorderKind(isToday = true, paused = true, hasFill = false))
+        assertEquals(DayBorderKind.TODAY_PAUSED_DASHED, dayBorderKind(isToday = true, paused = true, hasFill = true))
+        assertEquals(DayBorderKind.TODAY_SOLID, dayBorderKind(isToday = true, paused = false, hasFill = false))
+        assertEquals(DayBorderKind.PAUSED_DASHED, dayBorderKind(isToday = false, paused = true, hasFill = false))
+        assertEquals(DayBorderKind.EMPTY_OUTLINE, dayBorderKind(isToday = false, paused = false, hasFill = false))
+        assertEquals(DayBorderKind.NONE, dayBorderKind(isToday = false, paused = false, hasFill = true))
     }
 }

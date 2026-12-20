@@ -78,4 +78,30 @@ class DayPageScreenTest {
         composeRule.onNodeWithContentDescription("Próximo dia").performClick()
         assertEquals(listOf(LocalDate.of(2026, 12, 16), LocalDate.of(2026, 12, 18)), navigated)
     }
+
+    @Test
+    fun differentYear_headerShowsYear() {
+        val state = DayPageUiState(
+            day = LocalDate.of(2025, 12, 19),
+            rows = emptyList(),
+            completed = false,
+            paused = false,
+            canEdit = false,
+            canPause = false,
+            isFuture = false,
+            today = LocalDate.of(2026, 12, 19),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                DayPageContent(
+                    state = state,
+                    onEditCheckIn = {},
+                    onNavigateDay = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Sexta").assertIsDisplayed()
+        composeRule.onNodeWithText("19 de dezembro de 2025").assertIsDisplayed()
+    }
 }

@@ -8,6 +8,7 @@ class DateFormatTest {
     @Test
     fun longDate_ptBr() {
         assertEquals("Sábado, 19 de dezembro", formatLongDate(LocalDate.of(2026, 12, 19)))
+        assertEquals("Sexta, 19 de dezembro de 2025", formatLongDate(LocalDate.of(2025, 12, 19), includeYear = true))
     }
 
     @Test

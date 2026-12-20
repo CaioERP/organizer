@@ -78,7 +78,7 @@ fun DayPageContent(
     onBack: () -> Unit = {},
     extraSections: @Composable ColumnScope.(LocalDate) -> Unit = {},
 ) {
-    val longDate = formatLongDate(state.day)
+    val longDate = formatLongDate(state.day, includeYear = state.day.year != state.today.year)
     val dateParts = longDate.split(", ", limit = 2)
     val weekdayLabel = dateParts.getOrElse(0) { longDate }
     val dayMonthLabel = dateParts.getOrElse(1) { "" }
