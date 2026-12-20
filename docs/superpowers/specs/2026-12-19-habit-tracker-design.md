@@ -241,8 +241,12 @@ só nesses dias; "N vezes por semana" aparece todo dia (minha decisão).
   e avisos de datas importantes, seção 5.8).
 - Todos os lembretes e avisos precisam continuar funcionando depois de reiniciar o
   celular, de mudar a hora ou o fuso, e depois de uma atualização do app.
-- Precisão: deve tocar no minuto escolhido ou muito perto dele. O construtor decide
-  o mecanismo (alarme exato com permissão ou alternativa) e explica a troca.
+- Precisão: deve tocar no minuto escolhido ou muito perto dele. **Decisão**:
+  usa alarme exato (`setExactAndAllowWhileIdle`) com `SCHEDULE_EXACT_ALARM`
+  quando o usuário permitir; caso a permissão esteja negada (padrão no Android
+  14+), cai para alarme inexato (`setAndAllowWhileIdle`), que o Android pode
+  atrasar alguns minutos para economizar bateria, e a tela de Ajustes mostra um
+  aviso com atalho para liberar alarmes exatos.
 
 ### 5.8 Segundo cérebro
 Seção dedicada para guardar informações pessoais e organizar o dia a dia, tudo
