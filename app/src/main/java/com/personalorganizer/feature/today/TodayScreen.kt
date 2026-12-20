@@ -1,0 +1,512 @@
+package com.personalorganizer.feature.today
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.personalorganizer.AppContainer
+import com.personalorganizer.R
+import com.personalorganizer.data.repo.HabitStreak
+import com.personalorganizer.domain.streak.StreakUnit
+import com.personalorganizer.ui.theme.Palette
+import java.time.LocalDate
+import java.util.Locale
+
+private val ptBr: Locale = Locale.forLanguageTag("pt-BR")
+
+@Composable
+fun TodayScreen(
+    container: AppContainer,
+    onOpenCheckIn: (LocalDate) -> Unit,
+    onOpenCategories: () -> Unit,
+) {
+    val vm: TodayViewModel = viewModel(
+        factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return TodayViewModel(
+                    logicalDay = container.logicalDay,
+                    checkIns = container.checkIns,
+                    streaks = container.streaks,
+                ) as T
+            }
+        },
+    )
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        vm.refreshToday()
+    }
+    val state by vm.state.collectAsState()
+
+    TodayContent(
+        state = state,
+        onOpenCheckIn = onOpenCheckIn,
+        onOpenCategories = onOpenCategories,
+        onSetPaused = vm::setPaused,
+    )
+}
+
+@Composable
+fun TodayContent(
+    state: TodayUiState,
+    onOpenCheckIn: (LocalDate) -> Unit,
+    onOpenCategories: () -> Unit,
+    onSetPaused: (Boolean) -> Unit,
+) {
+    val settingsCd = stringResource(R.string.today_settings_cd)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = formatLongDate(state.today),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "⚙",
+                fontSize = 20.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .semantics { contentDescription = settingsCd }
+                    .clickable(onClick = onOpenCategories)
+                    .padding(6.dp),
+            )
+        }
+
+        Text(
+            text = stringResource(R.string.today_title),
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (state.day.categories.isEmpty()) {
+            NoCategoriesCard(onChooseCategories = onOpenCategories)
+        } else if (state.day.paused) {
+            PausedCard(onUnpause = { onSetPaused(false) })
+        } else if (state.day.completed) {
+            CompletedCheckInCard(
+                answeredCount = state.day.answeredCount,
+                totalCount = state.day.categories.size,
+                onEdit = { onOpenCheckIn(state.today) },
+                onMarkPaused = { onSetPaused(true) },
+            )
+        } else {
+            PendingCheckInCard(
+                answeredCount = state.day.answeredCount,
+                totalCount = state.day.categories.size,
+                onStart = { onOpenCheckIn(state.today) },
+                onMarkPaused = { onSetPaused(true) },
+            )
+        }
+
+        if (state.missedDays.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.missedDays.forEach { missedDay ->
+                    MissedDayCard(
+                        day = missedDay,
+                        onFill = { onOpenCheckIn(missedDay) },
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        StreakChipsRow(
+            checkInCurrent = state.streaks.checkIn.current,
+            habits = state.streaks.habits,
+        )
+    }
+}
+
+@Composable
+private fun NoCategoriesCard(onChooseCategories: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text(
+                text = stringResource(R.string.today_no_categories),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Button(
+                onClick = onChooseCategories,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp),
+                shape = RoundedCornerShape(13.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                Text(
+                    text = stringResource(R.string.today_choose_categories),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PausedCard(onUnpause: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text(
+                text = stringResource(R.string.today_paused_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            OutlinedButton(
+                onClick = onUnpause,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp),
+                shape = RoundedCornerShape(13.dp),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Text(
+                    text = stringResource(R.string.today_unpause),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingCheckInCard(
+    answeredCount: Int,
+    totalCount: Int,
+    onStart: () -> Unit,
+    onMarkPaused: () -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val menuCd = stringResource(R.string.today_menu_cd)
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = Palette.ink,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.today_checkin_card_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.step_of, answeredCount, totalCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                    )
+                    Box {
+                        Text(
+                            text = "⋮",
+                            fontSize = 18.sp,
+                            color = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier
+                                .semantics { contentDescription = menuCd }
+                                .clickable { menuExpanded = true }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.today_mark_pause)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onMarkPaused()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                repeat(totalCount) { i ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(
+                                if (i < answeredCount) Color.White else Color.White.copy(alpha = 0.18f),
+                            ),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Button(
+                onClick = onStart,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp),
+                shape = RoundedCornerShape(13.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = Palette.ink,
+                ),
+            ) {
+                Text(
+                    text = if (answeredCount > 0) {
+                        stringResource(R.string.today_continue)
+                    } else {
+                        stringResource(R.string.today_fill_now)
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompletedCheckInCard(
+    answeredCount: Int,
+    totalCount: Int,
+    onEdit: () -> Unit,
+    onMarkPaused: () -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val menuCd = stringResource(R.string.today_menu_cd)
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.today_checkin_done),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.step_of, answeredCount, totalCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Box {
+                        Text(
+                            text = "⋮",
+                            fontSize = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .semantics { contentDescription = menuCd }
+                                .clickable { menuExpanded = true }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.today_mark_pause)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onMarkPaused()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = onEdit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp),
+                shape = RoundedCornerShape(13.dp),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Text(
+                    text = stringResource(R.string.today_edit),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MissedDayCard(
+    day: LocalDate,
+    onFill: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.today_missed_day, formatWeekdayDate(day)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onFill) {
+                Text(
+                    text = stringResource(R.string.today_missed_fill),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StreakChipsRow(
+    checkInCurrent: Int,
+    habits: List<HabitStreak>,
+) {
+    val visibleHabits = habits
+        .filter { it.streak.current > 0 || it.streak.unit == StreakUnit.WEEKS }
+        .sortedByDescending { it.streak.current }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StreakChip(
+            text = "🔥 $checkInCurrent ${stringResource(R.string.today_streak_checkin)}",
+        )
+        visibleHabits.forEach { item ->
+            val label = if (
+                item.streak.unit == StreakUnit.WEEKS &&
+                item.streak.weekDone != null &&
+                item.streak.weekTarget != null
+            ) {
+                "${item.category.emoji} ${
+                    stringResource(R.string.today_streak_week, item.streak.weekDone, item.streak.weekTarget)
+                }"
+            } else {
+                "${item.category.emoji} ${item.streak.current} ${item.category.name.lowercase(ptBr)}"
+            }
+            StreakChip(text = label)
+        }
+    }
+}
+
+@Composable
+private fun StreakChip(text: String) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+        )
+    }
+}

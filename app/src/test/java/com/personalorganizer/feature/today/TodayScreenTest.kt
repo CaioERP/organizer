@@ -1,0 +1,143 @@
+package com.personalorganizer.feature.today
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import com.personalorganizer.data.repo.DayState
+import com.personalorganizer.data.repo.HabitStreak
+import com.personalorganizer.data.repo.StreakSummary
+import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.domain.model.Category
+import com.personalorganizer.domain.model.CategoryConfig
+import com.personalorganizer.domain.model.Frequency
+import com.personalorganizer.domain.streak.Streak
+import com.personalorganizer.domain.streak.StreakUnit
+import com.personalorganizer.ui.theme.OrganizerTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.time.LocalDate
+import kotlin.test.assertTrue
+
+@RunWith(RobolectricTestRunner::class)
+class TodayScreenTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val today = LocalDate.of(2026, 12, 19)
+
+    private fun sampleCategory(id: Long = 1L, name: String = "Água", emoji: String = "💧") = Category(
+        id = id,
+        catalogKey = null,
+        name = name,
+        emoji = emoji,
+        colorIndex = 1,
+        prompt = "Bebeu água?",
+        config = CategoryConfig.YesNo,
+        frequency = Frequency.Daily,
+        sortOrder = id.toInt(),
+        createdDay = today,
+        archivedRanges = emptyList(),
+    )
+
+    private fun emptyStreaks() = StreakSummary(
+        checkIn = Streak(0, 0, StreakUnit.DAYS),
+        habits = emptyList(),
+    )
+
+    @Test
+    fun showsPreencherAgora_whenNothingAnswered() {
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Preencher agora").assertIsDisplayed()
+    }
+
+    @Test
+    fun showsCheckInFeito_whenCompleted() {
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = true, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Check-in feito").assertIsDisplayed()
+        composeRule.onNodeWithText("Editar").assertIsDisplayed()
+    }
+
+    @Test
+    fun noCategories_showsEmptyStateAndNoCheckInButton() {
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, emptyList(), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Nenhuma categoria para hoje").assertIsDisplayed()
+        composeRule.onNodeWithText("Escolher categorias").assertIsDisplayed()
+        composeRule.onNodeWithText("Preencher agora").assertDoesNotExist()
+        composeRule.onNodeWithText("Continuar").assertDoesNotExist()
+    }
+
+    @Test
+    fun streakChips_checkInFirst() {
+        val water = sampleCategory(1L, "Água", "💧")
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(water), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = StreakSummary(
+                checkIn = Streak(current = 12, best = 12, unit = StreakUnit.DAYS),
+                habits = listOf(HabitStreak(water, Streak(current = 5, best = 5, unit = StreakUnit.DAYS))),
+            ),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        val checkInBounds = composeRule.onNodeWithText("🔥 12 check-in").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val waterBounds = composeRule.onNodeWithText("💧 5 água").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(checkInBounds.left < waterBounds.left)
+    }
+}

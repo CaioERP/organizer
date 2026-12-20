@@ -1,0 +1,126 @@
+package com.personalorganizer.feature.today
+
+import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.repo.CategoryRepository
+import com.personalorganizer.data.repo.CheckInRepository
+import com.personalorganizer.data.repo.StreakRepository
+import com.personalorganizer.data.settings.SettingsRepository
+import com.personalorganizer.domain.model.AnswerValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class TodayViewModelTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private val sp = ZoneId.of("America/Sao_Paulo")
+    private lateinit var db: AppDatabase
+    private lateinit var dsScope: CoroutineScope
+    private lateinit var logicalDay: LogicalDay
+    private lateinit var settings: SettingsRepository
+    private lateinit var categories: CategoryRepository
+    private lateinit var checkIns: CheckInRepository
+    private lateinit var streaks: StreakRepository
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val clock = Clock.fixed(LocalDateTime.of(2026, 12, 19, 12, 0).atZone(sp).toInstant(), sp)
+        logicalDay = LogicalDay(clock) { sp }
+        dsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val ds = PreferenceDataStoreFactory.create(
+            scope = dsScope,
+            produceFile = { File(tempFolder.newFolder(), "today_vm.preferences_pb") },
+        )
+        settings = SettingsRepository(ds)
+        categories = CategoryRepository(db, logicalDay)
+        checkIns = CheckInRepository(db, logicalDay, categories, settings)
+        streaks = StreakRepository(db, logicalDay, categories, settings)
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        dsScope.cancel()
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun progressReflectsAnswers() = runBlocking {
+        settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+        categories.activateFromCatalog(listOf("agua", "alimentacao"))
+        val cats = categories.observeForDay(LocalDate.of(2026, 12, 19)).first()
+
+        val vm = TodayViewModel(logicalDay, checkIns, streaks)
+        withTimeout(5_000) {
+            vm.state.first { it.day.categories.size == 2 }
+        }
+        assertEquals(0, vm.state.value.day.answeredCount)
+
+        checkIns.answer(LocalDate.of(2026, 12, 19), cats[0].id, AnswerValue.Number(1000.0))
+        withTimeout(5_000) {
+            vm.state.first { it.day.answeredCount == 1 }
+        }
+        assertEquals(1, vm.state.value.day.answeredCount)
+    }
+
+    @Test
+    fun missedDaysExposed() = runBlocking {
+        settings.completeOnboarding(LocalDate.of(2026, 12, 17))
+        val vm = TodayViewModel(logicalDay, checkIns, streaks)
+        val state = withTimeout(5_000) {
+            vm.state.first { it.missedDays.isNotEmpty() }
+        }
+        assertEquals(listOf(LocalDate.of(2026, 12, 18), LocalDate.of(2026, 12, 17)), state.missedDays)
+    }
+
+    @Test
+    fun pause_updatesState() = runBlocking {
+        settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+        categories.activateFromCatalog(listOf("agua"))
+        val vm = TodayViewModel(logicalDay, checkIns, streaks)
+        withTimeout(5_000) {
+            vm.state.first { it.day.categories.size == 1 }
+        }
+
+        vm.setPaused(true)
+        withTimeout(5_000) {
+            vm.state.first { it.day.paused }
+        }
+        assertTrue(vm.state.value.day.paused)
+    }
+}

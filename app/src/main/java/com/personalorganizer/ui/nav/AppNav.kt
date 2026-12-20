@@ -44,6 +44,7 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.feature.checkin.CheckInScreen
 import com.personalorganizer.feature.onboarding.OnboardingScreen
+import com.personalorganizer.feature.today.TodayScreen
 import com.personalorganizer.ui.common.Placeholder
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
@@ -144,7 +145,15 @@ fun AppNav(container: AppContainer) {
                 )
             }
             composable<TodayRoute> {
-                Placeholder(text = stringResource(R.string.tab_today))
+                TodayScreen(
+                    container = container,
+                    onOpenCheckIn = { day ->
+                        navController.navigate(CheckInRoute(day.toEpochDay()))
+                    },
+                    onOpenCategories = {
+                        navController.navigate(CategoriesRoute)
+                    },
+                )
             }
             composable<DaysRoute> {
                 Placeholder(text = stringResource(R.string.coming_soon))
