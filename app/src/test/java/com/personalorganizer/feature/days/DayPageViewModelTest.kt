@@ -11,7 +11,11 @@ import com.personalorganizer.data.repo.CategoryRepository
 import com.personalorganizer.data.repo.CheckInRepository
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.domain.model.AnswerValue
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -63,9 +67,16 @@ class DayPageViewModelTest {
         categories = CategoryRepository(db, logicalDay)
     }
 
+    private val vms = mutableListOf<DayPageViewModel>()
+
+    private fun track(vm: DayPageViewModel): DayPageViewModel = vm.also { vms += it }
+
     @After
     fun tearDown() {
-        db.close()
+        // Cancel ViewModel coroutines before resetting Main so Room flow emissions
+        // cannot resume on Dispatchers.Main while it is being reset.
+        runBlocking { vms.forEach { it.viewModelScope.coroutineContext[Job]?.cancelAndJoin() } }
+        if (::db.isInitialized) db.close()
         Dispatchers.resetMain()
     }
 
@@ -92,7 +103,7 @@ class DayPageViewModelTest {
         categories.archive(remedios.id)
 
         currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
-        val vm = DayPageViewModel(dec15, logicalDay, checkIns, categories)
+        val vm = track(DayPageViewModel(dec15, logicalDay, checkIns, categories))
         val state = vm.state.first { it.rows.any { (c, _) -> c.id == remedios.id } }
 
         val row = state.rows.first { (c, _) -> c.id == remedios.id }
@@ -103,11 +114,11 @@ class DayPageViewModelTest {
     fun canPause_onlyInsideWindow() = runTest {
         val checkIns = setupCheckIns(backgroundScope)
 
-        val insideVm = DayPageViewModel(LocalDate.of(2026, 12, 16), logicalDay, checkIns, categories)
+        val insideVm = track(DayPageViewModel(LocalDate.of(2026, 12, 16), logicalDay, checkIns, categories))
         val insideState = insideVm.state.first { it.canPause }
         assertTrue(insideState.canPause)
 
-        val outsideVm = DayPageViewModel(LocalDate.of(2026, 12, 15), logicalDay, checkIns, categories)
+        val outsideVm = track(DayPageViewModel(LocalDate.of(2026, 12, 15), logicalDay, checkIns, categories))
         assertFalse(outsideVm.state.value.canPause)
     }
 
@@ -117,7 +128,7 @@ class DayPageViewModelTest {
         val oldDay = LocalDate.of(2026, 12, 10)
         db.days().upsert(DayEntity(oldDay.toEpochDay(), checkInCompletedAt = 100L, paused = false))
 
-        val vm = DayPageViewModel(oldDay, logicalDay, checkIns, categories)
+        val vm = track(DayPageViewModel(oldDay, logicalDay, checkIns, categories))
         val state = vm.state.first { it.completed }
         assertTrue(state.canEdit)
         assertFalse(state.canPause)
@@ -128,7 +139,7 @@ class DayPageViewModelTest {
         val checkIns = setupCheckIns(backgroundScope)
         val future = LocalDate.of(2026, 12, 22)
 
-        val vm = DayPageViewModel(future, logicalDay, checkIns, categories)
+        val vm = track(DayPageViewModel(future, logicalDay, checkIns, categories))
         val state = vm.state.value
         assertTrue(state.isFuture)
         assertFalse(state.canEdit)
@@ -139,7 +150,7 @@ class DayPageViewModelTest {
     fun setPaused_afterRolloverOutsideWindow_doesNotCrashAndRefreshes() = runTest {
         val checkIns = setupCheckIns(backgroundScope)
         val dec16 = LocalDate.of(2026, 12, 16)
-        val vm = DayPageViewModel(dec16, logicalDay, checkIns, categories)
+        val vm = track(DayPageViewModel(dec16, logicalDay, checkIns, categories))
         val initial = vm.state.first { it.canPause }
         assertTrue(initial.canPause)
 
@@ -160,7 +171,7 @@ class DayPageViewModelTest {
     fun refresh_afterRollover_updatesWindowAndFutureFlags() = runTest {
         val checkIns = setupCheckIns(backgroundScope)
         val dec20 = LocalDate.of(2026, 12, 20)
-        val vm = DayPageViewModel(dec20, logicalDay, checkIns, categories)
+        val vm = track(DayPageViewModel(dec20, logicalDay, checkIns, categories))
         val before = vm.state.first { it.isFuture }
         assertTrue(before.isFuture)
         assertFalse(before.canPause)
