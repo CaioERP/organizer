@@ -56,7 +56,7 @@ import com.personalorganizer.data.repo.Note
 import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.data.repo.UpcomingDate
 import com.personalorganizer.domain.debts.DebtDirection
-import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.organizerColors
 import java.io.File
 import java.time.LocalDate
 
@@ -330,7 +330,7 @@ fun BrainDaySectionsContent(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ItemBadge(text = "N", background = Palette.selectedBg, foreground = DayNoteBadgeText)
+                            ItemBadge(text = "N", background = MaterialTheme.organizerColors.selectedBg, foreground = DayNoteBadgeText)
                             Text(
                                 text = stringResource(R.string.quick_capture_note),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
@@ -354,7 +354,7 @@ fun BrainDaySectionsContent(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ItemBadge(text = "L", background = Palette.waterBg, foreground = Palette.water)
+                            ItemBadge(text = "L", background = MaterialTheme.organizerColors.waterBg, foreground = MaterialTheme.organizerColors.water)
                             Text(
                                 text = stringResource(R.string.quick_capture_link),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
@@ -378,7 +378,7 @@ fun BrainDaySectionsContent(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ItemBadge(text = "⏰", background = Palette.selectedBg, foreground = Palette.flame)
+                            ItemBadge(text = "⏰", background = MaterialTheme.organizerColors.selectedBg, foreground = MaterialTheme.organizerColors.flame)
                             Text(
                                 text = stringResource(R.string.quick_capture_reminder),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
@@ -454,7 +454,7 @@ private fun DayNoteRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            ItemBadge(text = "N", background = Palette.selectedBg, foreground = DayNoteBadgeText)
+            ItemBadge(text = "N", background = MaterialTheme.organizerColors.selectedBg, foreground = DayNoteBadgeText)
             Column(modifier = Modifier.weight(1f)) {
                 if (displayTitle != null) {
                     Text(
@@ -537,7 +537,7 @@ private fun DayLinkRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        ItemBadge(text = "L", background = Palette.waterBg, foreground = Palette.water)
+        ItemBadge(text = "L", background = MaterialTheme.organizerColors.waterBg, foreground = MaterialTheme.organizerColors.water)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = displayTitle,

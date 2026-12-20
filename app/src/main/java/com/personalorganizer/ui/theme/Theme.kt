@@ -1,68 +1,111 @@
 package com.personalorganizer.ui.theme
 
+import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.personalorganizer.data.settings.ThemeMode
 
 private val LightColors = lightColorScheme(
-    primary = Palette.ink,
+    primary = LightOrganizerColors.ink,
     onPrimary = Color.White,
-    primaryContainer = Palette.selectedBg,
-    onPrimaryContainer = Palette.ink,
-    secondary = Palette.move,
+    primaryContainer = LightOrganizerColors.selectedBg,
+    onPrimaryContainer = LightOrganizerColors.ink,
+    secondary = LightOrganizerColors.move,
     onSecondary = Color.White,
-    secondaryContainer = Palette.moveBg,
-    onSecondaryContainer = Palette.ink,
-    tertiary = Palette.water,
+    secondaryContainer = LightOrganizerColors.moveBg,
+    onSecondaryContainer = LightOrganizerColors.ink,
+    tertiary = LightOrganizerColors.water,
     onTertiary = Color.White,
-    tertiaryContainer = Palette.waterBg,
-    onTertiaryContainer = Palette.ink,
-    background = Palette.paper,
-    onBackground = Palette.ink,
-    surface = Palette.paper,
-    onSurface = Palette.ink,
-    surfaceVariant = Palette.wash,
-    onSurfaceVariant = Palette.soft,
-    outline = Palette.line,
-    outlineVariant = Palette.line,
+    tertiaryContainer = LightOrganizerColors.waterBg,
+    onTertiaryContainer = LightOrganizerColors.ink,
+    background = LightOrganizerColors.paper,
+    onBackground = LightOrganizerColors.ink,
+    surface = LightOrganizerColors.paper,
+    onSurface = LightOrganizerColors.ink,
+    surfaceVariant = LightOrganizerColors.wash,
+    onSurfaceVariant = LightOrganizerColors.soft,
+    outline = LightOrganizerColors.line,
+    outlineVariant = LightOrganizerColors.line,
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFF2F0F8),
-    onPrimary = Color(0xFF17152B),
-    primaryContainer = Color(0xFF353059),
-    onPrimaryContainer = Color(0xFFF2F0F8),
-    secondary = Palette.move,
-    onSecondary = Color.White,
-    tertiary = Palette.water,
-    onTertiary = Color.White,
-    background = Color(0xFF17152B),
-    onBackground = Color(0xFFF2F0F8),
-    surface = Color(0xFF24213D),
-    onSurface = Color(0xFFF2F0F8),
-    surfaceVariant = Color(0xFF2E2A4D),
-    onSurfaceVariant = Color(0xFFB5B0CC),
-    outline = Color(0xFF3E3A5E),
-    outlineVariant = Color(0xFF3E3A5E),
+    primary = DarkOrganizerColors.ink,
+    onPrimary = DarkOrganizerColors.paper,
+    primaryContainer = DarkOrganizerColors.selectedBg,
+    onPrimaryContainer = DarkOrganizerColors.ink,
+    secondary = DarkOrganizerColors.move,
+    onSecondary = DarkOrganizerColors.paper,
+    secondaryContainer = DarkOrganizerColors.moveBg,
+    onSecondaryContainer = DarkOrganizerColors.ink,
+    tertiary = DarkOrganizerColors.water,
+    onTertiary = DarkOrganizerColors.paper,
+    tertiaryContainer = DarkOrganizerColors.waterBg,
+    onTertiaryContainer = DarkOrganizerColors.ink,
+    background = DarkOrganizerColors.paper,
+    onBackground = DarkOrganizerColors.ink,
+    surface = DarkOrganizerColors.wash,
+    onSurface = DarkOrganizerColors.ink,
+    surfaceVariant = DarkOrganizerColors.wash,
+    onSurfaceVariant = DarkOrganizerColors.soft,
+    outline = DarkOrganizerColors.line,
+    outlineVariant = DarkOrganizerColors.line,
 )
+
+fun organizerColorsFor(mode: ThemeMode, systemDark: Boolean): OrganizerColors = when (mode) {
+    ThemeMode.SYSTEM -> if (systemDark) DarkOrganizerColors else LightOrganizerColors
+    ThemeMode.LIGHT -> LightOrganizerColors
+    ThemeMode.DARK -> DarkOrganizerColors
+}
+
+val MaterialTheme.organizerColors: OrganizerColors
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalOrganizerColors.current
 
 @Composable
 fun OrganizerTheme(
     mode: ThemeMode,
     content: @Composable () -> Unit,
 ) {
+    val systemDark = isSystemInDarkTheme()
     val dark = when (mode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    MaterialTheme(
-        colorScheme = if (dark) DarkColors else LightColors,
-        typography = OrganizerTypography,
-        content = content,
-    )
+    val colorScheme = if (dark) DarkColors else LightColors
+    val organizerColors = organizerColorsFor(mode, systemDark)
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val insetsController = WindowCompat.getInsetsController(window, view)
+            insetsController.isAppearanceLightStatusBars = !dark
+            insetsController.isAppearanceLightNavigationBars = !dark
+            @Suppress("DEPRECATION")
+            run {
+                window.statusBarColor = colorScheme.background.toArgb()
+                window.navigationBarColor = colorScheme.surface.toArgb()
+            }
+        }
+    }
+
+    CompositionLocalProvider(LocalOrganizerColors provides organizerColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = OrganizerTypography,
+            content = content,
+        )
+    }
 }

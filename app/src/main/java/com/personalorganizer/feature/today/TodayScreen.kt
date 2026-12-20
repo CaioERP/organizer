@@ -73,7 +73,7 @@ import com.personalorganizer.feature.brain.watch.WatchEditorSheet
 import com.personalorganizer.feature.checkin.questions.MoodFace
 import com.personalorganizer.feature.update.UpdateAvailableBanner
 import com.personalorganizer.feature.update.UpdateSheet
-import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.organizerColors
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -417,10 +417,10 @@ private fun ForTodaySection(
                         Text(
                             text = stringResource(R.string.reminder_overdue_days, rem.overdueDays),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Palette.flame,
+                            color = MaterialTheme.organizerColors.flame,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(Palette.flame.copy(alpha = 0.14f))
+                                .background(MaterialTheme.organizerColors.flame.copy(alpha = 0.14f))
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
@@ -439,7 +439,7 @@ private fun ForTodaySection(
                 Text(
                     text = parts.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (date.daysUntil == 0) Palette.flame else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (date.daysUntil == 0) MaterialTheme.organizerColors.flame else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 4.dp),
                 )
             }
@@ -525,7 +525,7 @@ private fun PendingCheckInCard(
 
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = Palette.ink,
+        color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -537,7 +537,7 @@ private fun PendingCheckInCard(
                 Text(
                     text = stringResource(R.string.today_checkin_card_title),
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onPrimary,
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -546,13 +546,13 @@ private fun PendingCheckInCard(
                     Text(
                         text = stringResource(R.string.step_of, answeredCount, totalCount),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
                     )
                     Box {
                         Text(
                             text = "⋮",
                             fontSize = 18.sp,
-                            color = Color.White.copy(alpha = 0.8f),
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
                             modifier = Modifier
                                 .semantics { contentDescription = menuCd }
                                 .clickable { menuExpanded = true }
@@ -587,7 +587,7 @@ private fun PendingCheckInCard(
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp))
                             .background(
-                                if (i < answeredCount) Color.White else Color.White.copy(alpha = 0.18f),
+                                if (i < answeredCount) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f),
                             ),
                     )
                 }
@@ -602,8 +602,8 @@ private fun PendingCheckInCard(
                     .height(44.dp),
                 shape = RoundedCornerShape(13.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White,
-                    contentColor = Palette.ink,
+                    containerColor = MaterialTheme.colorScheme.onPrimary,
+                    contentColor = MaterialTheme.colorScheme.primary,
                 ),
             ) {
                 Text(

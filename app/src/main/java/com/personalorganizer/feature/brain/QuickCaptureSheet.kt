@@ -45,7 +45,7 @@ import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.Note
 import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.domain.debts.DebtDirection
-import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.organizerColors
 
 private val NoteBadgeText = Color(0xFFA46A00)
 
@@ -81,7 +81,7 @@ fun QuickCaptureSheet(
             )
             QuickCaptureOption(
                 badge = "N",
-                badgeBg = Palette.selectedBg,
+                badgeBg = MaterialTheme.organizerColors.selectedBg,
                 badgeFg = NoteBadgeText,
                 title = stringResource(R.string.quick_capture_note),
                 subtitle = stringResource(R.string.quick_capture_note_desc),
@@ -92,8 +92,8 @@ fun QuickCaptureSheet(
             )
             QuickCaptureOption(
                 badge = "L",
-                badgeBg = Palette.waterBg,
-                badgeFg = Palette.water,
+                badgeBg = MaterialTheme.organizerColors.waterBg,
+                badgeFg = MaterialTheme.organizerColors.water,
                 title = stringResource(R.string.quick_capture_link),
                 subtitle = stringResource(R.string.quick_capture_link_desc),
                 onClick = {
@@ -103,8 +103,8 @@ fun QuickCaptureSheet(
             )
             QuickCaptureOption(
                 badge = "✓",
-                badgeBg = Palette.moveBg,
-                badgeFg = Palette.move,
+                badgeBg = MaterialTheme.organizerColors.moveBg,
+                badgeFg = MaterialTheme.organizerColors.move,
                 title = stringResource(R.string.quick_capture_task),
                 subtitle = stringResource(R.string.quick_capture_task_desc),
                 onClick = {
@@ -114,8 +114,8 @@ fun QuickCaptureSheet(
             )
             QuickCaptureOption(
                 badge = "⏰",
-                badgeBg = Palette.selectedBg,
-                badgeFg = Palette.flame,
+                badgeBg = MaterialTheme.organizerColors.selectedBg,
+                badgeFg = MaterialTheme.organizerColors.flame,
                 title = stringResource(R.string.quick_capture_reminder),
                 subtitle = stringResource(R.string.quick_capture_reminder_desc),
                 onClick = {
@@ -125,7 +125,7 @@ fun QuickCaptureSheet(
             )
             QuickCaptureOption(
                 badge = "★",
-                badgeBg = Palette.selectedBg,
+                badgeBg = MaterialTheme.organizerColors.selectedBg,
                 badgeFg = NoteBadgeText,
                 title = stringResource(R.string.quick_capture_date),
                 subtitle = stringResource(R.string.quick_capture_date_desc),
@@ -136,8 +136,8 @@ fun QuickCaptureSheet(
             )
             QuickCaptureOption(
                 badge = "☰",
-                badgeBg = Palette.waterBg,
-                badgeFg = Palette.water,
+                badgeBg = MaterialTheme.organizerColors.waterBg,
+                badgeFg = MaterialTheme.organizerColors.water,
                 title = stringResource(R.string.quick_capture_list),
                 subtitle = stringResource(R.string.quick_capture_list_desc),
                 onClick = {
@@ -147,8 +147,8 @@ fun QuickCaptureSheet(
             )
             QuickCaptureOption(
                 badge = "▶",
-                badgeBg = Palette.moveBg,
-                badgeFg = Palette.move,
+                badgeBg = MaterialTheme.organizerColors.moveBg,
+                badgeFg = MaterialTheme.organizerColors.move,
                 title = stringResource(R.string.quick_capture_watch),
                 subtitle = stringResource(R.string.quick_capture_watch_desc),
                 onClick = {
@@ -158,8 +158,8 @@ fun QuickCaptureSheet(
             )
             QuickCaptureOption(
                 badge = "R$",
-                badgeBg = Palette.selectedBg,
-                badgeFg = Palette.flame,
+                badgeBg = MaterialTheme.organizerColors.selectedBg,
+                badgeFg = MaterialTheme.organizerColors.flame,
                 title = stringResource(R.string.quick_capture_debt),
                 subtitle = stringResource(R.string.quick_capture_debt_desc),
                 onClick = {
@@ -219,7 +219,7 @@ fun QuickAddFab(
     val cd = stringResource(R.string.quick_capture_fab_cd)
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = Palette.mood[4],
+        color = MaterialTheme.organizerColors.mood[4],
         shadowElevation = 6.dp,
         modifier = modifier
             .size(54.dp)
@@ -232,7 +232,7 @@ fun QuickAddFab(
                 text = "+",
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
-                color = Palette.ink,
+                color = MaterialTheme.organizerColors.onMood,
             )
         }
     }
@@ -292,29 +292,29 @@ fun BrainItemRow(
         )
         is BrainItem.ReminderItem -> GenericBrainRow(
             badge = "⏰",
-            badgeBg = Palette.selectedBg,
-            badgeFg = Palette.flame,
+            badgeBg = MaterialTheme.organizerColors.selectedBg,
+            badgeFg = MaterialTheme.organizerColors.flame,
             title = item.title,
             subtitle = item.subtitle,
         )
         is BrainItem.DateItem -> GenericBrainRow(
             badge = "★",
-            badgeBg = Palette.selectedBg,
+            badgeBg = MaterialTheme.organizerColors.selectedBg,
             badgeFg = NoteBadgeText,
             title = item.title,
             subtitle = item.subtitle,
         )
         is BrainItem.ListItem -> GenericBrainRow(
             badge = "☰",
-            badgeBg = Palette.waterBg,
-            badgeFg = Palette.water,
+            badgeBg = MaterialTheme.organizerColors.waterBg,
+            badgeFg = MaterialTheme.organizerColors.water,
             title = item.name,
             subtitle = item.subtitle,
         )
         is BrainItem.WatchItem -> GenericBrainRow(
             badge = "▶",
-            badgeBg = Palette.moveBg,
-            badgeFg = Palette.move,
+            badgeBg = MaterialTheme.organizerColors.moveBg,
+            badgeFg = MaterialTheme.organizerColors.move,
             title = item.item.title,
             subtitle = listOfNotNull(item.item.kind.label, item.item.status.label).joinToString(" · "),
         )
@@ -327,8 +327,8 @@ fun BrainItemRow(
             }
             GenericBrainRow(
                 badge = "R$",
-                badgeBg = Palette.selectedBg,
-                badgeFg = Palette.flame,
+                badgeBg = MaterialTheme.organizerColors.selectedBg,
+                badgeFg = MaterialTheme.organizerColors.flame,
                 title = label,
                 subtitle = d.description,
             )
@@ -398,7 +398,7 @@ private fun NoteRowContent(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        ItemBadge(text = "N", background = Palette.selectedBg, foreground = NoteBadgeText)
+        ItemBadge(text = "N", background = MaterialTheme.organizerColors.selectedBg, foreground = NoteBadgeText)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = displayTitle,
@@ -451,7 +451,7 @@ private fun LinkRowContent(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        ItemBadge(text = "L", background = Palette.waterBg, foreground = Palette.water)
+        ItemBadge(text = "L", background = MaterialTheme.organizerColors.waterBg, foreground = MaterialTheme.organizerColors.water)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = displayTitle,
@@ -478,7 +478,7 @@ private fun LinkRowContent(
             val isRead = link.status == LinkStatus.READ
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = if (isRead) Palette.moveBg else MaterialTheme.colorScheme.surfaceVariant,
+                color = if (isRead) MaterialTheme.organizerColors.moveBg else MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onToggleStatus),
@@ -486,7 +486,7 @@ private fun LinkRowContent(
                 Text(
                     text = stringResource(if (isRead) R.string.link_status_read_action else R.string.link_mark_read_action),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = if (isRead) Palette.move else MaterialTheme.colorScheme.onBackground,
+                    color = if (isRead) MaterialTheme.organizerColors.move else MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                 )
             }
@@ -511,8 +511,8 @@ private fun TaskDoneRowContent(
     ) {
         ItemBadge(
             text = if (isCompleted) "✓" else "○",
-            background = if (isCompleted) Palette.moveBg else MaterialTheme.colorScheme.surfaceVariant,
-            foreground = if (isCompleted) Palette.move else MaterialTheme.colorScheme.onSurfaceVariant,
+            background = if (isCompleted) MaterialTheme.organizerColors.moveBg else MaterialTheme.colorScheme.surfaceVariant,
+            foreground = if (isCompleted) MaterialTheme.organizerColors.move else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(

@@ -44,7 +44,7 @@ import com.personalorganizer.domain.model.Answer
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.feature.today.formatLongDate
-import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
 
 @Composable
@@ -304,7 +304,7 @@ private fun SummaryQuote(text: String) {
                 .width(3.dp)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(2.dp))
-                .background(Palette.mood[3]),
+                .background(MaterialTheme.organizerColors.mood[3]),
         )
         Spacer(modifier = Modifier.width(10.dp))
         Text(

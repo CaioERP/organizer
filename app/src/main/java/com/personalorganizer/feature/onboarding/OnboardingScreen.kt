@@ -49,7 +49,7 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.data.catalog.Catalog
 import com.personalorganizer.data.catalog.CatalogGroup
-import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.organizerColors
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.Locale
@@ -460,7 +460,7 @@ private fun ReminderStep(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Palette.mood[3]),
+                        .background(MaterialTheme.organizerColors.mood[3]),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(text = "🙂", fontSize = 15.sp)

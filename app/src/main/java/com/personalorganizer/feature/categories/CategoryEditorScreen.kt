@@ -50,7 +50,7 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.domain.model.AnswerType
 import com.personalorganizer.domain.model.GoalDirection
-import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.organizerColors
 
 private val fixedEmojis = listOf(
     "⭐", "🎸", "🎹", "🎨", "✍", "📚",
@@ -232,7 +232,7 @@ fun CategoryEditorContent(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Palette.category.forEachIndexed { index, color ->
+                MaterialTheme.organizerColors.category.forEachIndexed { index, color ->
                     val selected = state.colorIndex == index
                     Box(
                         modifier = Modifier

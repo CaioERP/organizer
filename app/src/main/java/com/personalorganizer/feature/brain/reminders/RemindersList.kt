@@ -40,7 +40,7 @@ import com.personalorganizer.data.repo.UpcomingDate
 import com.personalorganizer.domain.reminders.DateCountdown
 import com.personalorganizer.domain.reminders.ImportantDates
 import com.personalorganizer.domain.reminders.Repeat
-import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -209,10 +209,10 @@ private fun ReminderRow(
                     Text(
                         text = stringResource(R.string.reminder_overdue_days, overdueDays),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Palette.flame,
+                        color = MaterialTheme.organizerColors.flame,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(Palette.flame.copy(alpha = 0.14f))
+                            .background(MaterialTheme.organizerColors.flame.copy(alpha = 0.14f))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
@@ -289,7 +289,7 @@ private fun ImportantDateRow(
             Text(
                 text = subtitleParts.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
-                color = if (date.daysUntil == 0) Palette.flame else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (date.daysUntil == 0) MaterialTheme.organizerColors.flame else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

@@ -44,7 +44,7 @@ import com.personalorganizer.feature.checkin.questions.ScaleQuestion
 import com.personalorganizer.feature.checkin.questions.TextQuestion
 import com.personalorganizer.feature.checkin.questions.YesDetailQuestion
 import com.personalorganizer.feature.checkin.questions.YesNoQuestion
-import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
 
 @Composable
@@ -163,7 +163,7 @@ fun CheckInContent(
             )
             Spacer(modifier = Modifier.height(20.dp))
 
-            val accent = Palette.category[category.colorIndex.coerceIn(0, Palette.category.lastIndex)]
+            val accent = MaterialTheme.organizerColors.category[category.colorIndex.coerceIn(0, MaterialTheme.organizerColors.category.lastIndex)]
             val answer = state.answers[category.id]
             val value = answer?.value
 

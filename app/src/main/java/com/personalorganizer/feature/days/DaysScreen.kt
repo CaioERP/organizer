@@ -46,7 +46,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
-import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
 
 @Composable
@@ -143,9 +143,9 @@ fun DaysContent(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LegendSwatch(color = Palette.mood[0], label = stringResource(R.string.days_legend_terrible))
-            LegendSwatch(color = Palette.mood[2], label = stringResource(R.string.days_legend_normal))
-            LegendSwatch(color = Palette.mood[4], label = stringResource(R.string.days_legend_great))
+            LegendSwatch(color = MaterialTheme.organizerColors.mood[0], label = stringResource(R.string.days_legend_terrible))
+            LegendSwatch(color = MaterialTheme.organizerColors.mood[2], label = stringResource(R.string.days_legend_normal))
+            LegendSwatch(color = MaterialTheme.organizerColors.mood[4], label = stringResource(R.string.days_legend_great))
             LegendDot(label = stringResource(R.string.days_legend_all_habits))
             LegendPause(label = stringResource(R.string.days_legend_pause))
         }

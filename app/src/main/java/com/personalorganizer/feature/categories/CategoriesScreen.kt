@@ -52,7 +52,7 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.data.catalog.CategoryTemplate
 import com.personalorganizer.domain.model.Category
-import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.organizerColors
 
 @Composable
 fun CategoriesScreen(
@@ -208,7 +208,7 @@ private fun ActiveCategoryRow(
     onMoveDown: () -> Unit,
     onArchive: () -> Unit,
 ) {
-    val accent = Palette.category[category.colorIndex.coerceIn(0, Palette.category.lastIndex)]
+    val accent = MaterialTheme.organizerColors.category[category.colorIndex.coerceIn(0, MaterialTheme.organizerColors.category.lastIndex)]
     var dragAccum by remember(category.id) { mutableFloatStateOf(0f) }
     val moveUpCd = stringResource(R.string.categories_move_up)
     val moveDownCd = stringResource(R.string.categories_move_down)

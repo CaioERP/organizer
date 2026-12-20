@@ -30,7 +30,7 @@ import com.personalorganizer.core.text.formatMoney
 import com.personalorganizer.data.db.DebtEntity
 import com.personalorganizer.data.repo.DebtSummary
 import com.personalorganizer.domain.debts.DebtDirection
-import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.organizerColors
 
 @Composable
 fun DebtsScreen(
@@ -54,13 +54,13 @@ fun DebtsScreen(
             SummaryCard(
                 label = stringResource(R.string.debts_to_receive),
                 amount = formatMoney(summary.toReceiveCents),
-                accent = Palette.move,
+                accent = MaterialTheme.organizerColors.move,
                 modifier = Modifier.weight(1f),
             )
             SummaryCard(
                 label = stringResource(R.string.debts_to_pay),
                 amount = formatMoney(summary.toPayCents),
-                accent = Palette.flame,
+                accent = MaterialTheme.organizerColors.flame,
                 modifier = Modifier.weight(1f),
             )
         }

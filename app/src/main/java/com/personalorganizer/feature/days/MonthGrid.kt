@@ -32,7 +32,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.personalorganizer.data.repo.CalendarDay
-import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.LightOrganizerColors
+import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
 import java.time.Month
 import java.time.YearMonth
@@ -146,9 +147,13 @@ internal enum class DayBorderKind {
     TODAY_PAUSED_DASHED,
 }
 
-internal fun dayIndicatorColor(moodLevel: Int?, onBackground: Color): Color = when {
+internal fun dayIndicatorColor(
+    moodLevel: Int?,
+    onBackground: Color,
+    onMood: Color = LightOrganizerColors.onMood,
+): Color = when {
     moodLevel == 1 -> Color.White
-    moodLevel != null -> Palette.ink
+    moodLevel != null -> onMood
     else -> onBackground
 }
 
@@ -179,15 +184,16 @@ private fun CalendarDayCell(
     val hasMarkers = calendarDay?.hasMarkers == true
     val isFuture = calendarDay?.isFuture == true
 
+    val colors = MaterialTheme.organizerColors
     val fillColor = when {
-        moodLevel != null -> Palette.mood[(moodLevel - 1).coerceIn(0, 4)]
+        moodLevel != null -> colors.mood[(moodLevel - 1).coerceIn(0, 4)]
         checkInDone -> MaterialTheme.colorScheme.outline
         else -> Color.Transparent
     }
 
     val textColor = when {
         moodLevel == 1 -> Color.White
-        moodLevel != null -> Palette.ink.copy(alpha = 0.85f)
+        moodLevel != null -> colors.onMood.copy(alpha = 0.85f)
         isFuture -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
         else -> MaterialTheme.colorScheme.onBackground
     }
@@ -195,7 +201,8 @@ private fun CalendarDayCell(
     val outlineColor = MaterialTheme.colorScheme.outline
     val pausedStrokeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val todayStrokeColor = MaterialTheme.colorScheme.onBackground
-    val indicatorColor = dayIndicatorColor(moodLevel, MaterialTheme.colorScheme.onBackground)
+    val indicatorColor = dayIndicatorColor(moodLevel, MaterialTheme.colorScheme.onBackground, colors.onMood)
+    val flameColor = colors.flame
     val borderKind = dayBorderKind(
         isToday = isToday,
         paused = paused,
@@ -294,7 +301,7 @@ private fun CalendarDayCell(
                             lineTo(0f, halfH)
                             close()
                         }
-                        drawPath(diamond, color = Palette.flame)
+                        drawPath(diamond, color = flameColor)
                     }
                 }
                 if (allHabitsDone) {

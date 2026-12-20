@@ -38,7 +38,7 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.domain.streak.DayMark
 import com.personalorganizer.domain.streak.StreakUnit
-import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.organizerColors
 
 @Composable
 fun ProgressScreen(container: AppContainer) {
@@ -109,7 +109,7 @@ fun ProgressContent(state: ProgressUiState) {
             ) {
                 state.moodStrip.forEach { level ->
                     val bg = if (level != null) {
-                        Palette.mood[(level - 1).coerceIn(0, 4)]
+                        MaterialTheme.organizerColors.mood[(level - 1).coerceIn(0, 4)]
                     } else {
                         MaterialTheme.colorScheme.outline
                     }
@@ -181,7 +181,7 @@ private fun HeroStatCard(
 
 @Composable
 private fun HabitProgressRow(row: HabitRow) {
-    val categoryColor = Palette.category[row.category.colorIndex.coerceIn(0, Palette.category.lastIndex)]
+    val categoryColor = MaterialTheme.organizerColors.category[row.category.colorIndex.coerceIn(0, MaterialTheme.organizerColors.category.lastIndex)]
     val weekDone = row.streak.weekDone
     val weekTarget = row.streak.weekTarget
     val isWeekly = row.streak.unit == StreakUnit.WEEKS &&

@@ -1,5 +1,7 @@
 package com.personalorganizer.ui.theme
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 object Palette {
@@ -35,3 +37,72 @@ object Palette {
         Color(0xFF4DB6AC), // 7 verde-água
     )
 }
+
+@Immutable
+data class OrganizerColors(
+    val ink: Color,
+    val soft: Color,
+    val line: Color,
+    val paper: Color,
+    val wash: Color,
+    val water: Color,
+    val move: Color,
+    val flame: Color,
+    val selectedBg: Color,
+    val waterBg: Color,
+    val moveBg: Color,
+    val mood: List<Color>,
+    val category: List<Color>,
+    val onMood: Color,
+)
+
+val LightOrganizerColors = OrganizerColors(
+    ink = Palette.ink,
+    soft = Palette.soft,
+    line = Palette.line,
+    paper = Palette.paper,
+    wash = Palette.wash,
+    water = Palette.water,
+    move = Palette.move,
+    flame = Palette.flame,
+    selectedBg = Palette.selectedBg,
+    waterBg = Palette.waterBg,
+    moveBg = Palette.moveBg,
+    mood = Palette.mood,
+    category = Palette.category,
+    onMood = Palette.ink,
+)
+
+val DarkOrganizerColors = OrganizerColors(
+    ink = Color(0xFFF2F0F8),
+    soft = Color(0xFFA9A5C4),
+    line = Color(0xFF36324F),
+    paper = Color(0xFF17152B),
+    wash = Color(0xFF221F3A),
+    water = Color(0xFF56AAE8),
+    move = Color(0xFF45BC89),
+    flame = Color(0xFFFF8F4D),
+    selectedBg = Color(0xFF353059),
+    waterBg = Color(0xFF1D354D),
+    moveBg = Color(0xFF1B3A2E),
+    mood = listOf(
+        Color(0xFF7278B0),
+        Color(0xFF8C93C7),
+        Color(0xFFD9D5E8),
+        Color(0xFFFFD77A),
+        Color(0xFFFFA94D),
+    ),
+    category = listOf(
+        Color(0xFFFFA94D), // 0 laranja
+        Color(0xFF4DA6E8), // 1 azul
+        Color(0xFF42B883), // 2 verde
+        Color(0xFF787EC0), // 3 índigo
+        Color(0xFFEC728E), // 4 rosa
+        Color(0xFFA289E3), // 5 violeta
+        Color(0xFFF2C94C), // 6 amarelo
+        Color(0xFF5EC4BA), // 7 verde-água
+    ),
+    onMood = Color(0xFF17152B),
+)
+
+val LocalOrganizerColors = staticCompositionLocalOf { LightOrganizerColors }

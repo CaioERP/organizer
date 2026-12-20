@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.personalorganizer.R
 import com.personalorganizer.data.repo.TaskItem
-import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.organizerColors
 
 @Composable
 fun TasksList(
@@ -182,7 +182,7 @@ private fun TaskRow(
                     Text(
                         text = "★",
                         fontSize = 15.sp,
-                        color = Palette.flame,
+                        color = MaterialTheme.organizerColors.flame,
                     )
                 }
             }
