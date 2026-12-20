@@ -1,0 +1,137 @@
+package com.personalorganizer.feature.days
+
+import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.db.DayEntity
+import com.personalorganizer.data.repo.CategoryRepository
+import com.personalorganizer.data.repo.CheckInRepository
+import com.personalorganizer.data.settings.SettingsRepository
+import com.personalorganizer.domain.model.AnswerValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class DayPageViewModelTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private val testDispatcher = UnconfinedTestDispatcher()
+    private val sp = ZoneId.of("America/Sao_Paulo")
+    private var currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
+    private lateinit var db: AppDatabase
+    private lateinit var logicalDay: LogicalDay
+    private lateinit var categories: CategoryRepository
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val clock = object : Clock() {
+            override fun getZone(): ZoneId = sp
+            override fun withZone(zone: ZoneId): Clock = this
+            override fun instant() = currentLocal.atZone(sp).toInstant()
+        }
+        logicalDay = LogicalDay(clock) { sp }
+        categories = CategoryRepository(db, logicalDay)
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        Dispatchers.resetMain()
+    }
+
+    private suspend fun setupCheckIns(scope: kotlinx.coroutines.CoroutineScope): CheckInRepository {
+        val ds = PreferenceDataStoreFactory.create(
+            scope = scope,
+            produceFile = { File(tempFolder.newFolder(), "settings.preferences_pb") },
+        )
+        val settings = SettingsRepository(ds).also { it.completeOnboarding(LocalDate.of(2026, 12, 1)) }
+        return CheckInRepository(db, logicalDay, categories, settings)
+    }
+
+    @Test
+    fun rows_includeArchivedWithAnswer() = runTest {
+        currentLocal = LocalDateTime.of(2026, 12, 15, 12, 0)
+        val checkIns = setupCheckIns(backgroundScope)
+        categories.activateFromCatalog(listOf("humor", "remedios"))
+        val all = categories.observeAll().first()
+        val remedios = all.first { it.catalogKey == "remedios" }
+
+        val dec15 = LocalDate.of(2026, 12, 15)
+        checkIns.answer(dec15, remedios.id, AnswerValue.YesNo(true))
+        checkIns.complete(dec15)
+        categories.archive(remedios.id)
+
+        currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
+        val vm = DayPageViewModel(dec15, logicalDay, checkIns, categories)
+        val state = vm.state.first { it.rows.any { (c, _) -> c.id == remedios.id } }
+
+        val row = state.rows.first { (c, _) -> c.id == remedios.id }
+        assertEquals(AnswerValue.YesNo(true), row.second?.value)
+    }
+
+    @Test
+    fun canPause_onlyInsideWindow() = runTest {
+        val checkIns = setupCheckIns(backgroundScope)
+
+        val insideVm = DayPageViewModel(LocalDate.of(2026, 12, 16), logicalDay, checkIns, categories)
+        val insideState = insideVm.state.first { it.canPause }
+        assertTrue(insideState.canPause)
+
+        val outsideVm = DayPageViewModel(LocalDate.of(2026, 12, 15), logicalDay, checkIns, categories)
+        assertFalse(outsideVm.state.value.canPause)
+    }
+
+    @Test
+    fun canEdit_oldCompletedDay() = runTest {
+        val checkIns = setupCheckIns(backgroundScope)
+        val oldDay = LocalDate.of(2026, 12, 10)
+        db.days().upsert(DayEntity(oldDay.toEpochDay(), checkInCompletedAt = 100L, paused = false))
+
+        val vm = DayPageViewModel(oldDay, logicalDay, checkIns, categories)
+        val state = vm.state.first { it.completed }
+        assertTrue(state.canEdit)
+        assertFalse(state.canPause)
+    }
+
+    @Test
+    fun futureDay_flags() = runTest {
+        val checkIns = setupCheckIns(backgroundScope)
+        val future = LocalDate.of(2026, 12, 22)
+
+        val vm = DayPageViewModel(future, logicalDay, checkIns, categories)
+        val state = vm.state.value
+        assertTrue(state.isFuture)
+        assertFalse(state.canEdit)
+        assertFalse(state.canPause)
+    }
+}

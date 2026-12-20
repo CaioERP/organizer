@@ -159,4 +159,13 @@
     <string name="days_legend_great">Ótimo</string>
     <string name="days_legend_all_habits">Todos os hábitos</string>
     <string name="days_legend_pause">Pausa</string>
+    <string name="day_page_prev_day_cd">Dia anterior</string>
+    <string name="day_page_next_day_cd">Próximo dia</string>
+    <string name="day_page_checkin_title">Check-in</string>
+    <string name="day_page_edit">Editar</string>
+    <string name="day_page_fill">Preencher</string>
+    <string name="day_page_paused_label">Dia de pausa</string>
+    <string name="day_page_no_checkin">Nenhum registro de check-in neste dia.</string>
+    <string name="day_page_mark_pause">Marcar como pausa</string>
+    <string name="day_page_unpause">Desfazer pausa</string>
 </resources>

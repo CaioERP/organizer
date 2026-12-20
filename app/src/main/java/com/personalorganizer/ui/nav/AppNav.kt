@@ -34,6 +34,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -46,11 +49,12 @@ import com.personalorganizer.R
 import com.personalorganizer.feature.categories.CategoriesScreen
 import com.personalorganizer.feature.categories.CategoryEditorScreen
 import com.personalorganizer.feature.checkin.CheckInScreen
+import com.personalorganizer.feature.days.DayPageScreen
+import com.personalorganizer.feature.days.DayPageViewModel
 import com.personalorganizer.feature.days.DaysScreen
 import com.personalorganizer.feature.onboarding.OnboardingScreen
 import com.personalorganizer.feature.settings.SettingsScreen
 import com.personalorganizer.feature.today.TodayScreen
-import com.personalorganizer.feature.today.formatLongDate
 import com.personalorganizer.ui.common.Placeholder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -216,7 +220,33 @@ fun AppNav(
             }
             composable<DayRoute> { entry ->
                 val route = entry.toRoute<DayRoute>()
-                Placeholder(text = formatLongDate(LocalDate.ofEpochDay(route.epochDay)))
+                val day = LocalDate.ofEpochDay(route.epochDay)
+                val vm: DayPageViewModel = viewModel(
+                    key = "day_${route.epochDay}",
+                    factory = object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                            return DayPageViewModel(
+                                day = day,
+                                logicalDay = container.logicalDay,
+                                checkIns = container.checkIns,
+                                categories = container.categories,
+                            ) as T
+                        }
+                    },
+                )
+                DayPageScreen(
+                    viewModel = vm,
+                    onEditCheckIn = { target ->
+                        navController.navigate(CheckInRoute(target.toEpochDay()))
+                    },
+                    onNavigateDay = { target ->
+                        navController.navigate(DayRoute(target.toEpochDay())) {
+                            popUpTo<DayRoute> { inclusive = true }
+                        }
+                    },
+                    onBack = { navController.popBackStack() },
+                )
             }
             composable<BrainRoute> {
                 Placeholder(text = stringResource(R.string.coming_soon))
