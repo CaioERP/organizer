@@ -11,6 +11,8 @@ import com.personalorganizer.data.repo.CategoryRepository
 import com.personalorganizer.data.repo.CheckInRepository
 import com.personalorganizer.data.repo.DayMarkerSource
 import com.personalorganizer.data.repo.DayOverviewRepository
+import com.personalorganizer.data.repo.OnThisDayCounter
+import com.personalorganizer.data.repo.OnThisDayRepository
 import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.data.settings.settingsDataStore
@@ -32,5 +34,7 @@ open class AppContainer(
     val streaks: StreakRepository = StreakRepository(db, logicalDay, categories, settings)
     val dayMarkerSources: MutableList<DayMarkerSource> = mutableListOf()
     val dayOverview: DayOverviewRepository = DayOverviewRepository(db, logicalDay, categories) { dayMarkerSources }
+    val onThisDayCounters: MutableList<OnThisDayCounter> = mutableListOf()
+    val onThisDay: OnThisDayRepository = OnThisDayRepository(db, categories) { onThisDayCounters }
     open val reminders: ReminderScheduling = ReminderScheduler(appContext, clock, zone, settings)
 }

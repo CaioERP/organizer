@@ -209,6 +209,9 @@ fun AppNav(
                     onOpenSettings = {
                         navController.navigate(SettingsRoute)
                     },
+                    onOpenDay = { day ->
+                        navController.navigate(DayRoute(day.toEpochDay()))
+                    },
                 )
             }
             composable<DaysRoute> {

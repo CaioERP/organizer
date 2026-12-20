@@ -59,6 +59,8 @@
     <string name="today_streak_week">%1$d/%2$d semana</string>
     <string name="today_no_categories">Nenhuma categoria para hoje</string>
     <string name="today_choose_categories">Escolher categorias</string>
+    <string name="today_on_this_day_one_year">Há 1 ano</string>
+    <string name="today_on_this_day_one_month">Há 1 mês</string>
 
     <!-- Categories -->
     <string name="categories_title">Categorias</string>

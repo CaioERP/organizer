@@ -50,7 +50,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.data.repo.HabitStreak
+import com.personalorganizer.data.repo.OnThisDay
+import com.personalorganizer.data.repo.OnThisDayKind
 import com.personalorganizer.domain.streak.StreakUnit
+import com.personalorganizer.feature.checkin.questions.MoodFace
 import com.personalorganizer.ui.theme.Palette
 import java.time.LocalDate
 import java.util.Locale
@@ -63,6 +66,7 @@ fun TodayScreen(
     onOpenCheckIn: (LocalDate) -> Unit,
     onOpenCategories: () -> Unit,
     onOpenSettings: () -> Unit = {},
+    onOpenDay: (LocalDate) -> Unit = {},
 ) {
     val vm: TodayViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
@@ -72,6 +76,7 @@ fun TodayScreen(
                     logicalDay = container.logicalDay,
                     checkIns = container.checkIns,
                     streaks = container.streaks,
+                    onThisDay = container.onThisDay,
                 ) as T
             }
         },
@@ -86,6 +91,7 @@ fun TodayScreen(
         onOpenCheckIn = onOpenCheckIn,
         onOpenCategories = onOpenCategories,
         onOpenSettings = onOpenSettings,
+        onOpenDay = onOpenDay,
         onSetPaused = vm::setPaused,
     )
 }
@@ -97,6 +103,7 @@ fun TodayContent(
     onOpenCategories: () -> Unit,
     onSetPaused: (Boolean) -> Unit,
     onOpenSettings: () -> Unit = {},
+    onOpenDay: (LocalDate) -> Unit = {},
 ) {
     val settingsCd = stringResource(R.string.today_settings_cd)
 
@@ -174,6 +181,15 @@ fun TodayContent(
             checkInCurrent = state.streaks.checkIn.current,
             habits = state.streaks.habits,
         )
+
+        val memory = state.onThisDay
+        if (memory != null) {
+            Spacer(modifier = Modifier.height(14.dp))
+            OnThisDayCard(
+                onThisDay = memory,
+                onClick = { onOpenDay(memory.day) },
+            )
+        }
     }
 }
 
@@ -513,3 +529,91 @@ private fun StreakChip(text: String) {
         )
     }
 }
+
+@Composable
+private fun OnThisDayCard(
+    onThisDay: OnThisDay,
+    onClick: () -> Unit,
+) {
+    val heading = when (onThisDay.kind) {
+        OnThisDayKind.ONE_YEAR -> stringResource(R.string.today_on_this_day_one_year)
+        OnThisDayKind.ONE_MONTH -> stringResource(R.string.today_on_this_day_one_month)
+    }
+    val countsLine = formatExtraCounts(onThisDay.extraCounts)
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = heading,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = formatLongDate(onThisDay.day),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (onThisDay.moodLevel != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        MoodFace(level = onThisDay.moodLevel, size = 24.dp)
+                        val label = onThisDay.moodLabel
+                        if (!label.isNullOrBlank()) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!onThisDay.summary.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = onThisDay.summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+
+            if (countsLine.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = countsLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+internal fun formatExtraCounts(counts: Map<String, Int>): String =
+    counts.entries
+        .filter { it.value > 0 }
+        .joinToString(" · ") { (key, count) ->
+            val label = if (count == 1 && key.endsWith("s") && key.length > 1) {
+                key.dropLast(1)
+            } else {
+                key
+            }
+            "$count $label"
+        }

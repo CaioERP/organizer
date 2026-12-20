@@ -4,8 +4,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.personalorganizer.data.repo.DayState
 import com.personalorganizer.data.repo.HabitStreak
+import com.personalorganizer.data.repo.OnThisDay
+import com.personalorganizer.data.repo.OnThisDayKind
 import com.personalorganizer.data.repo.StreakSummary
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.domain.model.Category
@@ -139,5 +142,65 @@ class TodayScreenTest {
         val checkInBounds = composeRule.onNodeWithText("🔥 12 check-in").assertIsDisplayed().getUnclippedBoundsInRoot()
         val waterBounds = composeRule.onNodeWithText("💧 5 água").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue(checkInBounds.left < waterBounds.left)
+    }
+
+    @Test
+    fun onThisDayCard_shownWhenPresent() {
+        val pastDay = LocalDate.of(2025, 12, 19)
+        var openedDay: LocalDate? = null
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+            onThisDay = OnThisDay(
+                day = pastDay,
+                kind = OnThisDayKind.ONE_YEAR,
+                moodLevel = 4,
+                moodLabel = "Bem",
+                summary = "Dia ótimo com a família",
+                extraCounts = linkedMapOf("notas" to 2, "links" to 1),
+            ),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                    onOpenDay = { openedDay = it },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Há 1 ano").assertIsDisplayed()
+        composeRule.onNodeWithText("Bem").assertIsDisplayed()
+        composeRule.onNodeWithText("Dia ótimo com a família").assertIsDisplayed()
+        composeRule.onNodeWithText("2 notas · 1 link").assertIsDisplayed()
+        composeRule.onNodeWithText("Há 1 ano").performClick()
+        kotlin.test.assertEquals(pastDay, openedDay)
+    }
+
+    @Test
+    fun onThisDayCard_hiddenWhenNull() {
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+            onThisDay = null,
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Há 1 ano").assertDoesNotExist()
+        composeRule.onNodeWithText("Há 1 mês").assertDoesNotExist()
     }
 }

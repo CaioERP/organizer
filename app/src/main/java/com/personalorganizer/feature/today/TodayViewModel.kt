@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.repo.CheckInRepository
 import com.personalorganizer.data.repo.DayState
+import com.personalorganizer.data.repo.OnThisDay
+import com.personalorganizer.data.repo.OnThisDayRepository
 import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.data.repo.StreakSummary
 import com.personalorganizer.domain.streak.Streak
@@ -24,6 +26,7 @@ data class TodayUiState(
     val day: DayState,
     val missedDays: List<LocalDate>,
     val streaks: StreakSummary,
+    val onThisDay: OnThisDay? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -31,6 +34,7 @@ class TodayViewModel(
     private val logicalDay: LogicalDay,
     private val checkIns: CheckInRepository,
     private val streaks: StreakRepository,
+    private val onThisDay: OnThisDayRepository? = null,
 ) : ViewModel() {
     private val todayFlow = MutableStateFlow(logicalDay.today())
 
@@ -48,6 +52,7 @@ class TodayViewModel(
                     day = dayState,
                     missedDays = missed,
                     streaks = streakSummary,
+                    onThisDay = onThisDay?.find(day),
                 )
             }
         }
