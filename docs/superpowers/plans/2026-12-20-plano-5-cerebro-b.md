@@ -29,7 +29,7 @@
 1. **Lembrete mensal criado no dia 31 de janeiro**: próximas ocorrências 28/02, 31/03, 30/04, 31/05 (Task 1).
 2. **Lembrete atrasado vários ciclos** (diário não marcado por 5 dias): aparece uma vez como "atrasado 5d", não cinco vezes; marcar como feito avança para a próxima data **a partir de hoje** (Task 1).
 3. **Valor digitado de jeitos diferentes**: "50", "50,5", "1.234,56", "R$ 20" viram 5000, 5050, 123456, 2000 centavos; "abc" e "" são rejeitados (Task 5).
-4. **Mesma pessoa escrita diferente** ("Rennan", "rennan ", "Renan" não): "Rennan" e "rennan " somam no mesmo saldo; "Renan" é outra pessoa (Task 5).
+4. **Mesma pessoa escrita diferente** ("Ana", "ana ", "Anna" não): "Ana" e "ana " somam no mesmo saldo; "Anna" é outra pessoa (Task 5).
 5. **Muitos lembretes sem horário no mesmo dia**: uma única notificação de resumo, não uma por lembrete (Task 2).
 
 ---
@@ -213,10 +213,10 @@ class DebtRepository(db, logicalDay: LogicalDay) {
   suspend fun markPaid(id: Long); suspend fun reopen(id: Long); suspend fun delete(id: Long)
 }
 ```
-O nome exibido no resumo é o do lançamento mais recente daquela `personKey`. Textos: "Rennan te deve R$ 50,00" / "Você deve R$ 30,00 para Pedro"; registro na página do dia "Rennan: R$ 50,00 (almoço)" e quitação "✓ Rennan pagou R$ 50,00" / "✓ Você pagou R$ 30,00 para Pedro".
+O nome exibido no resumo é o do lançamento mais recente daquela `personKey`. Textos: "Ana te deve R$ 50,00" / "Você deve R$ 30,00 para Pedro"; registro na página do dia "Ana: R$ 50,00 (almoço)" e quitação "✓ Ana pagou R$ 50,00" / "✓ Você pagou R$ 30,00 para Pedro".
 Tela: resumo no topo ("A receber", "A pagar", saldos por pessoa), lista "Em aberto" com "Marcar como pago", "Quitados" recolhível; editor com "Me devem | Eu devo", pessoa (sugestões dos nomes já usados), valor (teclado numérico), descrição, data.
 
-- [ ] **Step 1: Testes** — Money (Review Focus 3): `parse_variants` ("50"→5000, "50,5"→5050, "1.234,56"→123456, "R$ 20"→2000), `parse_rejects` ("", "abc", "-5"), `format` (123456 → "R$ 1.234,56"; 5 → "R$ 0,05"). Repo: `summary_netsByPerson` (me devem 50 + eu devo 20 para a mesma pessoa → +30), `personKey_ignoresCaseAndSpaces` (Review Focus 4: "Rennan" e "rennan " juntos; "Renan" separado), `markPaid_recordsDayAndLeavesSummary`, `observeOn_createdOrPaid`.
+- [ ] **Step 1: Testes** — Money (Review Focus 3): `parse_variants` ("50"→5000, "50,5"→5050, "1.234,56"→123456, "R$ 20"→2000), `parse_rejects` ("", "abc", "-5"), `format` (123456 → "R$ 1.234,56"; 5 → "R$ 0,05"). Repo: `summary_netsByPerson` (me devem 50 + eu devo 20 para a mesma pessoa → +30), `personKey_ignoresCaseAndSpaces` (Review Focus 4: "Ana" e "ana " juntos; "Anna" separado), `markPaid_recordsDayAndLeavesSummary`, `observeOn_createdOrPaid`.
 - [ ] **Step 2: Rodar e ver falhar** — `./gradlew testDebugUnitTest --tests "*MoneyTest" --tests "*DebtRepositoryTest"` · FAIL
 - [ ] **Step 3: Implementar**
 - [ ] **Step 4: Rodar e ver passar** · PASS

@@ -141,7 +141,7 @@ class BrainSearchTest {
 
         val listId = listsRepo.saveList(null, "Mercado", null, null, pinned = false)
         listsRepo.addItem(listId, "Detergente")
-        debtsRepo.save(null, DebtDirection.OWED_TO_ME, "Rennan", 5000L, "Almoço", LocalDate.of(2026, 12, 19))
+        debtsRepo.save(null, DebtDirection.OWED_TO_ME, "Ana", 5000L, "Almoço", LocalDate.of(2026, 12, 19))
         watchRepo.save(null, "Duna", WatchKind.BOOK, null, emptyList())
 
         val listResults = fullSearch.search("detergente")
@@ -149,8 +149,8 @@ class BrainSearchTest {
         assertEquals(LIST_SEARCH_DAY, listItem.day)
         assertTrue(listItem.day != LocalDate.MIN)
 
-        val debtResults = fullSearch.search("rennan")
-        assertTrue(debtResults.any { it is BrainItem.DebtItem && it.debt.person == "Rennan" })
+        val debtResults = fullSearch.search("ana")
+        assertTrue(debtResults.any { it is BrainItem.DebtItem && it.debt.person == "Ana" })
 
         val watchResults = fullSearch.search("duna")
         assertTrue(watchResults.any { it is BrainItem.WatchItem && it.item.title == "Duna" })

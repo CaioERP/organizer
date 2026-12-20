@@ -217,8 +217,8 @@ class DaySectionsTest {
         val debt = DebtEntity(
             id = 3L,
             direction = DebtDirection.OWED_TO_ME,
-            person = "Rennan",
-            personKey = "rennan",
+            person = "Ana",
+            personKey = "ana",
             amountCents = 5000L,
             description = "almoço",
             epochDay = day.toEpochDay(),
@@ -244,6 +244,6 @@ class DaySectionsTest {
         }
         composeRule.onNodeWithText("✓ Vitamina").assertIsDisplayed()
         composeRule.onNodeWithText("✓ Terminou: Duna").assertIsDisplayed()
-        composeRule.onNodeWithText("Rennan: R$ 50,00 (almoço)").assertIsDisplayed()
+        composeRule.onNodeWithText("Ana: R$ 50,00 (almoço)").assertIsDisplayed()
     }
 }

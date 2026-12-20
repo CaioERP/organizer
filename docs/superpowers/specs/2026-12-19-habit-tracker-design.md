@@ -285,7 +285,7 @@ Seção dedicada para guardar informações pessoais e organizar o dia a dia, tu
   compartilhado tiver um URL no meio, extrai o URL).
 
 #### 5.8.3 Lembretes recorrentes (usuário)
-- Campos: título (ex.: "Pagar Rennan"), nota opcional, data, horário opcional e
+- Campos: título (ex.: "Pagar Ana"), nota opcional, data, horário opcional e
   repetição: `uma vez` · `todo dia` · `toda semana` · `todo mês no dia X` · `todo ano` (proposta).
 - **Meses mais curtos** (proposta): "todo dia 31" cai no último dia do mês em meses
   com menos dias (ex.: 28/29 em fevereiro, 30 em abril).
@@ -293,7 +293,7 @@ Seção dedicada para guardar informações pessoais e organizar o dia a dia, tu
   entra junto com o lembrete diário do check-in (e se o check-in já tiver sido feito,
   dispara um resumo só com os lembretes pendentes no mesmo horário) (minha decisão).
 - **Marcar como feito** (proposta): grava o registro de conclusão ligado ao dia lógico
-  em que foi marcado ("✓ Pagou Rennan" aparece na página do dia) e avança para a
+  em que foi marcado ("✓ Pagou Ana" aparece na página do dia) e avança para a
   próxima ocorrência (ou encerra, se for `uma vez`). Também há opção de "Pular esta
   vez" para avançar sem marcar como feito (minha decisão).
 - **Atrasados** (proposta): lembretes vencidos e não marcados continuam visíveis na
@@ -339,10 +339,10 @@ Seção dedicada para guardar informações pessoais e organizar o dia a dia, tu
 - Campos: direção (`Me devem` · `Eu devo`), nome da pessoa, valor em R$ (formato pt-BR
   com vírgula), descrição opcional ("almoço"), data (padrão: hoje).
 - **Resumo no topo** (minha decisão): total a receber, total a pagar e saldo líquido
-  agrupado por pessoa (ex.: "Rennan te deve R$ 50,00").
+  agrupado por pessoa (ex.: "Ana te deve R$ 50,00").
 - **Marcar como pago**: quitação total do lançamento (minha decisão: sem pagamento
   parcial na v1 para manter simples), gravando o dia lógico em que foi pago. Tanto o
-  registro quanto a quitação aparecem na página do respectivo dia ("✓ Rennan pagou
+  registro quanto a quitação aparecem na página do respectivo dia ("✓ Ana pagou
   R$ 50,00"), e o item vai para o histórico de quitados.
 
 ### 5.9 Telas de dias

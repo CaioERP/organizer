@@ -56,14 +56,14 @@ class DebtRepositoryTest {
 
     @Test
     fun personKey_ignoresCaseAndSpaces() = runBlocking {
-        repo.save(null, DebtDirection.OWED_TO_ME, "Rennan", 1000L, null, today)
-        repo.save(null, DebtDirection.OWED_TO_ME, "rennan ", 2000L, null, today)
-        repo.save(null, DebtDirection.OWED_TO_ME, "Renan", 500L, null, today)
+        repo.save(null, DebtDirection.OWED_TO_ME, "Ana", 1000L, null, today)
+        repo.save(null, DebtDirection.OWED_TO_ME, "ana ", 2000L, null, today)
+        repo.save(null, DebtDirection.OWED_TO_ME, "Anna", 500L, null, today)
 
         val summary = repo.observeSummary().first()
         assertEquals(2, summary.byPerson.size)
         assertEquals(3000L, summary.byPerson[0].netCents)
-        assertEquals("rennan", summary.byPerson[0].person)
+        assertEquals("ana", summary.byPerson[0].person)
         assertEquals(500L, summary.byPerson[1].netCents)
     }
 
