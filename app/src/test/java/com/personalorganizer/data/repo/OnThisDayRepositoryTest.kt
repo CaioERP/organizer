@@ -7,8 +7,12 @@ import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.DayEntity
+import com.personalorganizer.data.db.LinkEntity
+import com.personalorganizer.data.db.LinkStatus
+import com.personalorganizer.data.db.NoteEntity
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.domain.model.AnswerValue
+import com.personalorganizer.feature.today.formatExtraCounts
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -145,5 +149,47 @@ class OnThisDayRepositoryTest {
         assertNotNull(result)
         assertEquals(OnThisDayKind.ONE_MONTH, result.kind)
         assertEquals(mapOf("notas" to 2, "links" to 1), result.extraCounts)
+    }
+
+    @Test
+    fun counts_notesAndLinks() = runTest {
+        val oneMonthAgo = LocalDate.of(2026, 11, 19)
+        counters.add(brainOnThisDayCounter(db))
+
+        db.notes().insert(NoteEntity(epochDay = oneMonthAgo.toEpochDay(), title = "N1", body = "B1", createdAt = 1L, updatedAt = 1L))
+        db.links().insert(
+            LinkEntity(
+                epochDay = oneMonthAgo.toEpochDay(),
+                url = "https://a.com",
+                title = "L1",
+                description = "",
+                status = LinkStatus.TO_READ,
+                createdAt = 1L,
+                updatedAt = 1L,
+            ),
+        )
+        db.links().insert(
+            LinkEntity(
+                epochDay = oneMonthAgo.toEpochDay(),
+                url = "https://b.com",
+                title = "L2",
+                description = "",
+                status = LinkStatus.READ,
+                createdAt = 2L,
+                updatedAt = 2L,
+            ),
+        )
+
+        val result = repo.find(LocalDate.of(2026, 12, 19))
+        assertNotNull(result)
+        assertEquals(mapOf("notas" to 1, "links" to 2), result.extraCounts)
+        assertEquals("1 nota · 2 links", formatExtraCounts(result.extraCounts))
+    }
+
+    @Test
+    fun pluralization() {
+        assertEquals("1 nota · 2 links", formatExtraCounts(linkedMapOf("notas" to 1, "links" to 2)))
+        assertEquals("2 notas · 1 link", formatExtraCounts(linkedMapOf("notas" to 2, "links" to 1)))
+        assertEquals("1 nota", formatExtraCounts(linkedMapOf("notas" to 1, "links" to 0)))
     }
 }

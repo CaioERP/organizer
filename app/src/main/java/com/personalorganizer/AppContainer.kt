@@ -23,6 +23,7 @@ import com.personalorganizer.data.repo.OnThisDayRepository
 import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.repo.TaskRepository
+import com.personalorganizer.data.repo.brainOnThisDayCounter
 import com.personalorganizer.data.repo.defaultBrainSearchSources
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.data.settings.settingsDataStore
@@ -50,7 +51,9 @@ open class AppContainer(
     val streaks: StreakRepository = StreakRepository(db, logicalDay, categories, settings)
     val dayMarkerSources: MutableList<DayMarkerSource> = mutableListOf()
     val dayOverview: DayOverviewRepository = DayOverviewRepository(db, logicalDay, categories) { dayMarkerSources }
-    val onThisDayCounters: MutableList<OnThisDayCounter> = mutableListOf()
+    val onThisDayCounters: MutableList<OnThisDayCounter> = mutableListOf(
+        brainOnThisDayCounter(db),
+    )
     val onThisDay: OnThisDayRepository = OnThisDayRepository(db, categories) { onThisDayCounters }
     val tags: TagRepository = TagRepository(db)
     val photoStore: PhotoStore = PhotoStore(File(appContext.filesDir, "photos"))

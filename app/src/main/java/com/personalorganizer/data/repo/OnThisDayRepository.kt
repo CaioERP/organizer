@@ -22,6 +22,16 @@ fun interface OnThisDayCounter {
     suspend fun counts(day: LocalDate): Map<String, Int>
 }
 
+fun brainOnThisDayCounter(db: AppDatabase): OnThisDayCounter = OnThisDayCounter { day ->
+    val epoch = day.toEpochDay()
+    val result = LinkedHashMap<String, Int>()
+    val noteCount = db.notes().countByDay(epoch)
+    if (noteCount > 0) result["notas"] = noteCount
+    val linkCount = db.links().countByDay(epoch)
+    if (linkCount > 0) result["links"] = linkCount
+    result
+}
+
 fun exactlyBefore(today: LocalDate, kind: OnThisDayKind): LocalDate? {
     val candidate = when (kind) {
         OnThisDayKind.ONE_MONTH -> today.minusMonths(1)

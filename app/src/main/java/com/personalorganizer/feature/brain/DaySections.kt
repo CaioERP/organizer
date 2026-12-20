@@ -1,0 +1,419 @@
+package com.personalorganizer.feature.brain
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.personalorganizer.AppContainer
+import com.personalorganizer.R
+import com.personalorganizer.core.text.domainOf
+import com.personalorganizer.data.repo.Link
+import com.personalorganizer.data.repo.Note
+import com.personalorganizer.data.repo.TaskItem
+import com.personalorganizer.ui.theme.Palette
+import java.io.File
+import java.time.LocalDate
+
+private val DayNoteBadgeText = Color(0xFFA46A00)
+
+@Composable
+fun BrainDaySections(
+    day: LocalDate,
+    container: AppContainer,
+    onOpenNote: (Long) -> Unit,
+    onOpenLink: (Link) -> Unit,
+    onOpenPhoto: (String) -> Unit = {},
+    onAddNote: (LocalDate) -> Unit = {},
+    onAddLink: (LocalDate) -> Unit = {},
+    onEditLink: (Long) -> Unit = {},
+) {
+    val notes by remember(day) { container.notes.observeByDay(day) }.collectAsState(initial = emptyList())
+    val links by remember(day) { container.links.observeByDay(day) }.collectAsState(initial = emptyList())
+    val completedTasks by remember(day) { container.tasks.observeCompletedOn(day) }.collectAsState(initial = emptyList())
+
+    BrainDaySectionsContent(
+        day = day,
+        notes = notes,
+        links = links,
+        completedTasks = completedTasks,
+        photoFile = { fileName -> container.photoStore.file(fileName) },
+        onOpenNote = onOpenNote,
+        onOpenLink = onOpenLink,
+        onOpenPhoto = onOpenPhoto,
+        onAddNote = onAddNote,
+        onAddLink = onAddLink,
+        onEditLink = onEditLink,
+    )
+}
+
+@Composable
+fun BrainDaySectionsContent(
+    day: LocalDate,
+    notes: List<Note>,
+    links: List<Link>,
+    completedTasks: List<TaskItem>,
+    photoFile: (String) -> File,
+    onOpenNote: (Long) -> Unit,
+    onOpenLink: (Link) -> Unit,
+    onOpenPhoto: (String) -> Unit = {},
+    onAddNote: (LocalDate) -> Unit = {},
+    onAddLink: (LocalDate) -> Unit = {},
+    onEditLink: (Long) -> Unit = {},
+) {
+    var showAddDialog by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (notes.isNotEmpty()) {
+            DaySectionHeader(
+                title = stringResource(R.string.day_section_notes),
+                count = notes.size,
+            )
+            notes.forEachIndexed { idx, note ->
+                DayNoteRow(
+                    note = note,
+                    photoFile = photoFile,
+                    onOpenNote = { onOpenNote(note.id) },
+                    onOpenPhoto = onOpenPhoto,
+                )
+                if (idx < notes.lastIndex) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        if (links.isNotEmpty()) {
+            DaySectionHeader(
+                title = stringResource(R.string.day_section_links),
+                count = links.size,
+            )
+            links.forEachIndexed { idx, link ->
+                DayLinkRow(
+                    link = link,
+                    onOpen = { onOpenLink(link) },
+                    onLongClick = { onEditLink(link.id) },
+                )
+                if (idx < links.lastIndex) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        if (completedTasks.isNotEmpty()) {
+            DaySectionHeader(
+                title = stringResource(R.string.day_section_tasks_completed),
+                count = completedTasks.size,
+            )
+            completedTasks.forEachIndexed { idx, task ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "✓ ${task.title}",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (idx < completedTasks.lastIndex) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        OutlinedButton(
+            onClick = { showAddDialog = true },
+            shape = RoundedCornerShape(13.dp),
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.day_section_add_to_day),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+    }
+
+    if (showAddDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            title = { Text(stringResource(R.string.day_section_add_to_day)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                showAddDialog = false
+                                onAddNote(day)
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ItemBadge(text = "N", background = Palette.selectedBg, foreground = DayNoteBadgeText)
+                            Text(
+                                text = stringResource(R.string.quick_capture_note),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                showAddDialog = false
+                                onAddLink(day)
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ItemBadge(text = "L", background = Palette.waterBg, foreground = Palette.water)
+                            Text(
+                                text = stringResource(R.string.quick_capture_link),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAddDialog = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun DaySectionHeader(
+    title: String,
+    count: Int,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DayNoteRow(
+    note: Note,
+    photoFile: (String) -> File,
+    onOpenNote: () -> Unit,
+    onOpenPhoto: (String) -> Unit,
+) {
+    val displayTitle = note.title?.takeIf { it.isNotBlank() }
+        ?: note.body.lineSequence().firstOrNull { it.isNotBlank() }
+        ?: if (note.photos.size == 1) "1 foto" else "${note.photos.size} fotos"
+    val bodySnippet = if (!note.title.isNullOrBlank() && note.body.isNotBlank()) {
+        note.body.replace('\n', ' ').trim()
+    } else {
+        null
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenNote)
+            .padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            ItemBadge(text = "N", background = Palette.selectedBg, foreground = DayNoteBadgeText)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = displayTitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!bodySnippet.isNullOrBlank()) {
+                    Text(
+                        text = bodySnippet,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                if (note.tags.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(top = 5.dp),
+                    ) {
+                        note.tags.forEach { tag ->
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (note.photos.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = 40.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                note.photos.forEach { photo ->
+                    LocalPhotoThumbnail(
+                        file = photoFile(photo.fileName),
+                        size = 64.dp,
+                        onClick = { onOpenPhoto(photo.fileName) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun DayLinkRow(
+    link: Link,
+    onOpen: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val domain = domainOf(link.url)
+    val displayTitle = link.title?.takeIf { it.isNotBlank() } ?: domain
+    val subtitle = link.description.takeIf { it.isNotBlank() }
+        ?: if (!link.title.isNullOrBlank()) domain else null
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onOpen, onLongClick = onLongClick)
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        ItemBadge(text = "L", background = Palette.waterBg, foreground = Palette.water)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = displayTitle,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            if (link.tags.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(top = 5.dp),
+                ) {
+                    link.tags.forEach { tag ->
+                        Text(
+                            text = tag,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

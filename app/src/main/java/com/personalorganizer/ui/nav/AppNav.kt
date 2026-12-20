@@ -46,7 +46,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.feature.brain.BrainDaySections
 import com.personalorganizer.feature.brain.BrainScreen
+import com.personalorganizer.feature.brain.openUrlExternally
 import com.personalorganizer.feature.brain.links.LinkEditorScreen
 import com.personalorganizer.feature.brain.notes.NoteEditorScreen
 import com.personalorganizer.feature.brain.notes.PhotoViewerScreen
@@ -239,6 +241,12 @@ fun AppNav(
                     onNewLink = {
                         navController.navigate(LinkEditorRoute())
                     },
+                    onOpenNote = { noteId ->
+                        navController.navigate(NoteEditorRoute(id = noteId))
+                    },
+                    onEditLink = { linkId ->
+                        navController.navigate(LinkEditorRoute(id = linkId))
+                    },
                 )
             }
             composable<DaysRoute> {
@@ -277,6 +285,30 @@ fun AppNav(
                         }
                     },
                     onBack = { navController.popBackStack() },
+                    extraSections = { sectionDay ->
+                        BrainDaySections(
+                            day = sectionDay,
+                            container = container,
+                            onOpenNote = { noteId ->
+                                navController.navigate(NoteEditorRoute(id = noteId))
+                            },
+                            onOpenLink = { link ->
+                                openUrlExternally(container.appContext, link.url)
+                            },
+                            onOpenPhoto = { fileName ->
+                                navController.navigate(PhotoViewerRoute(fileName))
+                            },
+                            onAddNote = { d ->
+                                navController.navigate(NoteEditorRoute(epochDay = d.toEpochDay()))
+                            },
+                            onAddLink = { d ->
+                                navController.navigate(LinkEditorRoute(epochDay = d.toEpochDay()))
+                            },
+                            onEditLink = { linkId ->
+                                navController.navigate(LinkEditorRoute(id = linkId))
+                            },
+                        )
+                    },
                 )
             }
             composable<BrainRoute> {

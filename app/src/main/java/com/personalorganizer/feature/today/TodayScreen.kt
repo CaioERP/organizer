@@ -21,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -51,11 +52,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.data.repo.HabitStreak
+import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.OnThisDay
 import com.personalorganizer.data.repo.OnThisDayKind
 import com.personalorganizer.domain.streak.StreakUnit
+import com.personalorganizer.feature.brain.BrainItemRow
 import com.personalorganizer.feature.brain.QuickAddFab
 import com.personalorganizer.feature.brain.QuickCaptureSheet
+import com.personalorganizer.feature.brain.openUrlExternally
 import com.personalorganizer.feature.brain.tasks.TaskEditorSheet
 import com.personalorganizer.feature.checkin.questions.MoodFace
 import com.personalorganizer.ui.theme.Palette
@@ -76,6 +80,8 @@ fun TodayScreen(
     onOpenDay: (LocalDate) -> Unit = {},
     onNewNote: () -> Unit = {},
     onNewLink: () -> Unit = {},
+    onOpenNote: (Long) -> Unit = {},
+    onEditLink: (Long) -> Unit = {},
 ) {
     val vm: TodayViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
@@ -86,6 +92,9 @@ fun TodayScreen(
                     checkIns = container.checkIns,
                     streaks = container.streaks,
                     onThisDay = container.onThisDay,
+                    notes = container.notes,
+                    links = container.links,
+                    tasks = container.tasks,
                 ) as T
             }
         },
@@ -107,6 +116,9 @@ fun TodayScreen(
         onOpenDay = onOpenDay,
         onSetPaused = vm::setPaused,
         onQuickAdd = { showQuickCapture = true },
+        onOpenNote = onOpenNote,
+        onOpenLink = { link -> openUrlExternally(container.appContext, link.url) },
+        onEditLink = onEditLink,
     )
 
     if (showQuickCapture) {
@@ -144,6 +156,9 @@ fun TodayContent(
     onOpenSettings: () -> Unit = {},
     onOpenDay: (LocalDate) -> Unit = {},
     onQuickAdd: (() -> Unit)? = null,
+    onOpenNote: (Long) -> Unit = {},
+    onOpenLink: (Link) -> Unit = {},
+    onEditLink: (Long) -> Unit = {},
 ) {
     val settingsCd = stringResource(R.string.today_settings_cd)
 
@@ -233,6 +248,39 @@ fun TodayContent(
                 onThisDay = memory,
                 onClick = { onOpenDay(memory.day) },
             )
+        }
+
+        if (state.savedToday.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(18.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.today_saved_today),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = state.savedToday.size.toString(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            state.savedToday.forEachIndexed { idx, item ->
+                BrainItemRow(
+                    item = item,
+                    onOpenNote = onOpenNote,
+                    onOpenLink = onOpenLink,
+                    onEditLink = onEditLink,
+                )
+                if (idx < state.savedToday.lastIndex) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
+            }
         }
         }
 

@@ -256,4 +256,9 @@
     <string name="quick_capture_link_desc">Guardar endereço para ler depois</string>
     <string name="quick_capture_task">Tarefa</string>
     <string name="quick_capture_task_desc">Algo para fazer sem data fixa</string>
+    <string name="today_saved_today">Salvo hoje</string>
+    <string name="day_section_notes">Notas</string>
+    <string name="day_section_links">Links</string>
+    <string name="day_section_tasks_completed">Tarefas concluídas</string>
+    <string name="day_section_add_to_day">Adicionar a este dia</string>
 </resources>

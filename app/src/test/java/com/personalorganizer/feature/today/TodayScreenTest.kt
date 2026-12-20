@@ -5,17 +5,23 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.personalorganizer.data.db.LinkStatus
 import com.personalorganizer.data.repo.DayState
 import com.personalorganizer.data.repo.HabitStreak
+import com.personalorganizer.data.repo.Link
+import com.personalorganizer.data.repo.Note
 import com.personalorganizer.data.repo.OnThisDay
 import com.personalorganizer.data.repo.OnThisDayKind
 import com.personalorganizer.data.repo.StreakSummary
+import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.domain.model.Frequency
 import com.personalorganizer.domain.streak.Streak
 import com.personalorganizer.domain.streak.StreakUnit
+import com.personalorganizer.feature.brain.BrainItem
 import com.personalorganizer.ui.theme.OrganizerTheme
 import org.junit.Rule
 import org.junit.Test
@@ -202,5 +208,62 @@ class TodayScreenTest {
         }
         composeRule.onNodeWithText("Há 1 ano").assertDoesNotExist()
         composeRule.onNodeWithText("Há 1 mês").assertDoesNotExist()
+    }
+
+    @Test
+    fun salvoHoje_listsNotesLinksAndCompletedTasks() {
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+            savedToday = listOf(
+                BrainItem.NoteItem(
+                    Note(1L, today, "Ideia pro presente", "Curso de cerâmica", emptyList(), emptyList(), 300L),
+                ),
+                BrainItem.LinkItem(
+                    Link(2L, today, "https://example.com", "Guia de treino", "Ler depois", LinkStatus.TO_READ, emptyList(), 200L),
+                ),
+                BrainItem.TaskDone(
+                    TaskItem(3L, "Trocar a lâmpada", null, false, today, emptyList(), completedAt = 100L),
+                ),
+            ),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Salvo hoje").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Ideia pro presente").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Guia de treino").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Trocar a lâmpada").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun salvoHoje_hiddenWhenEmpty() {
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+            savedToday = emptyList(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Salvo hoje").assertDoesNotExist()
     }
 }
