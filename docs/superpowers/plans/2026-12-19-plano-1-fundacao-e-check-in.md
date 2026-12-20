@@ -10,13 +10,14 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-19-habit-tracker-design.md`
 
-### Sequência de planos (este é o 1)
+### Sequência de planos (este é o 1; revisada em 2026-12-20)
 1. **Fundação e check-in** (este)
 2. Lembretes (diário + resgate) e tela de Ajustes
 3. Aba Dias, página do dia, Progresso, "Neste dia"
-4. Widgets
-5. Atualizador, workflow de release, backup automático, modo escuro final
-6. Segundo cérebro (notas, links, lembretes recorrentes, extras), **depois que a seção 5.8 for fechada**
+4. Cérebro A: notas com fotos, links, tarefas, tags, busca, captura rápida
+5. Cérebro B: lembretes recorrentes, datas importantes, listas, ver e ler, acertos
+6. Widgets
+7. Atualizador, workflow de release, backup automático, modo escuro final, v1.0.0
 
 ## Global Constraints
 
