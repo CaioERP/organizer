@@ -9,6 +9,7 @@ import com.personalorganizer.data.repo.LinkRepository
 import com.personalorganizer.data.repo.NoteRepository
 import com.personalorganizer.data.repo.OnThisDay
 import com.personalorganizer.data.repo.OnThisDayRepository
+import com.personalorganizer.data.repo.OutsideCheckInWindow
 import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.data.repo.StreakSummary
 import com.personalorganizer.data.repo.TaskRepository
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -45,12 +47,12 @@ class TodayViewModel(
     private val links: LinkRepository? = null,
     private val tasks: TaskRepository? = null,
 ) : ViewModel() {
-    private val todayFlow = MutableStateFlow(logicalDay.today())
+    private val refreshTrigger = MutableStateFlow(logicalDay.today() to 0L)
 
-    private val initialToday = todayFlow.value
+    private val initialToday = refreshTrigger.value.first
 
-    val state: StateFlow<TodayUiState> = todayFlow
-        .flatMapLatest { day ->
+    val state: StateFlow<TodayUiState> = refreshTrigger
+        .flatMapLatest { (day, _) ->
             val savedFlow = combine(
                 notes?.observeByDay(day) ?: flowOf(emptyList()),
                 links?.observeByDay(day) ?: flowOf(emptyList()),
@@ -66,21 +68,22 @@ class TodayViewModel(
                 checkIns.observeDay(day),
                 checkIns.observeMissedDays(),
                 streaks.observeSummary(),
+                onThisDay?.observe(day) ?: flowOf(null),
                 savedFlow,
-            ) { dayState, missed, streakSummary, savedToday ->
+            ) { dayState, missed, streakSummary, memory, savedToday ->
                 TodayUiState(
                     today = day,
                     day = dayState,
                     missedDays = missed,
                     streaks = streakSummary,
-                    onThisDay = onThisDay?.find(day),
+                    onThisDay = memory,
                     savedToday = savedToday,
                 )
             }
         }
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.Eagerly,
+            started = SharingStarted.WhileSubscribed(5_000),
             initialValue = TodayUiState(
                 today = initialToday,
                 day = DayState(initialToday, emptyList(), emptyMap(), completed = false, paused = false),
@@ -90,13 +93,17 @@ class TodayViewModel(
         )
 
     fun refreshToday() {
-        todayFlow.value = logicalDay.today()
+        refreshTrigger.update { (_, tick) -> logicalDay.today() to (tick + 1) }
     }
 
     fun setPaused(paused: Boolean) {
-        val currentDay = todayFlow.value
+        val currentDay = refreshTrigger.value.first
         viewModelScope.launch {
-            checkIns.setPaused(currentDay, paused)
+            try {
+                checkIns.setPaused(currentDay, paused)
+            } catch (_: OutsideCheckInWindow) {
+                refreshToday()
+            }
         }
     }
 }

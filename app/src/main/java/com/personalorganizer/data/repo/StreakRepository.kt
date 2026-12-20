@@ -28,6 +28,7 @@ data class HabitStreak(val category: Category, val streak: Streak)
 data class StreakSummary(
     val checkIn: Streak,
     val habits: List<HabitStreak>,
+    val humorActive: Boolean = false,
 )
 
 class StreakRepository(
@@ -42,26 +43,56 @@ class StreakRepository(
             db.days().observeAll(),
             categories.observeAll(),
             settings.settings,
-        ) { _, _, _, _ ->
-            summary()
+        ) { allEntries, allDays, allCategories, currentSettings ->
+            computeSummary(
+                today = logicalDay.today(),
+                firstDay = currentSettings.firstDay,
+                allDays = allDays,
+                allEntries = allEntries,
+                allCategories = allCategories,
+            )
         }
     }
 
     suspend fun summary(): StreakSummary {
         val today = logicalDay.today()
         val currentSettings = settings.settings.first()
-        val daysByEpoch = db.days().getAll().associateBy { it.epochDay }
+        val allDays = db.days().getAll()
+        val allEntries = db.entries().getAll()
+        val allCategories = categories.observeAll().first()
+        return computeSummary(
+            today = today,
+            firstDay = currentSettings.firstDay,
+            allDays = allDays,
+            allEntries = allEntries,
+            allCategories = allCategories,
+        )
+    }
 
-        val checkInStreak = computeCheckInStreak(currentSettings.firstDay, today, daysByEpoch)
+    private suspend fun computeSummary(
+        today: LocalDate,
+        firstDay: LocalDate?,
+        allDays: List<DayEntity>,
+        allEntries: List<EntryEntity>,
+        allCategories: List<Category>,
+    ): StreakSummary {
+        val daysByEpoch = allDays.associateBy { it.epochDay }
+        val checkInStreak = computeCheckInStreak(firstDay, today, daysByEpoch)
+        val entriesByCategory = allEntries.groupBy { it.categoryId }
 
-        val activeHabits = categories.observeAll().first().filter { it.isHabit && !it.isArchived }
+        val humorActive = allCategories.any { it.catalogKey == "humor" && !it.isArchived }
+        val activeHabits = allCategories.filter { it.isHabit && !it.isArchived }
         val habitStreaks = activeHabits.map { category ->
-            val entries = db.entries().getForCategory(category.id)
+            val entries = entriesByCategory[category.id].orEmpty()
             val streak = computeHabitStreak(category, today, entries, daysByEpoch)
             HabitStreak(category = category, streak = streak)
         }
 
-        return StreakSummary(checkIn = checkInStreak, habits = habitStreaks)
+        return StreakSummary(
+            checkIn = checkInStreak,
+            habits = habitStreaks,
+            humorActive = humorActive,
+        )
     }
 
     private suspend fun computeCheckInStreak(

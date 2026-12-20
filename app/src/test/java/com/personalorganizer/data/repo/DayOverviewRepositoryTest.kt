@@ -12,7 +12,10 @@ import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.domain.model.Frequency
 import com.personalorganizer.domain.streak.DayMark
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -185,7 +188,7 @@ class DayOverviewRepositoryTest {
     fun markersFromSources() = runTest {
         val dec20 = LocalDate.of(2026, 12, 20)
         markerSources.add(DayMarkerSource { from, to ->
-            if (dec20 in from..to) setOf(dec20) else emptySet()
+            flowOf(if (dec20 in from..to) setOf(dec20) else emptySet())
         })
 
         val days = overview.observeMonth(YearMonth.of(2026, 12)).first()
@@ -195,13 +198,35 @@ class DayOverviewRepositoryTest {
     }
 
     @Test
+    fun markersFromSources_reEmitLiveWhenSourceUpdates() = runTest {
+        val dec20 = LocalDate.of(2026, 12, 20)
+        val liveMarkers = MutableStateFlow<Set<LocalDate>>(emptySet())
+        markerSources.add(DayMarkerSource { _, _ -> liveMarkers })
+
+        val emissions = MutableStateFlow<List<CalendarDay>>(emptyList())
+        val job = backgroundScope.launch {
+            overview.observeMonth(YearMonth.of(2026, 12)).collect { emissions.value = it }
+        }
+
+        val initial = emissions.first { it.size == 31 }
+        assertFalse(initial.first { it.date == dec20 }.hasMarkers)
+
+        liveMarkers.value = setOf(dec20)
+
+        val updated = emissions.first { days -> days.firstOrNull { it.date == dec20 }?.hasMarkers == true }
+        assertTrue(updated.first { it.date == dec20 }.hasMarkers)
+        job.cancel()
+    }
+
+    @Test
     fun habitMarks_andMoodLevels_returnExpectedMaps() = runTest {
         currentLocal = LocalDateTime.of(2026, 12, 16, 12, 0)
         val checkIns = setupCheckIns(backgroundScope, LocalDate.of(2026, 12, 16))
-        categories.activateFromCatalog(listOf("humor", "remedios"))
+        categories.activateFromCatalog(listOf("humor", "remedios", "agua"))
         val all = categories.observeAll().first()
         val humor = all.first { it.catalogKey == "humor" }
         val remedios = all.first { it.catalogKey == "remedios" }
+        val agua = all.first { it.catalogKey == "agua" }
 
         val d16 = LocalDate.of(2026, 12, 16)
         val d17 = LocalDate.of(2026, 12, 17)
@@ -210,6 +235,7 @@ class DayOverviewRepositoryTest {
 
         checkIns.answer(d16, humor.id, AnswerValue.Scale(5))
         checkIns.answer(d16, remedios.id, AnswerValue.YesNo(true))
+        checkIns.answer(d16, agua.id, AnswerValue.Number(2000.0))
         currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
         db.days().upsert(DayEntity(d17.toEpochDay(), null, paused = true))
         checkIns.answer(d18, humor.id, AnswerValue.Scale(2))
@@ -220,6 +246,12 @@ class DayOverviewRepositoryTest {
         assertEquals(DayMark.SKIP, marks[d17])
         assertEquals(DayMark.MISSED, marks[d18])
         assertEquals(DayMark.SKIP, marks[d19])
+
+        val batchMarks = overview.habitMarksForAll(listOf(remedios, agua), d16, d19)
+        assertEquals(marks, batchMarks[remedios.id])
+        assertEquals(DayMark.DONE, batchMarks[agua.id]?.get(d16))
+        assertEquals(DayMark.SKIP, batchMarks[agua.id]?.get(d17))
+        assertEquals(DayMark.MISSED, batchMarks[agua.id]?.get(d18))
 
         val moods = overview.moodLevels(d16, d19)
         assertEquals(mapOf(d16 to 5, d18 to 2), moods)

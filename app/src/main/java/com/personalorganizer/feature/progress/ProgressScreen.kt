@@ -50,7 +50,6 @@ fun ProgressScreen(container: AppContainer) {
                     logicalDay = container.logicalDay,
                     streaks = container.streaks,
                     dayOverview = container.dayOverview,
-                    categories = container.categories,
                 ) as T
             }
         },

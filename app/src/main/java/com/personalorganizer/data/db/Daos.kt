@@ -50,6 +50,9 @@ interface EntryDao {
     @Query("SELECT * FROM entries")
     fun observeAll(): Flow<List<EntryEntity>>
 
+    @Query("SELECT * FROM entries")
+    suspend fun getAll(): List<EntryEntity>
+
     @Upsert
     suspend fun upsert(e: EntryEntity)
 }
@@ -95,6 +98,9 @@ interface NoteDao {
     @Query("SELECT COUNT(*) FROM notes WHERE epochDay = :epochDay")
     suspend fun countByDay(epochDay: Long): Int
 
+    @Query("SELECT COUNT(*) FROM notes WHERE epochDay = :epochDay")
+    fun observeCountByDay(epochDay: Long): Flow<Int>
+
     @Query("SELECT * FROM notes WHERE id = :id")
     suspend fun get(id: Long): NoteEntity?
 
@@ -139,6 +145,9 @@ interface LinkDao {
 
     @Query("SELECT COUNT(*) FROM links WHERE epochDay = :epochDay")
     suspend fun countByDay(epochDay: Long): Int
+
+    @Query("SELECT COUNT(*) FROM links WHERE epochDay = :epochDay")
+    fun observeCountByDay(epochDay: Long): Flow<Int>
 
     @Query("SELECT * FROM links WHERE id = :id")
     suspend fun get(id: Long): LinkEntity?

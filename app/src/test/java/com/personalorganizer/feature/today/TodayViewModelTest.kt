@@ -7,9 +7,14 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.db.NoteEntity
 import com.personalorganizer.data.repo.CategoryRepository
 import com.personalorganizer.data.repo.CheckInRepository
+import com.personalorganizer.data.repo.OnThisDayCount
+import com.personalorganizer.data.repo.OnThisDayCounter
+import com.personalorganizer.data.repo.OnThisDayRepository
 import com.personalorganizer.data.repo.StreakRepository
+import com.personalorganizer.data.repo.brainOnThisDayCounter
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.domain.model.AnswerValue
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +23,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -129,5 +135,47 @@ class TodayViewModelTest {
             vm.state.first { it.day.paused }
         }
         assertTrue(vm.state.value.day.paused)
+    }
+
+    @Test
+    fun onThisDay_reEmitsLiveAndOnSameDayRefresh() = runBlocking {
+        settings.completeOnboarding(LocalDate.of(2026, 11, 1))
+        var dynamicCount = 0
+        val oneMonthAgo = LocalDate.of(2026, 11, 19)
+        val counters = listOf(
+            brainOnThisDayCounter(db),
+            OnThisDayCounter { day ->
+                flow {
+                    if (day == oneMonthAgo && dynamicCount > 0) {
+                        emit(listOf(OnThisDayCount("item", "itens", dynamicCount)))
+                    } else {
+                        emit(emptyList())
+                    }
+                }
+            },
+        )
+        val onThisDayRepo = OnThisDayRepository(db) { counters }
+        val vm = TodayViewModel(logicalDay, checkIns, streaks, onThisDay = onThisDayRepo).also { createdVms.add(it) }
+
+        withTimeout(5_000) {
+            vm.state.first { it.today == LocalDate.of(2026, 12, 19) && it.onThisDay == null }
+        }
+
+        // Live Room update propagates without manual refresh
+        db.notes().insert(
+            NoteEntity(epochDay = oneMonthAgo.toEpochDay(), title = "Nota", body = "Corpo", createdAt = 1L, updatedAt = 1L),
+        )
+        val liveState = withTimeout(5_000) {
+            vm.state.first { it.onThisDay?.extraCounts?.any { c -> c.singular == "nota" && c.count == 1 } == true }
+        }
+        assertEquals(1, liveState.onThisDay?.extraCounts?.first { it.singular == "nota" }?.count)
+
+        // Same-day refreshToday() bumps tick and re-evaluates non-Room sources too
+        dynamicCount = 2
+        vm.refreshToday()
+        val refreshed = withTimeout(5_000) {
+            vm.state.first { it.onThisDay?.extraCounts?.any { c -> c.singular == "item" && c.count == 2 } == true }
+        }
+        assertEquals("1 nota · 2 itens", formatExtraCounts(refreshed.onThisDay!!.extraCounts))
     }
 }

@@ -54,7 +54,7 @@ open class AppContainer(
     val onThisDayCounters: MutableList<OnThisDayCounter> = mutableListOf(
         brainOnThisDayCounter(db),
     )
-    val onThisDay: OnThisDayRepository = OnThisDayRepository(db, categories) { onThisDayCounters }
+    val onThisDay: OnThisDayRepository = OnThisDayRepository(db) { onThisDayCounters }
     val tags: TagRepository = TagRepository(db)
     val photoStore: PhotoStore = PhotoStore(File(appContext.filesDir, "photos"))
     val notes: NoteRepository = NoteRepository(db, photoStore, tags, logicalDay)

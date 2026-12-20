@@ -12,6 +12,7 @@ import com.personalorganizer.data.repo.HabitStreak
 import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.Note
 import com.personalorganizer.data.repo.OnThisDay
+import com.personalorganizer.data.repo.OnThisDayCount
 import com.personalorganizer.data.repo.OnThisDayKind
 import com.personalorganizer.data.repo.StreakSummary
 import com.personalorganizer.data.repo.TaskItem
@@ -165,7 +166,10 @@ class TodayScreenTest {
                 moodLevel = 4,
                 moodLabel = "Bem",
                 summary = "Dia ótimo com a família",
-                extraCounts = linkedMapOf("notas" to 2, "links" to 1),
+                extraCounts = listOf(
+                    OnThisDayCount("nota", "notas", 2),
+                    OnThisDayCount("link", "links", 1),
+                ),
             ),
         )
         composeRule.setContent {

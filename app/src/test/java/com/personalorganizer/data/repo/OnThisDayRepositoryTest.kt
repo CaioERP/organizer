@@ -13,7 +13,10 @@ import com.personalorganizer.data.db.NoteEntity
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.feature.today.formatExtraCounts
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -58,7 +61,7 @@ class OnThisDayRepositoryTest {
         logicalDay = LogicalDay(clock) { sp }
         categories = CategoryRepository(db, logicalDay)
         counters.clear()
-        repo = OnThisDayRepository(db, categories) { counters }
+        repo = OnThisDayRepository(db) { counters }
     }
 
     @After
@@ -142,13 +145,28 @@ class OnThisDayRepositoryTest {
     fun find_usesCounters() = runTest {
         val oneMonthAgo = LocalDate.of(2026, 11, 19)
         counters.add(OnThisDayCounter { day ->
-            if (day == oneMonthAgo) mapOf("notas" to 2, "links" to 1) else emptyMap()
+            flowOf(
+                if (day == oneMonthAgo) {
+                    listOf(
+                        OnThisDayCount("nota", "notas", 2),
+                        OnThisDayCount("link", "links", 1),
+                    )
+                } else {
+                    emptyList()
+                },
+            )
         })
 
         val result = repo.find(LocalDate.of(2026, 12, 19))
         assertNotNull(result)
         assertEquals(OnThisDayKind.ONE_MONTH, result.kind)
-        assertEquals(mapOf("notas" to 2, "links" to 1), result.extraCounts)
+        assertEquals(
+            listOf(
+                OnThisDayCount("nota", "notas", 2),
+                OnThisDayCount("link", "links", 1),
+            ),
+            result.extraCounts,
+        )
     }
 
     @Test
@@ -182,14 +200,90 @@ class OnThisDayRepositoryTest {
 
         val result = repo.find(LocalDate.of(2026, 12, 19))
         assertNotNull(result)
-        assertEquals(mapOf("notas" to 1, "links" to 2), result.extraCounts)
+        assertEquals(
+            listOf(
+                OnThisDayCount("nota", "notas", 1),
+                OnThisDayCount("link", "links", 2),
+            ),
+            result.extraCounts,
+        )
         assertEquals("1 nota · 2 links", formatExtraCounts(result.extraCounts))
     }
 
     @Test
+    fun observe_reEmitsLiveWhenNotesAndLinksChange() = runTest {
+        val today = LocalDate.of(2026, 12, 19)
+        val oneMonthAgo = LocalDate.of(2026, 11, 19)
+        counters.add(brainOnThisDayCounter(db))
+
+        val latest = MutableStateFlow<OnThisDay?>(null)
+        val job = backgroundScope.launch {
+            repo.observe(today).collect { latest.value = it }
+        }
+
+        assertNull(repo.observe(today).first())
+
+        db.notes().insert(
+            NoteEntity(epochDay = oneMonthAgo.toEpochDay(), title = "N1", body = "B1", createdAt = 1L, updatedAt = 1L),
+        )
+        val afterNote = latest.first { it != null && it.extraCounts.size == 1 }
+        assertEquals("1 nota", formatExtraCounts(afterNote!!.extraCounts))
+
+        db.links().insert(
+            LinkEntity(
+                epochDay = oneMonthAgo.toEpochDay(),
+                url = "https://a.com",
+                title = "L1",
+                description = "",
+                status = LinkStatus.TO_READ,
+                createdAt = 1L,
+                updatedAt = 1L,
+            ),
+        )
+        val afterLink = latest.first { it != null && it.extraCounts.size == 2 }
+        assertEquals("1 nota · 1 link", formatExtraCounts(afterLink!!.extraCounts))
+        job.cancel()
+    }
+
+    @Test
     fun pluralization() {
-        assertEquals("1 nota · 2 links", formatExtraCounts(linkedMapOf("notas" to 1, "links" to 2)))
-        assertEquals("2 notas · 1 link", formatExtraCounts(linkedMapOf("notas" to 2, "links" to 1)))
-        assertEquals("1 nota", formatExtraCounts(linkedMapOf("notas" to 1, "links" to 0)))
+        assertEquals(
+            "1 nota · 2 links",
+            formatExtraCounts(
+                listOf(
+                    OnThisDayCount("nota", "notas", 1),
+                    OnThisDayCount("link", "links", 2),
+                ),
+            ),
+        )
+        assertEquals(
+            "2 notas · 1 link",
+            formatExtraCounts(
+                listOf(
+                    OnThisDayCount("nota", "notas", 2),
+                    OnThisDayCount("link", "links", 1),
+                ),
+            ),
+        )
+        assertEquals(
+            "1 tarefa · 2 tarefas · 1 item · 2 itens",
+            formatExtraCounts(
+                listOf(
+                    OnThisDayCount("tarefa", "tarefas", 1),
+                    OnThisDayCount("tarefa", "tarefas", 2),
+                    OnThisDayCount("item", "itens", 1),
+                    OnThisDayCount("item", "itens", 2),
+                ),
+            ),
+        )
+        assertEquals(
+            "1 nota",
+            formatExtraCounts(
+                listOf(
+                    OnThisDayCount("nota", "notas", 1),
+                    OnThisDayCount("link", "links", 0),
+                ),
+            ),
+        )
     }
 }

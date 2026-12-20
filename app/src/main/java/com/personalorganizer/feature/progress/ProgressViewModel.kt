@@ -3,19 +3,20 @@ package com.personalorganizer.feature.progress
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.time.LogicalDay
-import com.personalorganizer.data.repo.CategoryRepository
 import com.personalorganizer.data.repo.DayOverviewRepository
 import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.streak.DayMark
 import com.personalorganizer.domain.streak.Streak
 import com.personalorganizer.domain.streak.StreakUnit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 data class HabitRow(
@@ -35,18 +36,13 @@ class ProgressViewModel(
     private val logicalDay: LogicalDay,
     private val streaks: StreakRepository,
     private val dayOverview: DayOverviewRepository,
-    private val categories: CategoryRepository,
 ) : ViewModel() {
     private val todayFlow = MutableStateFlow(logicalDay.today())
 
     val state: StateFlow<ProgressUiState> = todayFlow
         .flatMapLatest { today ->
-            combine(
-                streaks.observeSummary(),
-                categories.observeAll(),
-            ) { summary, allCategories ->
-                val humorActive = allCategories.any { it.catalogKey == "humor" && !it.isArchived }
-                val moodStrip = if (humorActive) {
+            streaks.observeSummary().map { summary ->
+                val moodStrip = if (summary.humorActive) {
                     val from30 = today.minusDays(29)
                     val levels = dayOverview.moodLevels(from30, today)
                     (0L..29L).map { offset -> levels[from30.plusDays(offset)] }
@@ -55,8 +51,13 @@ class ProgressViewModel(
                 }
 
                 val from14 = today.minusDays(13)
+                val marksByCategory = dayOverview.habitMarksForAll(
+                    categories = summary.habits.map { it.category },
+                    from = from14,
+                    to = today,
+                )
                 val habitRows = summary.habits.map { habitStreak ->
-                    val marks = dayOverview.habitMarks(habitStreak.category, from14, today)
+                    val marks = marksByCategory[habitStreak.category.id].orEmpty()
                     val last14 = (0L..13L).map { offset -> marks[from14.plusDays(offset)] ?: DayMark.SKIP }
                     HabitRow(
                         category = habitStreak.category,
@@ -72,6 +73,7 @@ class ProgressViewModel(
                 )
             }
         }
+        .flowOn(Dispatchers.Default)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),

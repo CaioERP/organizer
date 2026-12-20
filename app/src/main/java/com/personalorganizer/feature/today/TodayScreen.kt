@@ -54,6 +54,7 @@ import com.personalorganizer.R
 import com.personalorganizer.data.repo.HabitStreak
 import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.OnThisDay
+import com.personalorganizer.data.repo.OnThisDayCount
 import com.personalorganizer.data.repo.OnThisDayKind
 import com.personalorganizer.domain.streak.StreakUnit
 import com.personalorganizer.feature.brain.BrainItemRow
@@ -708,14 +709,10 @@ private fun OnThisDayCard(
     }
 }
 
-internal fun formatExtraCounts(counts: Map<String, Int>): String =
-    counts.entries
-        .filter { it.value > 0 }
-        .joinToString(" · ") { (key, count) ->
-            val label = if (count == 1 && key.endsWith("s") && key.length > 1) {
-                key.dropLast(1)
-            } else {
-                key
-            }
-            "$count $label"
+internal fun formatExtraCounts(counts: List<OnThisDayCount>): String =
+    counts
+        .filter { it.count > 0 }
+        .joinToString(" · ") { item ->
+            val label = if (item.count == 1) item.singular else item.plural
+            "${item.count} $label"
         }
