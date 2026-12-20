@@ -34,6 +34,10 @@ import com.personalorganizer.data.repo.brainReminderMarkerSource
 import com.personalorganizer.data.repo.defaultBrainSearchSources
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.data.settings.settingsDataStore
+import com.personalorganizer.update.HttpReleaseApi
+import com.personalorganizer.update.ReleaseApi
+import com.personalorganizer.update.TokenStore
+import com.personalorganizer.update.UpdateRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -94,4 +98,14 @@ open class AppContainer(
     ).apply {
         registerExtraScheduler { brainReminderScheduler.schedule() }
     }
+    val tokenStore: TokenStore = TokenStore(appContext)
+    val releaseApi: ReleaseApi = HttpReleaseApi()
+    val updates: UpdateRepository = UpdateRepository(
+        api = releaseApi,
+        tokens = tokenStore,
+        settings = settings,
+        clock = clock,
+        currentVersion = BuildConfig.VERSION_NAME,
+        repo = BuildConfig.UPDATE_REPO,
+    )
 }

@@ -28,6 +28,7 @@ data class Settings(
     val rescueEnabled: Boolean = true,
     val rescueTime: LocalTime = LocalTime.of(22, 30),
     val theme: ThemeMode = ThemeMode.SYSTEM,
+    val lastUpdateCheckAt: Long? = null,
 )
 
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
@@ -39,6 +40,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val RESCUE_ENABLED = booleanPreferencesKey("rescue_enabled")
         val RESCUE_MINUTES = intPreferencesKey("rescue_minutes")
         val THEME = stringPreferencesKey("theme")
+        val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
     }
 
     val settings: Flow<Settings> = dataStore.data.map { prefs ->
@@ -54,6 +56,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val theme = prefs[Keys.THEME]
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM
+        val lastUpdateCheckAt = prefs[Keys.LAST_UPDATE_CHECK_AT]
 
         Settings(
             onboardingDone = onboardingDone,
@@ -63,6 +66,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             rescueEnabled = rescueEnabled,
             rescueTime = LocalTime.of(rescueMinutes / 60, rescueMinutes % 60),
             theme = theme,
+            lastUpdateCheckAt = lastUpdateCheckAt,
         )
     }
 
@@ -92,6 +96,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setTheme(mode: ThemeMode) {
         dataStore.edit { prefs ->
             prefs[Keys.THEME] = mode.name
+        }
+    }
+
+    suspend fun setLastUpdateCheckAt(epochMillis: Long) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_UPDATE_CHECK_AT] = epochMillis
         }
     }
 }
