@@ -2,6 +2,7 @@ package com.personalorganizer.feature.checkin
 
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
@@ -48,6 +49,10 @@ class CheckInViewModelTest {
     private lateinit var dsScope: CoroutineScope
     private lateinit var categories: CategoryRepository
     private lateinit var checkIns: CheckInRepository
+    private val createdVms = mutableListOf<CheckInViewModel>()
+
+    private fun createVm(day: LocalDate): CheckInViewModel =
+        CheckInViewModel(day, checkIns).also { createdVms.add(it) }
 
     @Before
     fun setUp() {
@@ -74,8 +79,10 @@ class CheckInViewModelTest {
 
     @After
     fun tearDown() {
-        db.close()
+        createdVms.forEach { it.viewModelScope.cancel() }
+        createdVms.clear()
         dsScope.cancel()
+        db.close()
         Dispatchers.resetMain()
     }
 
@@ -92,7 +99,7 @@ class CheckInViewModelTest {
         val cats = categories.observeForDay(day).first()
         checkIns.answer(day, cats[0].id, AnswerValue.Number(500.0))
 
-        val vm = CheckInViewModel(day, checkIns)
+        val vm = createVm(day)
         waitUntilQuestionsLoaded(vm, 3)
         assertEquals(1, vm.state.value.index)
     }
@@ -102,7 +109,7 @@ class CheckInViewModelTest {
         val day = LocalDate.of(2026, 12, 19)
         categories.activateFromCatalog(listOf("humor", "resumo"))
 
-        val vm = CheckInViewModel(day, checkIns)
+        val vm = createVm(day)
         waitUntilQuestionsLoaded(vm, 2)
         assertEquals(0, vm.state.value.index)
 
@@ -118,7 +125,7 @@ class CheckInViewModelTest {
         val day = LocalDate.of(2026, 12, 19)
         categories.activateFromCatalog(listOf("alimentacao", "resumo"))
 
-        val vm = CheckInViewModel(day, checkIns)
+        val vm = createVm(day)
         waitUntilQuestionsLoaded(vm, 2)
 
         vm.answer(AnswerValue.YesNo(true))
@@ -134,7 +141,7 @@ class CheckInViewModelTest {
         categories.activateFromCatalog(listOf("agua", "resumo"))
         val firstCatId = categories.observeForDay(day).first()[0].id
 
-        val vm = CheckInViewModel(day, checkIns)
+        val vm = createVm(day)
         waitUntilQuestionsLoaded(vm, 2)
 
         vm.skip()
@@ -150,7 +157,7 @@ class CheckInViewModelTest {
         val day = LocalDate.of(2026, 12, 19)
         categories.activateFromCatalog(listOf("alimentacao"))
 
-        val vm = CheckInViewModel(day, checkIns)
+        val vm = createVm(day)
         waitUntilQuestionsLoaded(vm, 1)
 
         vm.answer(AnswerValue.YesNo(true))
@@ -167,7 +174,7 @@ class CheckInViewModelTest {
         categories.activateFromCatalog(listOf("alimentacao"))
         val catId = categories.observeForDay(openingDay).first().single().id
 
-        val vm = CheckInViewModel(openingDay, checkIns)
+        val vm = createVm(openingDay)
         waitUntilQuestionsLoaded(vm, 1)
 
         // Clock advances past 04:00 rollover to the next day

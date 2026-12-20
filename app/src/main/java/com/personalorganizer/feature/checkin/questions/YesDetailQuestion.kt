@@ -105,7 +105,7 @@ fun YesDetailQuestion(
             }
         }
 
-        if (yesSelected && currentValue != null) {
+        if (currentValue?.yes == true) {
             if (config.options.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(18.dp))
                 if (!config.optionsLabel.isNullOrBlank()) {

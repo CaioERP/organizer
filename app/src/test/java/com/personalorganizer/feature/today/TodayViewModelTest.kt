@@ -2,6 +2,7 @@ package com.personalorganizer.feature.today
 
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
@@ -51,6 +52,10 @@ class TodayViewModelTest {
     private lateinit var categories: CategoryRepository
     private lateinit var checkIns: CheckInRepository
     private lateinit var streaks: StreakRepository
+    private val createdVms = mutableListOf<TodayViewModel>()
+
+    private fun createVm(): TodayViewModel =
+        TodayViewModel(logicalDay, checkIns, streaks).also { createdVms.add(it) }
 
     @Before
     fun setUp() {
@@ -74,8 +79,10 @@ class TodayViewModelTest {
 
     @After
     fun tearDown() {
-        db.close()
+        createdVms.forEach { it.viewModelScope.cancel() }
+        createdVms.clear()
         dsScope.cancel()
+        db.close()
         Dispatchers.resetMain()
     }
 
@@ -85,7 +92,7 @@ class TodayViewModelTest {
         categories.activateFromCatalog(listOf("agua", "alimentacao"))
         val cats = categories.observeForDay(LocalDate.of(2026, 12, 19)).first()
 
-        val vm = TodayViewModel(logicalDay, checkIns, streaks)
+        val vm = createVm()
         withTimeout(5_000) {
             vm.state.first { it.day.categories.size == 2 }
         }
@@ -101,7 +108,7 @@ class TodayViewModelTest {
     @Test
     fun missedDaysExposed() = runBlocking {
         settings.completeOnboarding(LocalDate.of(2026, 12, 17))
-        val vm = TodayViewModel(logicalDay, checkIns, streaks)
+        val vm = createVm()
         val state = withTimeout(5_000) {
             vm.state.first { it.missedDays.isNotEmpty() }
         }
@@ -112,7 +119,7 @@ class TodayViewModelTest {
     fun pause_updatesState() = runBlocking {
         settings.completeOnboarding(LocalDate.of(2026, 12, 19))
         categories.activateFromCatalog(listOf("agua"))
-        val vm = TodayViewModel(logicalDay, checkIns, streaks)
+        val vm = createVm()
         withTimeout(5_000) {
             vm.state.first { it.day.categories.size == 1 }
         }
