@@ -1,3 +1,4 @@
+import org.gradle.api.GradleException
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -7,6 +8,29 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.androidx.room)
 }
+
+val semverRegex = Regex("""^\d+\.\d+\.\d+$""")
+val rawReleaseVersion = providers.gradleProperty("releaseVersion").orNull?.takeIf { it.isNotBlank() }
+    ?: providers.environmentVariable("RELEASE_VERSION").orNull?.takeIf { it.isNotBlank() }
+
+if (rawReleaseVersion != null && !semverRegex.matches(rawReleaseVersion)) {
+    throw GradleException("Versão inválida: $rawReleaseVersion")
+}
+val resolvedVersionName = rawReleaseVersion ?: "0.0.0-dev"
+val resolvedVersionCode = rawReleaseVersion?.split('.')?.map { it.toInt() }
+    ?.let { it[0] * 10000 + it[1] * 100 + it[2] } ?: 1
+
+val keystoreFile = providers.environmentVariable("KEYSTORE_FILE").orNull?.takeIf { it.isNotBlank() }
+val keystorePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+val keyAliasEnv = providers.environmentVariable("KEY_ALIAS").orNull?.takeIf { it.isNotBlank() }
+val keyPasswordEnv = providers.environmentVariable("KEY_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+val hasReleaseSigning = keystoreFile != null &&
+    keystorePassword != null &&
+    keyAliasEnv != null &&
+    keyPasswordEnv != null
+
+val updateRepo = providers.gradleProperty("updateRepo").orNull?.trim().orEmpty()
+val escapedUpdateRepo = updateRepo.replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "com.personalorganizer"
@@ -20,10 +44,23 @@ android {
         applicationId = "com.personalorganizer.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
+
+        buildConfigField("String", "UPDATE_REPO", "\"$escapedUpdateRepo\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(keystoreFile!!)
+                storePassword = keystorePassword
+                keyAlias = keyAliasEnv
+                keyPassword = keyPasswordEnv
+            }
+        }
     }
 
     buildTypes {
@@ -32,6 +69,9 @@ android {
         }
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
