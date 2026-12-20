@@ -4,5 +4,4 @@
     <include domain="sharedpref" path="." />
     <include domain="file" path="datastore/" />
     <exclude domain="file" path="datastore/secure.preferences_pb" />
-    <exclude domain="file" path="photos/" />
 </full-backup-content>

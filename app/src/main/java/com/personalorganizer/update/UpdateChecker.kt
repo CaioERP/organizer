@@ -41,8 +41,8 @@ class HttpReleaseApi : ReleaseApi {
         val conn = (url.openConnection() as? HttpURLConnection)
             ?: throw IOException("Unable to open HTTP connection")
         try {
-            conn.connectTimeout = TIMEOUT_MS.toInt()
-            conn.readTimeout = TIMEOUT_MS.toInt()
+            conn.connectTimeout = (TIMEOUT_MS / 2).toInt()
+            conn.readTimeout = (TIMEOUT_MS / 2).toInt()
             conn.requestMethod = "GET"
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
@@ -51,7 +51,8 @@ class HttpReleaseApi : ReleaseApi {
                 conn.setRequestProperty("Authorization", "Bearer $token")
             }
 
-            val code = conn.responseCode
+            val rawCode = conn.responseCode
+            val code = if (rawCode == 403 && conn.getHeaderField("X-RateLimit-Remaining") == "0") 429 else rawCode
             val body = if (code in 200..299) {
                 readLimited(conn.inputStream, MAX_BYTES)
             } else {

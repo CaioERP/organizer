@@ -25,7 +25,7 @@ class UpdateRepository(
         if (repo.isBlank()) return null
         val lastCheck = settings.settings.first().lastUpdateCheckAt
         val now = clock.millis()
-        if (lastCheck != null && now - lastCheck <= CHECK_INTERVAL_MS) {
+        if (lastCheck != null && now >= lastCheck && now - lastCheck < CHECK_INTERVAL_MS) {
             return null
         }
         return when (val result = checkNow()) {
@@ -53,9 +53,9 @@ class UpdateRepository(
             return CheckResult.Failed(null)
         }
 
+        if (code >= 0) settings.setLastUpdateCheckAt(clock.millis())
         return when (code) {
             in 200..299 -> {
-                settings.setLastUpdateCheckAt(clock.millis())
                 val release = body?.let(::parseLatestRelease)
                 if (release != null && isNewer(release.version, currentVersion)) {
                     _available.value = release

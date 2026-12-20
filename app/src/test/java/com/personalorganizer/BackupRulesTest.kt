@@ -62,10 +62,10 @@ class BackupRulesTest {
         val cloud = parseRules(R.xml.data_extraction_rules, "cloud-backup")
         val transfer = parseRules(R.xml.data_extraction_rules, "device-transfer")
 
-        val expected = BackupRule("exclude", "file", "photos/")
-        assertTrue(expected in full)
-        assertTrue(expected in cloud)
-        assertTrue(expected in transfer)
+        for (rules in listOf(full, cloud, transfer)) {
+            assertTrue(rules.none { it.action == "include" && it.domain == "file" && it.path.startsWith("photos") })
+            assertTrue(rules.none { it.action == "exclude" && it.domain == "file" && it.path.startsWith("photos") })
+        }
     }
 
     @Test

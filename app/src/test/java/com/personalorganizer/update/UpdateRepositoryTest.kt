@@ -209,4 +209,35 @@ class UpdateRepositoryTest {
             repo.checkNow()
         }
     }
+
+    @Test
+    fun rateLimit_isFailedNotUnauthorized() = runTest {
+        val clock = MutableClock(Instant.parse("2026-12-20T10:00:00Z"))
+        val api = FakeReleaseApi { _, _ -> 429 to null }
+        val (repo, _, _) = createDeps(clock, api)
+        assertEquals(CheckResult.Failed(429), repo.checkNow())
+    }
+
+    @Test
+    fun httpError_recordsAttempt_soAutomaticCheckBacksOff() = runTest {
+        val clock = MutableClock(Instant.parse("2026-12-20T10:00:00Z"))
+        val api = FakeReleaseApi { _, _ -> 500 to null }
+        val (repo, settings, _) = createDeps(clock, api)
+        assertNull(repo.checkIfDue())
+        assertEquals(clock.millis(), settings.settings.first().lastUpdateCheckAt)
+        clock.advanceHours(1)
+        assertNull(repo.checkIfDue())
+        assertEquals(1, api.calls)
+    }
+
+    @Test
+    fun checkIfDue_runsWhenClockMovedBackwards() = runTest {
+        val clock = MutableClock(Instant.parse("2026-12-20T10:00:00Z"))
+        val api = FakeReleaseApi { _, _ -> 200 to releaseJson("v1.2.0") }
+        val (repo, settings, _) = createDeps(clock, api)
+        settings.setLastUpdateCheckAt(clock.millis())
+        clock.advanceHours(-5)
+        assertIs<CheckResult.Available>(repo.checkIfDue())
+        assertEquals(1, api.calls)
+    }
 }
