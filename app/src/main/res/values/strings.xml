@@ -112,4 +112,13 @@
     <string name="error_times_per_week">Escolha entre 1 e 7 vezes por semana</string>
     <string name="error_no_days_selected">Escolha ao menos um dia da semana</string>
     <string name="error_text_limit">Limite entre 20 e 500 caracteres</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_checkin_name">Lembretes do check-in</string>
+    <string name="notif_channel_checkin_desc">Lembrete diário e lembrete de resgate do check-in</string>
+    <string name="notif_daily_title">Hora do check-in</string>
+    <string name="notif_daily_body">Leva 1 minuto.</string>
+    <string name="notif_daily_body_streak">Leva 1 minuto. Sua sequência está em %1$d dias.</string>
+    <string name="notif_rescue_title">Sua sequência de %1$d dias está em risco</string>
+    <string name="notif_rescue_body">Ainda dá tempo de preencher o dia.</string>
 </resources>
