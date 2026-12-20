@@ -1,4 +1,115 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Personal Organizer</string>
+
+    <!-- Bottom navigation -->
+    <string name="tab_today">Hoje</string>
+    <string name="tab_days">Dias</string>
+    <string name="tab_brain">Cérebro</string>
+    <string name="tab_progress">Progresso</string>
+    <string name="coming_soon">Em breve</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_welcome_title">Vamos montar seu dia</string>
+    <string name="onboarding_welcome_subtitle">Escolha o que acompanhar e quando quer ser lembrado. Leva um minuto.</string>
+    <string name="onboarding_start_setup">Começar a configurar</string>
+    <string name="onboarding_categories_title">O que você quer acompanhar?</string>
+    <string name="onboarding_categories_subtitle">Escolha quantas quiser. Dá pra mudar depois.</string>
+    <string name="onboarding_create_mine">+ Criar a minha</string>
+    <string name="onboarding_continue_count">Continuar (%1$d)</string>
+    <string name="onboarding_reminder_title">Quando te lembrar?</string>
+    <string name="onboarding_reminder_subtitle">Uma notificação por dia, no horário que você escolher.</string>
+    <string name="onboarding_reminder_days_label">Em quais dias</string>
+    <string name="onboarding_reminder_preview_label">Vai aparecer assim</string>
+    <string name="onboarding_reminder_preview_title">Hora do check-in</string>
+    <string name="onboarding_reminder_preview_body">Leva 1 minuto. Sua sequência está em 12 dias.</string>
+    <string name="onboarding_finish">Começar</string>
+    <string name="step_of">%1$d de %2$d</string>
+
+    <!-- Check-in -->
+    <string name="checkin_skip">Pular</string>
+    <string name="checkin_next">Próximo</string>
+    <string name="checkin_complete">Concluir o dia</string>
+    <string name="checkin_yes">Sim</string>
+    <string name="checkin_no">Não</string>
+    <string name="checkin_scale_hint">Tocar numa opção já avança para a próxima</string>
+    <string name="checkin_goal_at_least">Meta: %1$s %2$s</string>
+    <string name="checkin_goal_at_most">Máximo: %1$s %2$s</string>
+    <string name="checkin_char_count">%1$d / %2$d</string>
+    <string name="checkin_text_placeholder">Escreva aqui…</string>
+    <string name="checkin_number_placeholder">0</string>
+    <string name="checkin_close">Fechar</string>
+    <string name="checkin_back">Voltar</string>
+
+    <!-- Today -->
+    <string name="today_title">Hoje</string>
+    <string name="today_settings_cd">Categorias</string>
+    <string name="today_checkin_card_title">Check-in do dia</string>
+    <string name="today_fill_now">Preencher agora</string>
+    <string name="today_continue">Continuar</string>
+    <string name="today_checkin_done">Check-in feito</string>
+    <string name="today_edit">Editar</string>
+    <string name="today_paused_title">Hoje é dia de pausa</string>
+    <string name="today_unpause">Desfazer pausa</string>
+    <string name="today_mark_pause">Marcar hoje como pausa</string>
+    <string name="today_menu_cd">Mais opções</string>
+    <string name="today_missed_day">Você não preencheu %1$s</string>
+    <string name="today_missed_fill">Preencher</string>
+    <string name="today_streak_checkin">check-in</string>
+    <string name="today_streak_week">%1$d/%2$d semana</string>
+    <string name="today_no_categories">Nenhuma categoria para hoje</string>
+    <string name="today_choose_categories">Escolher categorias</string>
+
+    <!-- Categories -->
+    <string name="categories_title">Categorias</string>
+    <string name="categories_active">Ativas</string>
+    <string name="categories_from_catalog">Do catálogo</string>
+    <string name="categories_archived">Arquivadas</string>
+    <string name="categories_archive">Arquivar</string>
+    <string name="categories_add">Adicionar</string>
+    <string name="categories_restore">Restaurar</string>
+    <string name="categories_new">Nova categoria</string>
+    <string name="categories_edit">Editar categoria</string>
+    <string name="categories_save">Salvar</string>
+    <string name="categories_move_up">Subir</string>
+    <string name="categories_move_down">Descer</string>
+    <string name="category_name_placeholder">Nome da categoria</string>
+    <string name="category_prompt_label">Pergunta</string>
+    <string name="category_type_label">Tipo de resposta</string>
+    <string name="category_type_locked">O tipo não pode ser alterado depois de criado</string>
+    <string name="category_type_yes_no">Sim ou não</string>
+    <string name="category_type_yes_no_desc">Fiz / não fiz</string>
+    <string name="category_type_number">Número</string>
+    <string name="category_type_number_desc">Minutos, páginas, copos</string>
+    <string name="category_type_scale">Escala 1 a 5</string>
+    <string name="category_type_scale_desc">Como humor e energia</string>
+    <string name="category_type_text">Texto curto</string>
+    <string name="category_type_text_desc">Uma frase</string>
+    <string name="category_type_choice">Lista de opções</string>
+    <string name="category_type_choice_desc">Escolher entre itens</string>
+    <string name="category_type_yes_detail">Sim + detalhe</string>
+    <string name="category_type_yes_detail_desc">Como exercício</string>
+    <string name="category_unit_label">Unidade</string>
+    <string name="category_goal_label">Meta por dia</string>
+    <string name="category_direction_at_least">Pelo menos</string>
+    <string name="category_direction_at_most">No máximo</string>
+    <string name="category_quick_steps_label">Passos rápidos (separados por vírgula)</string>
+    <string name="category_scale_labels_label">Rótulos (do nível 1 ao 5)</string>
+    <string name="category_text_limit_label">Limite de caracteres</string>
+    <string name="category_options_label">Opções (separadas por vírgula)</string>
+    <string name="category_detail_options_title">Pergunta das opções</string>
+    <string name="category_detail_number_title">Pergunta do número</string>
+    <string name="category_detail_number_unit">Unidade do número</string>
+    <string name="category_detail_number_choices">Opções numéricas (separadas por vírgula)</string>
+    <string name="category_frequency_label">Frequência</string>
+    <string name="category_freq_daily">Todo dia</string>
+    <string name="category_freq_weekly">N vezes por semana</string>
+    <string name="category_freq_weekly_count">%1$dx por semana</string>
+    <string name="category_freq_days">Dias específicos</string>
+    <string name="error_name_required">Informe um nome</string>
+    <string name="error_scale_labels">Preencha os 5 rótulos</string>
+    <string name="error_choice_options">Informe ao menos 2 opções</string>
+    <string name="error_times_per_week">Escolha entre 1 e 7 vezes por semana</string>
+    <string name="error_no_days_selected">Escolha ao menos um dia da semana</string>
+    <string name="error_text_limit">Limite entre 20 e 500 caracteres</string>
 </resources>

@@ -1,0 +1,113 @@
+package com.personalorganizer.ui.nav
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.AppContainer
+import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.ui.theme.OrganizerTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+@RunWith(RobolectricTestRunner::class)
+class AppNavTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private val sp = ZoneId.of("America/Sao_Paulo")
+    private lateinit var db: AppDatabase
+    private lateinit var dsScope: CoroutineScope
+    private lateinit var container: AppContainer
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        dsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = dsScope,
+            produceFile = { File(tempFolder.newFolder(), "nav_test.preferences_pb") },
+        )
+        val clock = Clock.fixed(LocalDateTime.of(2026, 12, 19, 12, 0).atZone(sp).toInstant(), sp)
+        container = AppContainer(
+            context = context,
+            clock = clock,
+            zone = { sp },
+            db = db,
+            dataStore = dataStore,
+        )
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        dsScope.cancel()
+    }
+
+    @Test
+    fun bottomBar_showsFourTabs() {
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("Hoje").onFirst().assertIsDisplayed()
+        composeRule.onNodeWithText("Dias").assertIsDisplayed()
+        composeRule.onNodeWithText("Cérebro").assertIsDisplayed()
+        composeRule.onNodeWithText("Progresso").assertIsDisplayed()
+    }
+
+    @Test
+    fun startsAtOnboarding_whenNotDone() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Dias").assertDoesNotExist()
+        composeRule.onNodeWithText("Vamos montar seu dia").assertIsDisplayed()
+    }
+
+    @Test
+    fun startsAtToday_whenDone() {
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("Hoje").onFirst().assertIsDisplayed()
+        composeRule.onNodeWithText("Vamos montar seu dia").assertDoesNotExist()
+    }
+}
