@@ -235,3 +235,15 @@ data class WatchItemEntity(
     val addedEpochDay: Long,
     val finishedEpochDay: Long?,
 )
+
+@Entity(tableName = "debts")
+data class DebtEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val direction: com.personalorganizer.domain.debts.DebtDirection,
+    val person: String,
+    val personKey: String,
+    val amountCents: Long,
+    val description: String?,
+    val epochDay: Long,
+    val paidEpochDay: Long?,
+)

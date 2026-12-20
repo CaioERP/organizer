@@ -380,3 +380,30 @@ interface WatchDao {
     @Delete
     suspend fun delete(item: WatchItemEntity)
 }
+
+@Dao
+interface DebtDao {
+    @Query("SELECT * FROM debts WHERE paidEpochDay IS NULL ORDER BY epochDay DESC, id DESC")
+    fun observeOpen(): Flow<List<DebtEntity>>
+
+    @Query("SELECT * FROM debts WHERE paidEpochDay IS NOT NULL ORDER BY paidEpochDay DESC, id DESC")
+    fun observePaid(): Flow<List<DebtEntity>>
+
+    @Query("SELECT * FROM debts WHERE epochDay = :epochDay OR paidEpochDay = :epochDay ORDER BY id DESC")
+    fun observeOn(epochDay: Long): Flow<List<DebtEntity>>
+
+    @Query("SELECT * FROM debts ORDER BY epochDay DESC, id DESC")
+    suspend fun getAll(): List<DebtEntity>
+
+    @Query("SELECT * FROM debts WHERE id = :id")
+    suspend fun get(id: Long): DebtEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(debt: DebtEntity): Long
+
+    @Update
+    suspend fun update(debt: DebtEntity)
+
+    @Delete
+    suspend fun delete(debt: DebtEntity)
+}

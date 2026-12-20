@@ -24,6 +24,7 @@ import androidx.room.TypeConverters
         ListEntity::class,
         ListItemEntity::class,
         WatchItemEntity::class,
+        DebtEntity::class,
     ],
     version = 1,
     exportSchema = true,
@@ -42,6 +43,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun importantDates(): ImportantDateDao
     abstract fun lists(): ListDao
     abstract fun watchItems(): WatchDao
+    abstract fun debts(): DebtDao
 
     companion object {
         fun build(context: Context): AppDatabase =

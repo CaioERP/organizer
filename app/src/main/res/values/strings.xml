@@ -337,4 +337,22 @@
     <string name="watch_rating_skip">Pular</string>
     <string name="watch_delete_confirm_title">Apagar item?</string>
     <string name="watch_delete_confirm_body">O item será removido da sua lista.</string>
+
+    <!-- Brain: Debts -->
+    <string name="debts_empty">Nenhum acerto em aberto.</string>
+    <string name="debts_to_receive">A receber</string>
+    <string name="debts_to_pay">A pagar</string>
+    <string name="debts_section_open">Em aberto</string>
+    <string name="debts_section_paid">Quitados (%1$d)</string>
+    <string name="debt_mark_paid">Marcar como pago</string>
+    <string name="debt_reopen">Reabrir</string>
+    <string name="debt_new_title">Novo acerto</string>
+    <string name="debt_edit_title">Editar acerto</string>
+    <string name="debt_direction_owed_to_me">Me devem</string>
+    <string name="debt_direction_i_owe">Eu devo</string>
+    <string name="debt_person_placeholder">Pessoa</string>
+    <string name="debt_amount_placeholder">Valor (ex.: 50,00)</string>
+    <string name="debt_desc_placeholder">Descrição (opcional)</string>
+    <string name="debt_delete_confirm_title">Apagar acerto?</string>
+    <string name="debt_delete_confirm_body">O registro será removido deste aparelho.</string>
 </resources>

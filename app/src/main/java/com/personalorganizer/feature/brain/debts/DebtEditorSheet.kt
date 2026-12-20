@@ -1,0 +1,265 @@
+package com.personalorganizer.feature.brain.debts
+
+import android.app.DatePickerDialog
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.personalorganizer.R
+import com.personalorganizer.core.text.parseMoneyPtBr
+import com.personalorganizer.data.db.DebtEntity
+import com.personalorganizer.domain.debts.DebtDirection
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val DEBT_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("pt-BR"))
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DebtEditorSheet(
+    editingDebt: DebtEntity?,
+    knownPeople: List<String>,
+    today: LocalDate,
+    onDismiss: () -> Unit,
+    onSave: (
+        id: Long?,
+        direction: DebtDirection,
+        person: String,
+        amountCents: Long,
+        description: String?,
+        day: LocalDate,
+    ) -> Unit,
+    onDelete: (Long) -> Unit = {},
+) {
+    var direction by remember(editingDebt) {
+        mutableStateOf(editingDebt?.direction ?: DebtDirection.OWED_TO_ME)
+    }
+    var person by remember(editingDebt) { mutableStateOf(editingDebt?.person.orEmpty()) }
+    var amountText by remember(editingDebt) {
+        mutableStateOf(
+            editingDebt?.let {
+                val reais = it.amountCents / 100
+                val cents = (it.amountCents % 100).toString().padStart(2, '0')
+                "$reais,$cents"
+            }.orEmpty(),
+        )
+    }
+    var description by remember(editingDebt) { mutableStateOf(editingDebt?.description.orEmpty()) }
+    var day by remember(editingDebt) {
+        mutableStateOf(editingDebt?.let { LocalDate.ofEpochDay(it.epochDay) } ?: today)
+    }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    val parsedCents = parseMoneyPtBr(amountText)?.takeIf { it > 0L }
+    val canSave = person.isNotBlank() && parsedCents != null
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(
+                        if (editingDebt != null) R.string.debt_edit_title else R.string.debt_new_title,
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (editingDebt != null) {
+                    TextButton(onClick = { showDeleteConfirm = true }) {
+                        Text(stringResource(R.string.brain_delete), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DirectionChip(
+                    label = stringResource(R.string.debt_direction_owed_to_me),
+                    selected = direction == DebtDirection.OWED_TO_ME,
+                    onClick = { direction = DebtDirection.OWED_TO_ME },
+                )
+                DirectionChip(
+                    label = stringResource(R.string.debt_direction_i_owe),
+                    selected = direction == DebtDirection.I_OWE,
+                    onClick = { direction = DebtDirection.I_OWE },
+                )
+            }
+
+            OutlinedTextField(
+                value = person,
+                onValueChange = { person = it },
+                placeholder = { Text(stringResource(R.string.debt_person_placeholder)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (knownPeople.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    knownPeople.distinct().forEach { suggestion ->
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { person = suggestion },
+                        ) {
+                            Text(
+                                text = suggestion,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it },
+                placeholder = { Text(stringResource(R.string.debt_amount_placeholder)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                placeholder = { Text(stringResource(R.string.debt_desc_placeholder)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedButton(
+                onClick = {
+                    DatePickerDialog(
+                        context,
+                        { _, y, m, d -> day = LocalDate.of(y, m + 1, d) },
+                        day.year,
+                        day.monthValue - 1,
+                        day.dayOfMonth,
+                    ).show()
+                },
+            ) {
+                Text(day.format(DEBT_DATE_FMT))
+            }
+
+            Button(
+                onClick = {
+                    val cents = parsedCents ?: return@Button
+                    onSave(
+                        editingDebt?.id,
+                        direction,
+                        person,
+                        cents,
+                        description.takeIf { it.isNotBlank() },
+                        day,
+                    )
+                },
+                enabled = canSave,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+            ) {
+                Text(stringResource(R.string.reminder_save))
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+
+    if (showDeleteConfirm && editingDebt != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text(stringResource(R.string.debt_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.debt_delete_confirm_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    onDelete(editingDebt.id)
+                }) {
+                    Text(stringResource(R.string.brain_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun DirectionChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        border = BorderStroke(
+            1.5.dp,
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        ),
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            ),
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+        )
+    }
+}

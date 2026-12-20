@@ -1,6 +1,7 @@
 package com.personalorganizer.data.db
 
 import androidx.room.TypeConverter
+import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.domain.model.AnswerType
 import com.personalorganizer.domain.reminders.Repeat
 import com.personalorganizer.domain.watch.WatchKind
@@ -48,4 +49,10 @@ class Converters {
 
     @TypeConverter
     fun toWatchStatus(value: String): WatchStatus = WatchStatus.valueOf(value)
+
+    @TypeConverter
+    fun fromDebtDirection(value: DebtDirection): String = value.name
+
+    @TypeConverter
+    fun toDebtDirection(value: String): DebtDirection = DebtDirection.valueOf(value)
 }
