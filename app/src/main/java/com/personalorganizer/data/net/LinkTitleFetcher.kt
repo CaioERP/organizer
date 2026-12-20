@@ -1,7 +1,9 @@
 package com.personalorganizer.data.net
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -81,11 +83,15 @@ private fun decodeHtmlEntities(text: String): String =
     }
 
 class HttpLinkTitleFetcher : LinkTitleFetcher {
-    override suspend fun fetch(url: String): String? = withContext(Dispatchers.IO) {
-        try {
-            fetchInternal(url)
-        } catch (_: Throwable) {
-            null
+    override suspend fun fetch(url: String): String? = withTimeoutOrNull(TIMEOUT_MS.toLong()) {
+        withContext(Dispatchers.IO) {
+            try {
+                fetchInternal(url)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
         }
     }
 
@@ -113,7 +119,10 @@ class HttpLinkTitleFetcher : LinkTitleFetcher {
                 }
                 if (code !in 200..299) return null
 
-                val charset = parseCharset(conn.contentType)
+                val rawContentType = conn.contentType
+                if (!isHtmlContentType(rawContentType)) return null
+
+                val charset = parseCharset(rawContentType)
                 val bytes = readLimited(conn.inputStream, MAX_BYTES)
                 val html = String(bytes, charset)
                 return parseTitle(html)
@@ -122,6 +131,15 @@ class HttpLinkTitleFetcher : LinkTitleFetcher {
             }
         }
         return null
+    }
+
+    private fun isHtmlContentType(contentType: String?): Boolean {
+        val mediaType = contentType
+            ?.substringBefore(';')
+            ?.trim()
+            ?.lowercase(Locale.ROOT)
+            ?: return false
+        return mediaType == "text/html" || mediaType == "application/xhtml+xml"
     }
 
     private fun parseCharset(contentType: String?): Charset {

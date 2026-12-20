@@ -146,7 +146,9 @@ fun AppNav(
     LaunchedEffect(pendingDeepLink, loadedSettings.onboardingDone) {
         val link = pendingDeepLink ?: return@LaunchedEffect
         if (!loadedSettings.onboardingDone) {
-            onConsumeDeepLink()
+            if (link !is AppDeepLink.SaveLink) {
+                onConsumeDeepLink()
+            }
             return@LaunchedEffect
         }
         when (link) {
@@ -169,6 +171,11 @@ fun AppNav(
             }
             is AppDeepLink.SaveLink -> {
                 withContext(Dispatchers.Main.immediate) {
+                    if (navController.currentDestination?.hasRoute<OnboardingRoute>() == true) {
+                        navController.navigate(TodayRoute) {
+                            popUpTo(OnboardingRoute) { inclusive = true }
+                        }
+                    }
                     navController.navigate(LinkEditorRoute(prefillText = link.text))
                 }
             }
@@ -214,8 +221,10 @@ fun AppNav(
                     container = container,
                     onCreateCustom = { navController.navigate(CategoryEditorRoute()) },
                     onFinished = {
-                        navController.navigate(TodayRoute) {
-                            popUpTo(OnboardingRoute) { inclusive = true }
+                        if (navController.currentDestination?.hasRoute<OnboardingRoute>() == true) {
+                            navController.navigate(TodayRoute) {
+                                popUpTo(OnboardingRoute) { inclusive = true }
+                            }
                         }
                     },
                 )

@@ -17,6 +17,7 @@ import com.personalorganizer.domain.streak.Streak
 import com.personalorganizer.domain.streak.StreakUnit
 import com.personalorganizer.feature.brain.BrainItem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 data class TodayUiState(
@@ -103,6 +105,21 @@ class TodayViewModel(
                 checkIns.setPaused(currentDay, paused)
             } catch (_: OutsideCheckInWindow) {
                 refreshToday()
+            }
+        }
+    }
+
+    fun saveTask(
+        id: Long?,
+        title: String,
+        note: String?,
+        important: Boolean,
+        tags: List<String>,
+    ) {
+        val repo = tasks ?: return
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                repo.save(id, title, note, important, tags)
             }
         }
     }

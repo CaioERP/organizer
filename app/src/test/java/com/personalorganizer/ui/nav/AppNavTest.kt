@@ -24,6 +24,8 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,11 +37,21 @@ import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 class AppNavTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+    private val composeRule = createComposeRule()
+    private val tempFolder = TemporaryFolder()
+
+    private val dbCleanupRule = object : ExternalResource() {
+        override fun after() {
+            if (::db.isInitialized) db.close()
+            if (::dsScope.isInitialized) dsScope.cancel()
+        }
+    }
 
     @get:Rule
-    val tempFolder = TemporaryFolder()
+    val ruleChain: RuleChain = RuleChain
+        .outerRule(tempFolder)
+        .around(dbCleanupRule)
+        .around(composeRule)
 
     private val sp = ZoneId.of("America/Sao_Paulo")
     private lateinit var db: AppDatabase
@@ -69,8 +81,7 @@ class AppNavTest {
 
     @After
     fun tearDown() {
-        db.close()
-        dsScope.cancel()
+        // db and dsScope are closed by dbCleanupRule after composeRule disposes ViewModels.
     }
 
     @Test
@@ -190,5 +201,29 @@ class AppNavTest {
         composeRule.onNodeWithContentDescription("Ajustes").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Ajustes").assertIsDisplayed()
+    }
+
+    @Test
+    fun appNav_saveLinkBeforeOnboarding_opensAfterOnboarding() {
+        var consumed = false
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(
+                    container = container,
+                    pendingDeepLink = AppDeepLink.SaveLink("https://example.com/artigo"),
+                    onConsumeDeepLink = { consumed = true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        kotlin.test.assertFalse(consumed)
+        composeRule.onNodeWithText("Vamos montar seu dia").assertIsDisplayed()
+
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { consumed }
+        composeRule.waitForIdle()
+
+        kotlin.test.assertTrue(consumed)
+        composeRule.onAllNodesWithText("Salvar link").onFirst().assertIsDisplayed()
     }
 }

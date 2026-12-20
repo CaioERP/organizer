@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.InputStream
@@ -29,10 +30,12 @@ data class NoteEditorUiState(
     val availableTags: List<String> = emptyList(),
     val photos: List<StoredPhoto> = emptyList(),
     val saving: Boolean = false,
-    val importingPhoto: Boolean = false,
+    val importingCount: Int = 0,
 ) {
+    val importingPhoto: Boolean get() = importingCount > 0
+
     val canSave: Boolean
-        get() = !saving && (title.isNotBlank() || body.isNotBlank() || photos.isNotEmpty())
+        get() = !saving && importingCount == 0 && (title.isNotBlank() || body.isNotBlank() || photos.isNotEmpty())
 }
 
 class NoteEditorViewModel(
@@ -57,7 +60,9 @@ class NoteEditorViewModel(
 
     private val pendingAddedPhotos = mutableListOf<StoredPhoto>()
     private val removedExistingPhotos = mutableSetOf<String>()
+    private val lock = Any()
     private var persisted = false
+    private var cleared = false
 
     init {
         viewModelScope.launch {
@@ -124,24 +129,63 @@ class NoteEditorViewModel(
     }
 
     fun addStoredPhoto(photo: StoredPhoto) {
-        pendingAddedPhotos.add(photo)
+        synchronized(lock) { pendingAddedPhotos.add(photo) }
         _state.update { it.copy(photos = it.photos + photo) }
     }
 
-    fun importPhoto(openStream: () -> InputStream?) {
+    /** Registers an imported photo unless the editor is already saved/closed. */
+    private fun registerImported(photo: StoredPhoto): Boolean = synchronized(lock) {
+        if (persisted || cleared) {
+            false
+        } else {
+            pendingAddedPhotos.add(photo)
+            true
+        }
+    }
+
+    /**
+     * Imports one photo. Several imports may be in flight (multi-select); [importingCount] keeps
+     * Save disabled until all of them finish. [onFinished] always runs on IO once the stream has been
+     * consumed (also when cancelled), so callers can delete temp files there.
+     *
+     * If the import is cancelled, or the editor was saved/cleared while it ran, the stored file is
+     * deleted instead of being left behind in `filesDir/photos`.
+     */
+    fun importPhoto(onFinished: () -> Unit = {}, openStream: () -> InputStream?) {
+        _state.update { it.copy(importingCount = it.importingCount + 1) }
         viewModelScope.launch {
-            _state.update { it.copy(importingPhoto = true) }
-            val stored = withContext(Dispatchers.IO) {
-                runCatching {
-                    openStream()?.use { input ->
-                        photoStore.save(input, openStream)
+            var stored: StoredPhoto? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    stored = try {
+                        openStream()?.use { input -> photoStore.save(input, openStream) }
+                    } catch (_: Exception) {
+                        null
                     }
-                }.getOrNull()
+                }
+            } finally {
+                val photo = stored
+                val cancelled = !isActive
+                withContext(NonCancellable + Dispatchers.IO) {
+                    val keep = photo != null && !cancelled && registerImported(photo)
+                    if (photo != null && !keep) {
+                        try {
+                            photoStore.delete(photo.fileName)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    try {
+                        onFinished()
+                    } catch (_: Exception) {
+                    }
+                    _state.update { current ->
+                        current.copy(
+                            photos = if (keep && photo != null) current.photos + photo else current.photos,
+                            importingCount = (current.importingCount - 1).coerceAtLeast(0),
+                        )
+                    }
+                }
             }
-            if (stored != null) {
-                addStoredPhoto(stored)
-            }
-            _state.update { it.copy(importingPhoto = false) }
         }
     }
 
@@ -149,13 +193,13 @@ class NoteEditorViewModel(
         _state.update { current ->
             current.copy(photos = current.photos.filterNot { it.fileName == fileName })
         }
-        val removedPending = pendingAddedPhotos.removeAll { it.fileName == fileName }
+        val removedPending = synchronized(lock) { pendingAddedPhotos.removeAll { it.fileName == fileName } }
         if (removedPending) {
             viewModelScope.launch(Dispatchers.IO) {
                 photoStore.delete(fileName)
             }
         } else {
-            removedExistingPhotos.add(fileName)
+            synchronized(lock) { removedExistingPhotos.add(fileName) }
         }
     }
 
@@ -163,27 +207,42 @@ class NoteEditorViewModel(
         val snapshot = _state.value
         if (!snapshot.canSave) return
         _state.update { it.copy(saving = true) }
-        val toAdd = pendingAddedPhotos.toList()
-        val toRemove = removedExistingPhotos.toList()
+        // Take ownership of the pending photos synchronously, before anything can suspend: from
+        // here on onCleared() must not delete them, and late imports must discard themselves.
+        val (toAdd, toRemove) = synchronized(lock) {
+            val added = pendingAddedPhotos.toList()
+            val removed = removedExistingPhotos.toList()
+            pendingAddedPhotos.clear()
+            removedExistingPhotos.clear()
+            persisted = true
+            added to removed
+        }
         viewModelScope.launch {
-            val savedId = withContext(NonCancellable) {
-                val id = notes.save(
-                    id = noteId,
-                    day = snapshot.day,
-                    title = snapshot.title,
-                    body = snapshot.body,
-                    tags = snapshot.selectedTags,
-                )
-                for (fileName in toRemove) {
-                    notes.removePhoto(id, fileName)
+            val savedId = try {
+                withContext(NonCancellable) {
+                    val id = notes.save(
+                        id = noteId,
+                        day = snapshot.day,
+                        title = snapshot.title,
+                        body = snapshot.body,
+                        tags = snapshot.selectedTags,
+                    )
+                    for (fileName in toRemove) {
+                        notes.removePhoto(id, fileName)
+                    }
+                    for (photo in toAdd) {
+                        notes.addPhoto(id, photo)
+                    }
+                    id
                 }
-                for (photo in toAdd) {
-                    notes.addPhoto(id, photo)
+            } catch (e: Throwable) {
+                synchronized(lock) {
+                    pendingAddedPhotos.addAll(toAdd)
+                    removedExistingPhotos.addAll(toRemove)
+                    persisted = false
                 }
-                pendingAddedPhotos.clear()
-                removedExistingPhotos.clear()
-                persisted = true
-                id
+                _state.update { it.copy(saving = false) }
+                throw e
             }
             _state.update { it.copy(saving = false) }
             onSaved(savedId)
@@ -193,14 +252,17 @@ class NoteEditorViewModel(
     fun delete(onDeleted: () -> Unit) {
         val id = noteId ?: return
         _state.update { it.copy(saving = true) }
-        val pending = pendingAddedPhotos.toList()
+        val pending = synchronized(lock) {
+            val taken = pendingAddedPhotos.toList()
+            pendingAddedPhotos.clear()
+            removedExistingPhotos.clear()
+            persisted = true
+            taken
+        }
         viewModelScope.launch {
             withContext(NonCancellable) {
                 pending.forEach { photoStore.delete(it.fileName) }
-                pendingAddedPhotos.clear()
-                removedExistingPhotos.clear()
                 notes.delete(id)
-                persisted = true
             }
             _state.update { it.copy(saving = false) }
             onDeleted()
@@ -209,14 +271,18 @@ class NoteEditorViewModel(
 
     override fun onCleared() {
         super.onCleared()
-        if (!persisted && pendingAddedPhotos.isNotEmpty()) {
-            val orphans = pendingAddedPhotos.toList()
-            pendingAddedPhotos.clear()
-            orphans.forEach { photo ->
-                try {
-                    photoStore.delete(photo.fileName)
-                } catch (_: Throwable) {
-                }
+        val orphans = synchronized(lock) {
+            cleared = true
+            if (persisted) {
+                emptyList()
+            } else {
+                pendingAddedPhotos.toList().also { pendingAddedPhotos.clear() }
+            }
+        }
+        orphans.forEach { photo ->
+            try {
+                photoStore.delete(photo.fileName)
+            } catch (_: Throwable) {
             }
         }
     }

@@ -11,11 +11,20 @@ import com.personalorganizer.data.repo.NoteRepository
 import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.data.repo.TaskRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,9 +94,21 @@ class BrainViewModel(
         )
     }
 
-    val state: StateFlow<BrainUiState> = combine(controlsFlow, dataFlow) { controls, data ->
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    private val searchResultsFlow: Flow<List<BrainItem>> = queryFlow
+        .debounce { query -> if (query.isBlank()) 0L else 250L }
+        .flatMapLatest { query ->
+            if (query.isBlank()) {
+                flowOf(emptyList())
+            } else {
+                dataFlow.map { search.search(query) }
+            }
+        }
+        .flowOn(Dispatchers.IO)
+
+    val state: StateFlow<BrainUiState> = combine(controlsFlow, dataFlow, searchResultsFlow) { controls, data, searchResults ->
         val feedItems = if (controls.query.isNotBlank()) {
-            search.search(controls.query)
+            searchResults
         } else {
             when (controls.filter) {
                 BrainFilter.ALL -> {
@@ -138,6 +159,7 @@ class BrainViewModel(
 
     fun setFilter(filter: BrainFilter) {
         filterFlow.value = filter
+        queryFlow.value = ""
     }
 
     fun setLinkFilter(filter: LinkFilter) {

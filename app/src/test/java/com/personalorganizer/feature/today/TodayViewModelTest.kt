@@ -14,6 +14,8 @@ import com.personalorganizer.data.repo.OnThisDayCount
 import com.personalorganizer.data.repo.OnThisDayCounter
 import com.personalorganizer.data.repo.OnThisDayRepository
 import com.personalorganizer.data.repo.StreakRepository
+import com.personalorganizer.data.repo.TaskRepository
+import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.repo.brainOnThisDayCounter
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.domain.model.AnswerValue
@@ -177,5 +179,25 @@ class TodayViewModelTest {
             vm.state.first { it.onThisDay?.extraCounts?.any { c -> c.singular == "item" && c.count == 2 } == true }
         }
         assertEquals("1 nota · 2 itens", formatExtraCounts(refreshed.onThisDay!!.extraCounts))
+    }
+
+    @Test
+    fun saveTask_persistsTaskViaViewModel() = runBlocking {
+        val tagsRepo = TagRepository(db)
+        val tasksRepo = TaskRepository(db, tagsRepo, logicalDay)
+        val vm = TodayViewModel(logicalDay, checkIns, streaks, tasks = tasksRepo).also { createdVms.add(it) }
+
+        vm.saveTask(null, "Comprar café", "Moído", important = true, tags = listOf("casa"))
+
+        withTimeout(5_000) {
+            while (tasksRepo.getAll().isEmpty()) {
+                kotlinx.coroutines.delay(10)
+            }
+        }
+        val saved = tasksRepo.getAll().single()
+        assertEquals("Comprar café", saved.title)
+        assertEquals("Moído", saved.note)
+        assertTrue(saved.important)
+        assertEquals(listOf("casa"), saved.tags)
     }
 }

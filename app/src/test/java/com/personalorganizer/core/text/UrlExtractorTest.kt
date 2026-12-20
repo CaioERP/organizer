@@ -48,4 +48,16 @@ class UrlExtractorTest {
         assertEquals("youtube.com", domainOf("https://www.youtube.com/watch?v=1"))
         assertEquals("example.org", domainOf("http://example.org/artigo"))
     }
+
+    @Test
+    fun preservesBalancedParentheses() {
+        assertEquals(
+            "https://en.wikipedia.org/wiki/Foo_(bar)",
+            extractUrl("https://en.wikipedia.org/wiki/Foo_(bar)"),
+        )
+        assertEquals(
+            "https://en.wikipedia.org/wiki/Foo_(bar)",
+            extractUrl("veja (https://en.wikipedia.org/wiki/Foo_(bar))."),
+        )
+    }
 }

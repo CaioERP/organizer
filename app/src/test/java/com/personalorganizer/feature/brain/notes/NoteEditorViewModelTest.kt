@@ -1,6 +1,11 @@
 package com.personalorganizer.feature.brain.notes
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
@@ -25,11 +30,17 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -131,5 +142,139 @@ class NoteEditorViewModelTest {
         val note = assertNotNull(notes.get(id))
         assertEquals(newDay, note.day)
         assertEquals(1, notes.observeByDay(newDay).first().size)
+    }
+
+    private val viewModelStore = ViewModelStore()
+
+    private fun newVm(): NoteEditorViewModel {
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = NoteEditorViewModel(
+                noteId = null,
+                initialEpochDay = null,
+                notes = notes,
+                tags = tags,
+                photoStore = photoStore,
+                logicalDay = logicalDay,
+            ) as T
+        }
+        return ViewModelProvider(viewModelStore, factory)[NoteEditorViewModel::class.java]
+    }
+
+    private fun jpegBytes(): ByteArray {
+        val bmp = Bitmap.createBitmap(64, 48, Bitmap.Config.RGB_565)
+        bmp.eraseColor(Color.rgb(10, 100, 200))
+        val out = ByteArrayOutputStream()
+        check(bmp.compress(Bitmap.CompressFormat.JPEG, 90, out))
+        bmp.recycle()
+        return out.toByteArray()
+    }
+
+    /**
+     * An import whose EXIF pass (the second openStream call, which happens inside PhotoStore.save)
+     * parks on [gate] so the test can interleave other events with an in-flight import.
+     */
+    private class GatedSource(private val bytes: ByteArray) {
+        val entered = CountDownLatch(1)
+        val gate = CountDownLatch(1)
+        private val calls = AtomicInteger()
+
+        fun open(): InputStream {
+            if (calls.incrementAndGet() >= 2) {
+                entered.countDown()
+                gate.await(10, TimeUnit.SECONDS)
+            }
+            return ByteArrayInputStream(bytes)
+        }
+    }
+
+    private fun storedFiles(): List<File> = photosDir.listFiles().orEmpty().toList()
+
+    private fun awaitUntil(timeoutMs: Long = 5_000, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000
+        while (!condition()) {
+            if (System.nanoTime() > deadline) throw AssertionError("condition not met in ${timeoutMs}ms")
+            Thread.sleep(10)
+        }
+    }
+
+    @Test
+    fun clearedDuringSave_doesNotDeletePhotosBeingCommitted() = runBlocking {
+        val vm = newVm()
+        File(photosDir, "keep.jpg").writeBytes(byteArrayOf(1, 2, 3))
+        vm.addStoredPhoto(StoredPhoto("keep.jpg", 800, 600))
+
+        vm.save { }
+        // The ViewModel goes away while the NonCancellable save is still running.
+        viewModelStore.clear()
+
+        awaitUntil { runBlocking { notes.getAll().singleOrNull()?.photos?.size == 1 } }
+        assertTrue(File(photosDir, "keep.jpg").exists(), "photo committed by save() must survive onCleared()")
+    }
+
+    @Test
+    fun inFlightImports_blockSaveUntilAllFinish() = runBlocking {
+        val vm = newVm()
+        vm.setTitle("Com fotos")
+        assertTrue(vm.state.value.canSave)
+
+        val first = GatedSource(jpegBytes())
+        val second = GatedSource(jpegBytes())
+        vm.importPhoto { first.open() }
+        vm.importPhoto { second.open() }
+        assertTrue(first.entered.await(5, TimeUnit.SECONDS))
+        assertTrue(second.entered.await(5, TimeUnit.SECONDS))
+        assertEquals(2, vm.state.value.importingCount)
+        assertFalse(vm.state.value.canSave)
+
+        first.gate.countDown()
+        awaitUntil { vm.state.value.importingCount == 1 }
+        assertFalse(vm.state.value.canSave, "one import still running: multi-select must not re-enable save")
+
+        second.gate.countDown()
+        awaitUntil { vm.state.value.importingCount == 0 }
+        assertTrue(vm.state.value.canSave)
+        assertEquals(2, vm.state.value.photos.size)
+    }
+
+    @Test
+    fun importCancelledByClear_deletesStoredFile() = runBlocking {
+        val vm = newVm()
+        val source = GatedSource(jpegBytes())
+        vm.importPhoto { source.open() }
+        assertTrue(source.entered.await(5, TimeUnit.SECONDS))
+
+        viewModelStore.clear()
+        source.gate.countDown()
+
+        awaitUntil { photosDir.exists() && storedFiles().isEmpty() }
+        assertTrue(storedFiles().isEmpty(), "orphan photo left in photos dir: ${storedFiles()}")
+    }
+
+    @Test
+    fun importFinishingAfterSave_deletesStoredFile() = runBlocking {
+        val vm = newVm()
+        vm.setTitle("Já salva")
+        vm.save { }
+        val source = GatedSource(jpegBytes())
+        vm.importPhoto { source.open() }
+        assertTrue(source.entered.await(5, TimeUnit.SECONDS))
+        source.gate.countDown()
+
+        awaitUntil { vm.state.value.importingCount == 0 }
+        awaitUntil { storedFiles().isEmpty() }
+        assertTrue(vm.state.value.photos.isEmpty())
+    }
+
+    @Test
+    fun importCleanup_runsAfterSaveEvenWhenCancelled() = runBlocking {
+        val vm = newVm()
+        val source = GatedSource(jpegBytes())
+        val cleaned = CountDownLatch(1)
+        vm.importPhoto(onFinished = { cleaned.countDown() }) { source.open() }
+        assertTrue(source.entered.await(5, TimeUnit.SECONDS))
+        viewModelStore.clear()
+        source.gate.countDown()
+        assertTrue(cleaned.await(5, TimeUnit.SECONDS))
     }
 }

@@ -6,13 +6,26 @@ import java.util.Locale
 private val URL_REGEX = Regex(
     pattern = """(?i)(https?://[^\s<>"]+|(?<![\w./@])www\.[^\s<>"]+)""",
 )
-private const val TRAILING_PUNCTUATION = ").,!?;\'\"]:}"
+private const val TRAILING_PUNCTUATION = ".,!?;\'\"]:}"
 
 fun extractUrl(text: String): String? {
     val match = URL_REGEX.find(text) ?: return null
     var candidate = match.value
-    while (candidate.isNotEmpty() && candidate.last() in TRAILING_PUNCTUATION) {
-        candidate = candidate.dropLast(1)
+    while (candidate.isNotEmpty()) {
+        val last = candidate.last()
+        if (last == ')') {
+            val openCount = candidate.count { it == '(' }
+            val closeCount = candidate.count { it == ')' }
+            if (closeCount > openCount) {
+                candidate = candidate.dropLast(1)
+            } else {
+                break
+            }
+        } else if (last in TRAILING_PUNCTUATION) {
+            candidate = candidate.dropLast(1)
+        } else {
+            break
+        }
     }
     if (candidate.isEmpty()) return null
     val normalized = if (candidate.lowercase(Locale.ROOT).startsWith("www.")) {

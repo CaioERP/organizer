@@ -32,7 +32,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,7 +104,6 @@ fun TodayScreen(
     }
     val state by vm.state.collectAsState()
     val allTags by container.tags.observeAll().collectAsState(initial = emptyList())
-    val coroutineScope = rememberCoroutineScope()
     var showQuickCapture by remember { mutableStateOf(false) }
     var showTaskSheet by remember { mutableStateOf(false) }
 
@@ -138,11 +136,7 @@ fun TodayScreen(
             onDismiss = { showTaskSheet = false },
             onSave = { id, title, note, important, tags ->
                 showTaskSheet = false
-                coroutineScope.launch {
-                    withContext(NonCancellable) {
-                        container.tasks.save(id, title, note, important, tags)
-                    }
-                }
+                vm.saveTask(id, title, note, important, tags)
             },
         )
     }

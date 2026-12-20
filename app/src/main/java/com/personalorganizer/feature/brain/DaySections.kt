@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -277,7 +278,11 @@ private fun DayNoteRow(
 ) {
     val displayTitle = note.title?.takeIf { it.isNotBlank() }
         ?: note.body.lineSequence().firstOrNull { it.isNotBlank() }
-        ?: if (note.photos.size == 1) "1 foto" else "${note.photos.size} fotos"
+        ?: if (note.photos.isNotEmpty()) {
+            pluralStringResource(R.plurals.note_photo_count, note.photos.size, note.photos.size)
+        } else {
+            null
+        }
     val bodySnippet = if (!note.title.isNullOrBlank() && note.body.isNotBlank()) {
         note.body.replace('\n', ' ').trim()
     } else {
@@ -297,13 +302,15 @@ private fun DayNoteRow(
         ) {
             ItemBadge(text = "N", background = Palette.selectedBg, foreground = DayNoteBadgeText)
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = displayTitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (displayTitle != null) {
+                    Text(
+                        text = displayTitle,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (!bodySnippet.isNullOrBlank()) {
                     Text(
                         text = bodySnippet,

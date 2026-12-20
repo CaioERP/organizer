@@ -202,6 +202,10 @@
     <string name="note_title_placeholder">Título (opcional)</string>
     <string name="note_body_placeholder">Escreva sua nota…</string>
     <string name="note_photos_label">Fotos</string>
+    <plurals name="note_photo_count">
+        <item quantity="one">%d foto</item>
+        <item quantity="other">%d fotos</item>
+    </plurals>
     <string name="note_gallery">Galeria</string>
     <string name="note_camera">Câmera</string>
     <string name="note_save">Salvar</string>

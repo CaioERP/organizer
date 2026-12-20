@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.personalorganizer.data.photos.StoredPhoto
 import com.personalorganizer.data.repo.Note
 import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.data.settings.ThemeMode
@@ -98,5 +99,56 @@ class DaySectionsTest {
         composeRule.onNodeWithText("Adicionar a este dia").performClick()
         composeRule.onNodeWithText("Link").performClick()
         assertEquals(day, addedLinkDay)
+    }
+
+    @Test
+    fun emptyPhotoNote_hidesZeroPhotosFallback_andUsesPlurals() {
+        val emptyNote = Note(
+            id = 1L,
+            day = day,
+            title = null,
+            body = "",
+            photos = emptyList(),
+            tags = emptyList(),
+            createdAt = 100L,
+        )
+        val onePhotoNote = Note(
+            id = 2L,
+            day = day,
+            title = null,
+            body = "",
+            photos = listOf(StoredPhoto("a.jpg", 100, 100)),
+            tags = emptyList(),
+            createdAt = 200L,
+        )
+        val twoPhotosNote = Note(
+            id = 3L,
+            day = day,
+            title = null,
+            body = "",
+            photos = listOf(StoredPhoto("b.jpg", 100, 100), StoredPhoto("c.jpg", 100, 100)),
+            tags = emptyList(),
+            createdAt = 300L,
+        )
+
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                Column {
+                    BrainDaySectionsContent(
+                        day = day,
+                        notes = listOf(emptyNote, onePhotoNote, twoPhotosNote),
+                        links = emptyList(),
+                        completedTasks = emptyList(),
+                        photoFile = { File(it) },
+                        onOpenNote = {},
+                        onOpenLink = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("0 fotos").assertDoesNotExist()
+        composeRule.onNodeWithText("1 foto").assertIsDisplayed()
+        composeRule.onNodeWithText("2 fotos").assertIsDisplayed()
     }
 }

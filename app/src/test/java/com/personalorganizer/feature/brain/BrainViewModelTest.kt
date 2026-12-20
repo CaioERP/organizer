@@ -144,4 +144,21 @@ class BrainViewModelTest {
         assertEquals(1, items.size)
         assertEquals("Receita secreta", (items.single() as BrainItem.NoteItem).note.title)
     }
+
+    @Test
+    fun setFilter_clearsQuery() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        notes.save(null, day, "Nota qualquer", "Corpo", emptyList())
+
+        val vm = createVm()
+        vm.setQuery("cenoura")
+        withTimeout(5_000) { vm.state.first { it.query == "cenoura" } }
+
+        vm.setFilter(BrainFilter.NOTES)
+        val state = withTimeout(5_000) {
+            vm.state.first { it.filter == BrainFilter.NOTES && it.query.isEmpty() }
+        }
+        assertEquals("", state.query)
+        assertEquals(1, state.feed.flatMap { it.second }.size)
+    }
 }

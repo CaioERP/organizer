@@ -40,6 +40,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,8 +60,6 @@ import com.personalorganizer.R
 import com.personalorganizer.feature.brain.DaySelectorRow
 import com.personalorganizer.feature.brain.LocalPhotoThumbnail
 import com.personalorganizer.feature.brain.TagSelector
-import java.io.File
-import java.util.UUID
 
 @Composable
 fun NoteEditorScreen(
@@ -97,18 +96,15 @@ fun NoteEditorScreen(
         }
     }
 
-    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    // The temp file path is saveable state: the camera app can cause this activity to be recreated
+    // while it is in front, and a plain `remember` would lose the capture.
+    var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
     ) { success ->
-        val file = pendingCameraFile
-        pendingCameraFile = null
-        if (success && file != null && file.exists()) {
-            vm.importPhoto { file.inputStream() }
-        }
-        if (file != null && file.exists()) {
-            file.deleteOnExit()
-        }
+        val path = pendingCameraPath
+        pendingCameraPath = null
+        handleCameraResult(path, success, vm)
     }
 
     var menuExpanded by remember { mutableStateOf(false) }
@@ -264,9 +260,8 @@ fun NoteEditorScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            val cameraDir = File(appContext.cacheDir, "camera").apply { mkdirs() }
-                            val photoFile = File(cameraDir, "${UUID.randomUUID()}.jpg")
-                            pendingCameraFile = photoFile
+                            val photoFile = newCameraFile(appContext.cacheDir)
+                            pendingCameraPath = photoFile.absolutePath
                             val uri = FileProvider.getUriForFile(
                                 appContext,
                                 "${appContext.packageName}.fileprovider",
