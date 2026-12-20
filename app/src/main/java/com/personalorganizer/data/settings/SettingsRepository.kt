@@ -1,0 +1,97 @@
+package com.personalorganizer.data.settings
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+
+val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+data class Settings(
+    val onboardingDone: Boolean = false,
+    val firstDay: LocalDate? = null,
+    val reminderTime: LocalTime = LocalTime.of(21, 30),
+    val reminderDays: Set<DayOfWeek> = DayOfWeek.entries.toSet(),
+    val rescueEnabled: Boolean = true,
+    val rescueTime: LocalTime = LocalTime.of(22, 30),
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+)
+
+class SettingsRepository(private val dataStore: DataStore<Preferences>) {
+    private object Keys {
+        val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val FIRST_DAY_EPOCH = longPreferencesKey("first_day_epoch")
+        val REMINDER_MINUTES = intPreferencesKey("reminder_minutes")
+        val REMINDER_DAYS = stringSetPreferencesKey("reminder_days")
+        val RESCUE_ENABLED = booleanPreferencesKey("rescue_enabled")
+        val RESCUE_MINUTES = intPreferencesKey("rescue_minutes")
+        val THEME = stringPreferencesKey("theme")
+    }
+
+    val settings: Flow<Settings> = dataStore.data.map { prefs ->
+        val onboardingDone = prefs[Keys.ONBOARDING_DONE] ?: false
+        val firstDay = prefs[Keys.FIRST_DAY_EPOCH]?.let { LocalDate.ofEpochDay(it) }
+        val reminderMinutes = prefs[Keys.REMINDER_MINUTES] ?: (21 * 60 + 30)
+        val reminderDays = prefs[Keys.REMINDER_DAYS]
+            ?.mapNotNull { runCatching { DayOfWeek.of(it.toInt()) }.getOrNull() }
+            ?.toSet()
+            ?: DayOfWeek.entries.toSet()
+        val rescueEnabled = prefs[Keys.RESCUE_ENABLED] ?: true
+        val rescueMinutes = prefs[Keys.RESCUE_MINUTES] ?: (22 * 60 + 30)
+        val theme = prefs[Keys.THEME]
+            ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+            ?: ThemeMode.SYSTEM
+
+        Settings(
+            onboardingDone = onboardingDone,
+            firstDay = firstDay,
+            reminderTime = LocalTime.of(reminderMinutes / 60, reminderMinutes % 60),
+            reminderDays = reminderDays,
+            rescueEnabled = rescueEnabled,
+            rescueTime = LocalTime.of(rescueMinutes / 60, rescueMinutes % 60),
+            theme = theme,
+        )
+    }
+
+    suspend fun completeOnboarding(firstDay: LocalDate) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_DONE] = true
+            if (prefs[Keys.FIRST_DAY_EPOCH] == null) {
+                prefs[Keys.FIRST_DAY_EPOCH] = firstDay.toEpochDay()
+            }
+        }
+    }
+
+    suspend fun setReminder(time: LocalTime, days: Set<DayOfWeek>) {
+        dataStore.edit { prefs ->
+            prefs[Keys.REMINDER_MINUTES] = time.hour * 60 + time.minute
+            prefs[Keys.REMINDER_DAYS] = days.map { it.value.toString() }.toSet()
+        }
+    }
+
+    suspend fun setRescue(enabled: Boolean, time: LocalTime) {
+        dataStore.edit { prefs ->
+            prefs[Keys.RESCUE_ENABLED] = enabled
+            prefs[Keys.RESCUE_MINUTES] = time.hour * 60 + time.minute
+        }
+    }
+
+    suspend fun setTheme(mode: ThemeMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.THEME] = mode.name
+        }
+    }
+}
