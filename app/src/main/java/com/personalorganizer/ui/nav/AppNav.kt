@@ -41,6 +41,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.feature.onboarding.OnboardingScreen
 import com.personalorganizer.ui.common.Placeholder
 import kotlinx.serialization.Serializable
 
@@ -129,7 +130,15 @@ fun AppNav(container: AppContainer) {
                 .padding(innerPadding),
         ) {
             composable<OnboardingRoute> {
-                Placeholder(text = stringResource(R.string.onboarding_welcome_title))
+                OnboardingScreen(
+                    container = container,
+                    onCreateCustom = { navController.navigate(CategoryEditorRoute()) },
+                    onFinished = {
+                        navController.navigate(TodayRoute) {
+                            popUpTo(OnboardingRoute) { inclusive = true }
+                        }
+                    },
+                )
             }
             composable<TodayRoute> {
                 Placeholder(text = stringResource(R.string.tab_today))
