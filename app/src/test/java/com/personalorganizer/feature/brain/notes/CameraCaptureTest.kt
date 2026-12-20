@@ -3,6 +3,7 @@ package com.personalorganizer.feature.brain.notes
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
@@ -12,6 +13,9 @@ import com.personalorganizer.data.repo.NoteRepository
 import com.personalorganizer.data.repo.TagRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -67,7 +71,10 @@ class CameraCaptureTest {
 
     @After
     fun tearDown() {
-        db.close()
+        if (::vm.isInitialized) {
+            runBlocking { vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin() }
+        }
+        if (::db.isInitialized) db.close()
         Dispatchers.resetMain()
     }
 
