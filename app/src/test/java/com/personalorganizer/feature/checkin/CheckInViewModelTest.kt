@@ -1,0 +1,182 @@
+package com.personalorganizer.feature.checkin
+
+import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.repo.CategoryRepository
+import com.personalorganizer.data.repo.CheckInRepository
+import com.personalorganizer.data.settings.SettingsRepository
+import com.personalorganizer.domain.model.AnswerValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class CheckInViewModelTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private val sp = ZoneId.of("America/Sao_Paulo")
+    private var currentLocal = LocalDateTime.of(2026, 12, 19, 23, 30)
+    private lateinit var db: AppDatabase
+    private lateinit var dsScope: CoroutineScope
+    private lateinit var categories: CategoryRepository
+    private lateinit var checkIns: CheckInRepository
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val clock = object : Clock() {
+            override fun getZone(): ZoneId = sp
+            override fun withZone(zone: ZoneId): Clock = this
+            override fun instant() = currentLocal.atZone(sp).toInstant()
+        }
+        val logicalDay = LogicalDay(clock) { sp }
+        dsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val ds = PreferenceDataStoreFactory.create(
+            scope = dsScope,
+            produceFile = { File(tempFolder.newFolder(), "checkin_vm.preferences_pb") },
+        )
+        val settings = SettingsRepository(ds)
+        categories = CategoryRepository(db, logicalDay)
+        checkIns = CheckInRepository(db, logicalDay, categories, settings)
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        dsScope.cancel()
+        Dispatchers.resetMain()
+    }
+
+    private suspend fun waitUntilQuestionsLoaded(vm: CheckInViewModel, expectedSize: Int) {
+        withTimeout(5_000) {
+            vm.state.first { it.questions.size == expectedSize }
+        }
+    }
+
+    @Test
+    fun startsAtFirstUnanswered() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("agua", "alimentacao", "humor"))
+        val cats = categories.observeForDay(day).first()
+        checkIns.answer(day, cats[0].id, AnswerValue.Number(500.0))
+
+        val vm = CheckInViewModel(day, checkIns)
+        waitUntilQuestionsLoaded(vm, 3)
+        assertEquals(1, vm.state.value.index)
+    }
+
+    @Test
+    fun scaleAnswer_autoAdvances() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("humor", "resumo"))
+
+        val vm = CheckInViewModel(day, checkIns)
+        waitUntilQuestionsLoaded(vm, 2)
+        assertEquals(0, vm.state.value.index)
+
+        vm.answer(AnswerValue.Scale(4))
+        withTimeout(5_000) {
+            vm.state.first { it.index == 1 && it.answers.isNotEmpty() }
+        }
+        assertEquals(1, vm.state.value.index)
+    }
+
+    @Test
+    fun yesNoAnswer_doesNotAutoAdvance() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("alimentacao", "resumo"))
+
+        val vm = CheckInViewModel(day, checkIns)
+        waitUntilQuestionsLoaded(vm, 2)
+
+        vm.answer(AnswerValue.YesNo(true))
+        withTimeout(5_000) {
+            vm.state.first { it.answers.isNotEmpty() }
+        }
+        assertEquals(0, vm.state.value.index)
+    }
+
+    @Test
+    fun skip_recordsAndAdvances() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("agua", "resumo"))
+        val firstCatId = categories.observeForDay(day).first()[0].id
+
+        val vm = CheckInViewModel(day, checkIns)
+        waitUntilQuestionsLoaded(vm, 2)
+
+        vm.skip()
+        withTimeout(5_000) {
+            vm.state.first { it.index == 1 && it.answers[firstCatId]?.skipped == true }
+        }
+        assertEquals(1, vm.state.value.index)
+        assertTrue(vm.state.value.answers[firstCatId]!!.skipped)
+    }
+
+    @Test
+    fun completeOnLastQuestion_marksDayCompleted() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("alimentacao"))
+
+        val vm = CheckInViewModel(day, checkIns)
+        waitUntilQuestionsLoaded(vm, 1)
+
+        vm.answer(AnswerValue.YesNo(true))
+        vm.complete()
+        withTimeout(5_000) {
+            vm.state.first { it.finished }
+        }
+        assertTrue(checkIns.observeDay(day).first().completed)
+    }
+
+    @Test
+    fun answersStayOnOpeningDay_afterRollover() = runBlocking {
+        val openingDay = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("alimentacao"))
+        val catId = categories.observeForDay(openingDay).first().single().id
+
+        val vm = CheckInViewModel(openingDay, checkIns)
+        waitUntilQuestionsLoaded(vm, 1)
+
+        // Clock advances past 04:00 rollover to the next day
+        currentLocal = LocalDateTime.of(2026, 12, 20, 5, 0)
+        vm.answer(AnswerValue.YesNo(true))
+        withTimeout(5_000) {
+            checkIns.observeDay(openingDay).first { it.answers[catId]?.value == AnswerValue.YesNo(true) }
+        }
+        assertEquals(AnswerValue.YesNo(true), checkIns.observeDay(openingDay).first().answers[catId]?.value)
+        assertTrue(checkIns.observeDay(LocalDate.of(2026, 12, 20)).first().answers.isEmpty())
+    }
+}

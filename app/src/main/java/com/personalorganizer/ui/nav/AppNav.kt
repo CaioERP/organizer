@@ -39,11 +39,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.feature.checkin.CheckInScreen
 import com.personalorganizer.feature.onboarding.OnboardingScreen
 import com.personalorganizer.ui.common.Placeholder
 import kotlinx.serialization.Serializable
+import java.time.LocalDate
 
 @Serializable
 object TodayRoute
@@ -158,8 +161,13 @@ fun AppNav(container: AppContainer) {
             composable<CategoryEditorRoute> {
                 Placeholder(text = stringResource(R.string.coming_soon))
             }
-            composable<CheckInRoute> {
-                Placeholder(text = stringResource(R.string.coming_soon))
+            composable<CheckInRoute> { entry ->
+                val route = entry.toRoute<CheckInRoute>()
+                CheckInScreen(
+                    day = LocalDate.ofEpochDay(route.epochDay),
+                    container = container,
+                    onClose = { navController.popBackStack() },
+                )
             }
         }
     }
