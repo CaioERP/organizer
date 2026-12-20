@@ -168,4 +168,14 @@
     <string name="day_page_no_checkin">Nenhum registro de check-in neste dia.</string>
     <string name="day_page_mark_pause">Marcar como pausa</string>
     <string name="day_page_unpause">Desfazer pausa</string>
+
+    <!-- Progress -->
+    <string name="progress_title">Progresso</string>
+    <string name="progress_checkin_streak_label">dias seguidos de check-in</string>
+    <string name="progress_best_streak_label">sua maior sequência</string>
+    <string name="progress_mood_30_days">Humor nos últimos 30 dias</string>
+    <string name="progress_habits_14_days">Hábitos, últimos 14 dias</string>
+    <string name="progress_no_habits">Nenhum hábito ativo ainda.</string>
+    <string name="progress_week_count">%1$d de %2$d na semana</string>
+    <string name="progress_record">recorde %1$d</string>
 </resources>

@@ -53,6 +53,7 @@ import com.personalorganizer.feature.days.DayPageScreen
 import com.personalorganizer.feature.days.DayPageViewModel
 import com.personalorganizer.feature.days.DaysScreen
 import com.personalorganizer.feature.onboarding.OnboardingScreen
+import com.personalorganizer.feature.progress.ProgressScreen
 import com.personalorganizer.feature.settings.SettingsScreen
 import com.personalorganizer.feature.today.TodayScreen
 import com.personalorganizer.ui.common.Placeholder
@@ -252,7 +253,7 @@ fun AppNav(
                 Placeholder(text = stringResource(R.string.coming_soon))
             }
             composable<ProgressRoute> {
-                Placeholder(text = stringResource(R.string.coming_soon))
+                ProgressScreen(container = container)
             }
             composable<SettingsRoute> {
                 SettingsScreen(
