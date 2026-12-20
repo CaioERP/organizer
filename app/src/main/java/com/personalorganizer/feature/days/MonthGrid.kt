@@ -1,0 +1,267 @@
+package com.personalorganizer.feature.days
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.personalorganizer.data.repo.CalendarDay
+import com.personalorganizer.ui.theme.Palette
+import java.time.LocalDate
+import java.time.Month
+import java.time.YearMonth
+
+fun monthCells(month: YearMonth): List<LocalDate?> {
+    val firstDay = month.atDay(1)
+    val leadingNulls = firstDay.dayOfWeek.value % 7 // Sunday = 0 .. Saturday = 6
+    val totalDays = month.lengthOfMonth()
+    val rawCount = leadingNulls + totalDays
+    val totalCells = ((rawCount + 6) / 7) * 7
+    val trailingNulls = totalCells - rawCount
+
+    return buildList(totalCells) {
+        repeat(leadingNulls) { add(null) }
+        for (day in 1..totalDays) {
+            add(month.atDay(day))
+        }
+        repeat(trailingNulls) { add(null) }
+    }
+}
+
+fun formatMonthYear(month: YearMonth): String {
+    val m: Month = month.month
+    val monthName = when (m) {
+        Month.JANUARY -> "Janeiro"
+        Month.FEBRUARY -> "Fevereiro"
+        Month.MARCH -> "Março"
+        Month.APRIL -> "Abril"
+        Month.MAY -> "Maio"
+        Month.JUNE -> "Junho"
+        Month.JULY -> "Julho"
+        Month.AUGUST -> "Agosto"
+        Month.SEPTEMBER -> "Setembro"
+        Month.OCTOBER -> "Outubro"
+        Month.NOVEMBER -> "Novembro"
+        Month.DECEMBER -> "Dezembro"
+    }
+    return "$monthName ${month.year}"
+}
+
+private val weekdayHeaders = listOf("D", "S", "T", "Q", "Q", "S", "S")
+
+@Composable
+fun MonthGrid(
+    month: YearMonth,
+    days: List<CalendarDay>,
+    today: LocalDate,
+    onDayClick: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val daysByDate = days.associateBy { it.date }
+    val cells = monthCells(month)
+    val weeks = cells.chunked(7)
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            weekdayHeaders.forEach { header ->
+                Text(
+                    text = header,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        weeks.forEach { week ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                week.forEach { date ->
+                    if (date == null) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(1f),
+                        )
+                    } else {
+                        val calDay = daysByDate[date]
+                        CalendarDayCell(
+                            date = date,
+                            calendarDay = calDay,
+                            isToday = date == today,
+                            onClick = { onDayClick(date) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarDayCell(
+    date: LocalDate,
+    calendarDay: CalendarDay?,
+    isToday: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val moodLevel = calendarDay?.moodLevel
+    val checkInDone = calendarDay?.checkInDone == true
+    val paused = calendarDay?.paused == true
+    val allHabitsDone = calendarDay?.allHabitsDone == true
+    val hasMarkers = calendarDay?.hasMarkers == true
+    val isFuture = calendarDay?.isFuture == true
+
+    val fillColor = when {
+        moodLevel != null -> Palette.mood[(moodLevel - 1).coerceIn(0, 4)]
+        checkInDone -> MaterialTheme.colorScheme.outline
+        else -> Color.Transparent
+    }
+
+    val textColor = when {
+        moodLevel == 1 -> Color.White
+        moodLevel != null -> Palette.ink.copy(alpha = 0.85f)
+        isFuture -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+        else -> MaterialTheme.colorScheme.onBackground
+    }
+
+    val outlineColor = MaterialTheme.colorScheme.outline
+    val pausedStrokeColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val todayStrokeColor = MaterialTheme.colorScheme.onBackground
+    val indicatorColor = if (moodLevel == 1) Color.White else MaterialTheme.colorScheme.onBackground
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val radius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+            if (fillColor != Color.Transparent) {
+                drawRoundRect(
+                    color = fillColor,
+                    cornerRadius = radius,
+                )
+            }
+            when {
+                paused -> {
+                    val strokePx = 1.5.dp.toPx()
+                    val inset = strokePx / 2f
+                    drawRoundRect(
+                        color = pausedStrokeColor,
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - strokePx, size.height - strokePx),
+                        cornerRadius = radius,
+                        style = Stroke(
+                            width = strokePx,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
+                        ),
+                    )
+                }
+                fillColor == Color.Transparent -> {
+                    val strokePx = 1.dp.toPx()
+                    val inset = strokePx / 2f
+                    drawRoundRect(
+                        color = outlineColor,
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - strokePx, size.height - strokePx),
+                        cornerRadius = radius,
+                        style = Stroke(width = strokePx),
+                    )
+                }
+            }
+            if (isToday) {
+                val strokePx = 2.dp.toPx()
+                val inset = strokePx / 2f
+                drawRoundRect(
+                    color = todayStrokeColor,
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - strokePx, size.height - strokePx),
+                    cornerRadius = radius,
+                    style = Stroke(width = strokePx),
+                )
+            }
+        }
+
+        Text(
+            text = date.dayOfMonth.toString(),
+            fontSize = 11.sp,
+            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+            color = textColor,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 5.dp, top = 3.dp),
+        )
+
+        if (allHabitsDone || hasMarkers) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 4.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (hasMarkers) {
+                    Canvas(modifier = Modifier.size(6.dp)) {
+                        val halfW = size.width / 2f
+                        val halfH = size.height / 2f
+                        val diamond = Path().apply {
+                            moveTo(halfW, 0f)
+                            lineTo(size.width, halfH)
+                            lineTo(halfW, size.height)
+                            lineTo(0f, halfH)
+                            close()
+                        }
+                        drawPath(diamond, color = Palette.flame)
+                    }
+                }
+                if (allHabitsDone) {
+                    Canvas(modifier = Modifier.size(5.dp)) {
+                        drawCircle(color = indicatorColor)
+                    }
+                }
+            }
+        }
+    }
+}

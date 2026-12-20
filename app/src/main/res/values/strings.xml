@@ -150,4 +150,13 @@
     <string name="settings_section_about">Sobre</string>
     <string name="settings_version_value">Versão %1$s</string>
     <string name="settings_about_offline">Seus dados ficam só neste aparelho.</string>
+
+    <!-- Days -->
+    <string name="days_prev_month_cd">Mês anterior</string>
+    <string name="days_next_month_cd">Próximo mês</string>
+    <string name="days_legend_terrible">Péssimo</string>
+    <string name="days_legend_normal">Normal</string>
+    <string name="days_legend_great">Ótimo</string>
+    <string name="days_legend_all_habits">Todos os hábitos</string>
+    <string name="days_legend_pause">Pausa</string>
 </resources>

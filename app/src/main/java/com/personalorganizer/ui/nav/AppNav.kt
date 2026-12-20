@@ -46,9 +46,11 @@ import com.personalorganizer.R
 import com.personalorganizer.feature.categories.CategoriesScreen
 import com.personalorganizer.feature.categories.CategoryEditorScreen
 import com.personalorganizer.feature.checkin.CheckInScreen
+import com.personalorganizer.feature.days.DaysScreen
 import com.personalorganizer.feature.onboarding.OnboardingScreen
 import com.personalorganizer.feature.settings.SettingsScreen
 import com.personalorganizer.feature.today.TodayScreen
+import com.personalorganizer.feature.today.formatLongDate
 import com.personalorganizer.ui.common.Placeholder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,6 +83,9 @@ data class CategoryEditorRoute(val id: Long? = null)
 
 @Serializable
 data class CheckInRoute(val epochDay: Long)
+
+@Serializable
+data class DayRoute(val epochDay: Long)
 
 private enum class BottomTab(val route: Any, val labelRes: Int) {
     TODAY(TodayRoute, R.string.tab_today),
@@ -202,7 +207,16 @@ fun AppNav(
                 )
             }
             composable<DaysRoute> {
-                Placeholder(text = stringResource(R.string.coming_soon))
+                DaysScreen(
+                    container = container,
+                    onOpenDay = { day ->
+                        navController.navigate(DayRoute(day.toEpochDay()))
+                    },
+                )
+            }
+            composable<DayRoute> { entry ->
+                val route = entry.toRoute<DayRoute>()
+                Placeholder(text = formatLongDate(LocalDate.ofEpochDay(route.epochDay)))
             }
             composable<BrainRoute> {
                 Placeholder(text = stringResource(R.string.coming_soon))
