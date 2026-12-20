@@ -299,3 +299,60 @@ interface ImportantDateDao {
     @Delete
     suspend fun delete(date: ImportantDateEntity)
 }
+
+@Dao
+interface ListDao {
+    @Query("SELECT * FROM lists ORDER BY pinned DESC, sortOrder ASC, id ASC")
+    fun observeAllLists(): Flow<List<ListEntity>>
+
+    @Query("SELECT * FROM lists ORDER BY pinned DESC, sortOrder ASC, id ASC")
+    suspend fun getAllLists(): List<ListEntity>
+
+    @Query("SELECT * FROM lists WHERE id = :id")
+    suspend fun getList(id: Long): ListEntity?
+
+    @Query("SELECT * FROM lists WHERE id = :id")
+    fun observeList(id: Long): Flow<ListEntity?>
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM lists")
+    suspend fun maxListSortOrder(): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertList(list: ListEntity): Long
+
+    @Update
+    suspend fun updateList(list: ListEntity)
+
+    @Delete
+    suspend fun deleteList(list: ListEntity)
+
+    @Query("SELECT * FROM list_items ORDER BY checked ASC, sortOrder ASC, id ASC")
+    fun observeAllItems(): Flow<List<ListItemEntity>>
+
+    @Query("SELECT * FROM list_items ORDER BY checked ASC, sortOrder ASC, id ASC")
+    suspend fun getAllItems(): List<ListItemEntity>
+
+    @Query("SELECT * FROM list_items WHERE listId = :listId ORDER BY checked ASC, sortOrder ASC, id ASC")
+    fun observeItems(listId: Long): Flow<List<ListItemEntity>>
+
+    @Query("SELECT * FROM list_items WHERE listId = :listId ORDER BY checked ASC, sortOrder ASC, id ASC")
+    suspend fun getItems(listId: Long): List<ListItemEntity>
+
+    @Query("SELECT * FROM list_items WHERE id = :id")
+    suspend fun getItem(id: Long): ListItemEntity?
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM list_items WHERE listId = :listId")
+    suspend fun maxItemSortOrder(listId: Long): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertItem(item: ListItemEntity): Long
+
+    @Update
+    suspend fun updateItem(item: ListItemEntity)
+
+    @Delete
+    suspend fun deleteItem(item: ListItemEntity)
+
+    @Query("UPDATE list_items SET checked = 0 WHERE listId = :listId")
+    suspend fun uncheckAll(listId: Long)
+}

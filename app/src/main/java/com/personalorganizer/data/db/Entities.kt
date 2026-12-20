@@ -192,3 +192,34 @@ data class ImportantDateEntity(
     val note: String?,
     val alertDaysBeforeJson: String,
 )
+
+@Entity(tableName = "lists")
+data class ListEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val emoji: String?,
+    val colorIndex: Int?,
+    val pinned: Boolean,
+    val sortOrder: Int,
+    val createdAt: Long,
+)
+
+@Entity(
+    tableName = "list_items",
+    foreignKeys = [
+        ForeignKey(
+            entity = ListEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["listId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["listId"])],
+)
+data class ListItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val listId: Long,
+    val text: String,
+    val checked: Boolean,
+    val sortOrder: Int,
+)

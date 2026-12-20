@@ -310,4 +310,18 @@
     <string name="date_alert_7_days">7 dias antes</string>
     <string name="date_delete_confirm_title">Apagar data importante?</string>
     <string name="date_delete_confirm_body">A data será removida deste aparelho.</string>
+
+    <!-- Brain: Lists -->
+    <string name="lists_empty">Nenhuma lista por aqui ainda.</string>
+    <string name="list_count_progress">%1$d de %2$d</string>
+    <string name="list_new_title">Nova lista</string>
+    <string name="list_edit_title">Editar lista</string>
+    <string name="list_name_placeholder">Nome da lista</string>
+    <string name="list_emoji_placeholder">Emoji (opcional)</string>
+    <string name="list_pinned_label">Fixar no topo</string>
+    <string name="list_add_item_placeholder">Adicionar item…</string>
+    <string name="list_checked_section">Marcados (%1$d)</string>
+    <string name="list_uncheck_all">Desmarcar todos</string>
+    <string name="list_delete_confirm_title">Apagar lista?</string>
+    <string name="list_delete_confirm_body">A lista e todos os seus itens serão removidos.</string>
 </resources>
