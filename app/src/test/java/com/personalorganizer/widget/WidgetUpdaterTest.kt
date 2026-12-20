@@ -12,6 +12,7 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.core.reminders.ReminderScheduler
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.repo.CategoryDraft
+import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.domain.model.Frequency
@@ -52,6 +53,7 @@ class WidgetUpdaterTest {
 
     @Before
     fun setUp() {
+        WidgetUpdater.clearSuppressedTrigger()
         context = ApplicationProvider.getApplicationContext()
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
@@ -78,6 +80,7 @@ class WidgetUpdaterTest {
 
     @After
     fun tearDown() {
+        WidgetUpdater.clearSuppressedTrigger()
         db.close()
     }
 
@@ -188,5 +191,77 @@ class WidgetUpdaterTest {
             shadowOf(it.operation).savedIntent.action == ReminderScheduler.ACTION_ROLLOVER
         }
         assertNotNull(rolloverAlarm)
+    }
+
+    @Test
+    fun settingsChange_onboardingAndTheme_triggerUpdate_unrelatedIgnored() = runTest {
+        var count = 0
+        val job = backgroundScope.launch {
+            widgetRefreshTriggers(container).collect { count++ }
+        }
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(0, count)
+
+        container.settings.completeOnboarding(LocalDate.of(2026, 12, 20))
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(1, count)
+
+        container.settings.setTheme(ThemeMode.DARK)
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(2, count)
+
+        container.settings.setLastUpdateCheckAt(12345L)
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(2, count)
+        job.cancel()
+    }
+
+    @Test
+    fun writeWithin500msOfStart_isNotDropped() = runTest {
+        container.categories.activateFromCatalog(listOf("agua"))
+        val agua = container.categories.observeAll().first().single()
+
+        var count = 0
+        val job = backgroundScope.launch {
+            widgetRefreshTriggers(container).collect { count++ }
+        }
+        runCurrent()
+        advanceTimeBy(100)
+        container.checkIns.addToNumber(agua.id, 250.0)
+        advanceTimeBy(600)
+        runCurrent()
+
+        assertEquals(1, count)
+        job.cancel()
+    }
+
+    @Test
+    fun actionWrite_suppressesRedundantTrigger() = runTest {
+        container.categories.activateFromCatalog(listOf("agua"))
+        val agua = container.categories.observeAll().first().single()
+
+        var count = 0
+        val job = backgroundScope.launch {
+            widgetRefreshTriggers(container).collect { count++ }
+        }
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(0, count)
+
+        container.checkIns.addToNumber(agua.id, 250.0)
+        WidgetUpdater.markActionWrite()
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(0, count)
+
+        container.checkIns.addToNumber(agua.id, 250.0)
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(1, count)
+        job.cancel()
     }
 }

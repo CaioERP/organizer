@@ -73,7 +73,11 @@ class WidgetConfigActivity : ComponentActivity() {
             .getAppWidgetInfo(appWidgetId)?.provider?.className
         val targetType = when (providerClass) {
             YesNoWidgetReceiver::class.java.name -> AnswerType.YES_NO
-            else -> AnswerType.NUMBER
+            CounterWidgetReceiver::class.java.name -> AnswerType.NUMBER
+            else -> {
+                finish()
+                return
+            }
         }
 
         val container = (application as App).container

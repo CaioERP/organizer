@@ -25,13 +25,18 @@ sealed interface CounterWidgetModel {
     data object NeedsOnboarding : CounterWidgetModel
     data object Archived : CounterWidgetModel
 
+    data class Goal(
+        val valueWithUnit: String,
+        val direction: GoalDirection,
+    )
+
     data class Ready(
         val categoryId: Long,
         val emoji: String,
         val name: String,
         val totalText: String,
         val unit: String,
-        val goalText: String?,
+        val goal: Goal?,
         val progress: Float?,
         val steps: List<Pair<String, Double>>,
     ) : CounterWidgetModel
@@ -75,12 +80,11 @@ object WidgetModels {
         val unit = config.unit.trim()
         val unitSuffix = if (unit.isEmpty()) "" else " $unit"
         val goal = config.goal
-        val goalText = goal?.let { g ->
-            val formattedGoal = formatThousands(g)
-            when (config.direction) {
-                GoalDirection.AT_LEAST -> "de $formattedGoal$unitSuffix"
-                GoalDirection.AT_MOST -> "máx. $formattedGoal$unitSuffix"
-            }
+        val goalModel = goal?.let { g ->
+            CounterWidgetModel.Goal(
+                valueWithUnit = "${formatThousands(g)}$unitSuffix",
+                direction = config.direction,
+            )
         }
         val progress = if (goal != null && goal > 0.0) {
             (total / goal).toFloat().coerceIn(0f, 1f)
@@ -96,7 +100,7 @@ object WidgetModels {
             name = category.name,
             totalText = formatThousands(total),
             unit = unit,
-            goalText = goalText,
+            goal = goalModel,
             progress = progress,
             steps = steps,
         )

@@ -49,7 +49,7 @@ class YesNoWidget : GlanceAppWidget() {
         val prefs = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
         val categoryId = prefs[WidgetPrefs.CATEGORY_ID]
 
-        val model = withContext(Dispatchers.IO) {
+        val (model, themeMode) = withContext(Dispatchers.IO) {
             val today = container.logicalDay.today()
             val settings = container.settings.settings.first()
             val category = categoryId?.let { container.categories.get(it) }
@@ -58,11 +58,13 @@ class YesNoWidget : GlanceAppWidget() {
             } else {
                 null
             }
-            WidgetModels.yesNo(settings.onboardingDone, category, answer)
+            WidgetModels.yesNo(settings.onboardingDone, category, answer) to settings.theme
         }
 
         provideContent {
-            YesNoWidgetContent(model = model, appWidgetId = appWidgetId)
+            WidgetTheme(mode = themeMode) {
+                YesNoWidgetContent(model = model, appWidgetId = appWidgetId)
+            }
         }
     }
 }
@@ -77,13 +79,14 @@ fun YesNoWidgetContent(
         YesNoWidgetModel.NeedsOnboarding -> NeedsOnboardingWidgetContent(context)
         YesNoWidgetModel.Archived -> ArchivedWidgetContent(appWidgetId = appWidgetId, context = context)
         is YesNoWidgetModel.Ready -> {
+            val colors = WidgetColors.current
             Column(
                 modifier = widgetContainerModifier(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "${model.emoji} ${model.name}".trim(),
-                    style = TextStyle(color = WidgetColors.soft, fontSize = 11.sp),
+                    style = TextStyle(color = colors.soft, fontSize = 11.sp),
                     maxLines = 1,
                 )
                 Spacer(modifier = GlanceModifier.height(6.dp))
@@ -98,7 +101,7 @@ fun YesNoWidgetContent(
                             context.getString(R.string.checkin_no)
                         },
                         style = TextStyle(
-                            color = WidgetColors.ink,
+                            color = colors.ink,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                         ),
@@ -111,10 +114,10 @@ fun YesNoWidgetContent(
                             actionParametersOf(WidgetActionParams.CATEGORY_ID to model.categoryId),
                         ),
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = WidgetColors.white,
-                            checkedTrackColor = WidgetColors.move,
-                            uncheckedThumbColor = WidgetColors.white,
-                            uncheckedTrackColor = WidgetColors.soft,
+                            checkedThumbColor = colors.white,
+                            checkedTrackColor = colors.move,
+                            uncheckedThumbColor = colors.white,
+                            uncheckedTrackColor = colors.soft,
                         ),
                     )
                 }

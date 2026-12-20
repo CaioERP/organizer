@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.unit.hasText
 import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.domain.model.GoalDirection
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,7 +23,7 @@ class CounterWidgetTest {
             name = "Água",
             totalText = "1.250",
             unit = "ml",
-            goalText = "de 2.000 ml",
+            goal = CounterWidgetModel.Goal("2.000 ml", GoalDirection.AT_LEAST),
             progress = 0.625f,
             steps = listOf("+250" to 250.0, "+500" to 500.0),
         )
@@ -35,6 +36,7 @@ class CounterWidgetTest {
         }
 
         onNode(hasText("1.250")).assertExists()
+        onNode(hasText("de 2.000 ml")).assertExists()
         onNode(hasText("+250")).assertExists()
         onNode(hasText("+500")).assertExists()
     }

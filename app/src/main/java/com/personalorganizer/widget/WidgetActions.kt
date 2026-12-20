@@ -23,7 +23,10 @@ class AddToCounterAction : ActionCallback {
         val delta = parameters[WidgetActionParams.DELTA] ?: return
         val container = (context.applicationContext as App).container
         withContext(Dispatchers.IO) {
-            container.checkIns.addToNumber(categoryId, delta)
+            val wrote = container.checkIns.addToNumber(categoryId, delta)
+            if (wrote) {
+                WidgetUpdater.markActionWrite()
+            }
             WidgetUpdater.updateAll(context)
         }
     }
@@ -38,7 +41,10 @@ class ToggleYesNoAction : ActionCallback {
         val categoryId = parameters[WidgetActionParams.CATEGORY_ID] ?: return
         val container = (context.applicationContext as App).container
         withContext(Dispatchers.IO) {
-            container.checkIns.toggleYesNo(categoryId)
+            val wrote = container.checkIns.toggleYesNo(categoryId)
+            if (wrote) {
+                WidgetUpdater.markActionWrite()
+            }
             WidgetUpdater.updateAll(context)
         }
     }

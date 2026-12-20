@@ -35,6 +35,8 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.personalorganizer.App
+import com.personalorganizer.R
+import com.personalorganizer.domain.model.GoalDirection
 import com.personalorganizer.ui.nav.AppDeepLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -56,7 +58,7 @@ class CounterWidget : GlanceAppWidget() {
         val prefs = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
         val categoryId = prefs[WidgetPrefs.CATEGORY_ID]
 
-        val (model, todayEpochDay) = withContext(Dispatchers.IO) {
+        val (model, todayEpochDay, themeMode) = withContext(Dispatchers.IO) {
             val today = container.logicalDay.today()
             val settings = container.settings.settings.first()
             val category = categoryId?.let { container.categories.get(it) }
@@ -65,15 +67,21 @@ class CounterWidget : GlanceAppWidget() {
             } else {
                 null
             }
-            WidgetModels.counter(settings.onboardingDone, category, answer) to today.toEpochDay()
+            Triple(
+                WidgetModels.counter(settings.onboardingDone, category, answer),
+                today.toEpochDay(),
+                settings.theme,
+            )
         }
 
         provideContent {
-            CounterWidgetContent(
-                model = model,
-                appWidgetId = appWidgetId,
-                todayEpochDay = todayEpochDay,
-            )
+            WidgetTheme(mode = themeMode) {
+                CounterWidgetContent(
+                    model = model,
+                    appWidgetId = appWidgetId,
+                    todayEpochDay = todayEpochDay,
+                )
+            }
         }
     }
 }
@@ -89,7 +97,15 @@ fun CounterWidgetContent(
         CounterWidgetModel.NeedsOnboarding -> NeedsOnboardingWidgetContent(context)
         CounterWidgetModel.Archived -> ArchivedWidgetContent(appWidgetId = appWidgetId, context = context)
         is CounterWidgetModel.Ready -> {
+            val colors = WidgetColors.current
             val checkInIntent = AppDeepLink.toIntent(context, AppDeepLink.CheckIn(todayEpochDay))
+            val goalText = model.goal?.let { goal ->
+                val resId = when (goal.direction) {
+                    GoalDirection.AT_LEAST -> R.string.widget_counter_goal_at_least
+                    GoalDirection.AT_MOST -> R.string.widget_counter_goal_at_most
+                }
+                context.getString(resId, goal.valueWithUnit)
+            }
 
             Column(
                 modifier = widgetContainerModifier(),
@@ -97,7 +113,7 @@ fun CounterWidgetContent(
             ) {
                 Text(
                     text = "${model.emoji} ${model.name}".trim(),
-                    style = TextStyle(color = WidgetColors.soft, fontSize = 11.sp),
+                    style = TextStyle(color = colors.soft, fontSize = 11.sp),
                     maxLines = 1,
                 )
 
@@ -113,22 +129,22 @@ fun CounterWidgetContent(
                     Text(
                         text = model.totalText,
                         style = TextStyle(
-                            color = WidgetColors.ink,
+                            color = colors.ink,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
                         ),
                         maxLines = 1,
                     )
-                    if (model.goalText != null) {
+                    if (goalText != null) {
                         Text(
-                            text = model.goalText,
-                            style = TextStyle(color = WidgetColors.soft, fontSize = 11.sp),
+                            text = goalText,
+                            style = TextStyle(color = colors.soft, fontSize = 11.sp),
                             maxLines = 1,
                         )
                     } else if (model.unit.isNotEmpty()) {
                         Text(
                             text = model.unit,
-                            style = TextStyle(color = WidgetColors.soft, fontSize = 11.sp),
+                            style = TextStyle(color = colors.soft, fontSize = 11.sp),
                             maxLines = 1,
                         )
                     }
@@ -137,8 +153,8 @@ fun CounterWidgetContent(
                         LinearProgressIndicator(
                             progress = model.progress,
                             modifier = GlanceModifier.fillMaxWidth().height(6.dp),
-                            color = WidgetColors.water,
-                            backgroundColor = WidgetColors.waterBg,
+                            color = colors.water,
+                            backgroundColor = colors.waterBg,
                         )
                     }
                 }
@@ -153,7 +169,7 @@ fun CounterWidgetContent(
                         Box(
                             modifier = GlanceModifier
                                 .defaultWeight()
-                                .background(WidgetColors.waterBg)
+                                .background(colors.waterBg)
                                 .cornerRadius(11.dp)
                                 .padding(vertical = 7.dp)
                                 .clickable(
@@ -169,7 +185,7 @@ fun CounterWidgetContent(
                             Text(
                                 text = label,
                                 style = TextStyle(
-                                    color = WidgetColors.water,
+                                    color = colors.water,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),

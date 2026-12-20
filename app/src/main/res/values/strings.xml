@@ -441,4 +441,6 @@
     <string name="widget_config_empty_number">Nenhuma categoria de número ativa</string>
     <string name="widget_config_empty_yesno">Nenhuma categoria de sim ou não ativa</string>
     <string name="widget_config_open_app">Abrir o app</string>
+    <string name="widget_counter_goal_at_least">de %1$s</string>
+    <string name="widget_counter_goal_at_most">máx. %1$s</string>
 </resources>

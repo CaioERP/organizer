@@ -151,4 +151,66 @@ class WidgetActionsTest {
         assertNotNull(db.entries().get(dec19, agua.id))
         assertEquals(null, db.entries().get(dec20, agua.id))
     }
+
+    @Test
+    fun addToNumber_refusesArchivedCategory() = runTest {
+        categories.activateFromCatalog(listOf("agua"))
+        val agua = categories.observeAll().first().single()
+        categories.archive(agua.id)
+
+        val wrote = checkIns.addToNumber(agua.id, 250.0)
+
+        assertFalse(wrote)
+        assertEquals(null, db.entries().get(LocalDate.of(2026, 12, 20).toEpochDay(), agua.id))
+    }
+
+    @Test
+    fun addToNumber_refusesMismatchedType() = runTest {
+        val yesNoId = categories.create(
+            CategoryDraft(
+                name = "Vitaminas",
+                emoji = "💊",
+                colorIndex = 2,
+                prompt = "Tomou?",
+                config = CategoryConfig.YesNo,
+                frequency = Frequency.Daily,
+            ),
+        )
+
+        val wrote = checkIns.addToNumber(yesNoId, 1.0)
+
+        assertFalse(wrote)
+        assertEquals(null, db.entries().get(LocalDate.of(2026, 12, 20).toEpochDay(), yesNoId))
+    }
+
+    @Test
+    fun toggleYesNo_refusesArchivedCategory() = runTest {
+        val id = categories.create(
+            CategoryDraft(
+                name = "Vitaminas",
+                emoji = "💊",
+                colorIndex = 2,
+                prompt = "Tomou?",
+                config = CategoryConfig.YesNo,
+                frequency = Frequency.Daily,
+            ),
+        )
+        categories.archive(id)
+
+        val wrote = checkIns.toggleYesNo(id)
+
+        assertFalse(wrote)
+        assertEquals(null, db.entries().get(LocalDate.of(2026, 12, 20).toEpochDay(), id))
+    }
+
+    @Test
+    fun toggleYesNo_refusesMismatchedType() = runTest {
+        categories.activateFromCatalog(listOf("agua"))
+        val agua = categories.observeAll().first().single()
+
+        val wrote = checkIns.toggleYesNo(agua.id)
+
+        assertFalse(wrote)
+        assertEquals(null, db.entries().get(LocalDate.of(2026, 12, 20).toEpochDay(), agua.id))
+    }
 }

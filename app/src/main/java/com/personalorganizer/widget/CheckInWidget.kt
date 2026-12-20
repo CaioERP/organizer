@@ -42,16 +42,22 @@ class CheckInWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val container = (context.applicationContext as App).container
-        val (model, todayEpochDay) = withContext(Dispatchers.IO) {
+        val (model, todayEpochDay, themeMode) = withContext(Dispatchers.IO) {
             val today = container.logicalDay.today()
             val settings = container.settings.settings.first()
             val dayState = container.checkIns.observeDay(today).first()
             val streak = container.streaks.summary().checkIn
-            WidgetModels.checkIn(settings.onboardingDone, dayState, streak) to today.toEpochDay()
+            Triple(
+                WidgetModels.checkIn(settings.onboardingDone, dayState, streak),
+                today.toEpochDay(),
+                settings.theme,
+            )
         }
 
         provideContent {
-            CheckInWidgetContent(model = model, todayEpochDay = todayEpochDay)
+            WidgetTheme(mode = themeMode) {
+                CheckInWidgetContent(model = model, todayEpochDay = todayEpochDay)
+            }
         }
     }
 }
@@ -75,6 +81,7 @@ fun CheckInWidgetContent(
             } else {
                 context.getString(R.string.widget_checkin_fill)
             }
+            val colors = WidgetColors.current
             val checkInIntent = AppDeepLink.toIntent(context, AppDeepLink.CheckIn(todayEpochDay))
 
             Row(
@@ -84,13 +91,13 @@ fun CheckInWidgetContent(
                 Column(modifier = GlanceModifier.defaultWeight()) {
                     Text(
                         text = context.getString(R.string.widget_checkin_title),
-                        style = TextStyle(color = WidgetColors.soft, fontSize = 11.sp),
+                        style = TextStyle(color = colors.soft, fontSize = 11.sp),
                         maxLines = 1,
                     )
                     Text(
                         text = statusText,
                         style = TextStyle(
-                            color = WidgetColors.ink,
+                            color = colors.ink,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                         ),
@@ -104,7 +111,7 @@ fun CheckInWidgetContent(
                     Text(
                         text = "🔥 ${model.streak}",
                         style = TextStyle(
-                            color = WidgetColors.flame,
+                            color = colors.flame,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                         ),
@@ -116,7 +123,7 @@ fun CheckInWidgetContent(
                             model.streak,
                             model.streak,
                         ),
-                        style = TextStyle(color = WidgetColors.soft, fontSize = 11.sp),
+                        style = TextStyle(color = colors.soft, fontSize = 11.sp),
                         maxLines = 1,
                     )
                 }
@@ -125,7 +132,7 @@ fun CheckInWidgetContent(
 
                 Box(
                     modifier = GlanceModifier
-                        .background(WidgetColors.ink)
+                        .background(colors.ink)
                         .cornerRadius(12.dp)
                         .padding(horizontal = 13.dp, vertical = 9.dp)
                         .clickable(actionStartActivity(checkInIntent)),
@@ -134,7 +141,7 @@ fun CheckInWidgetContent(
                     Text(
                         text = buttonLabel,
                         style = TextStyle(
-                            color = WidgetColors.white,
+                            color = colors.onInk,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                         ),

@@ -89,7 +89,7 @@ class WidgetModelsTest {
         assertEquals("Água", ready.name)
         assertEquals("1.250", ready.totalText)
         assertEquals("ml", ready.unit)
-        assertEquals("de 2.000 ml", ready.goalText)
+        assertEquals(CounterWidgetModel.Goal("2.000 ml", GoalDirection.AT_LEAST), ready.goal)
         assertEquals(0.625f, ready.progress)
         assertEquals(listOf("+250" to 250.0, "+500" to 500.0), ready.steps)
     }
@@ -101,7 +101,7 @@ class WidgetModelsTest {
 
         val ready = assertIs<CounterWidgetModel.Ready>(model)
         assertEquals("0", ready.totalText)
-        assertEquals(null, ready.goalText)
+        assertEquals(null, ready.goal)
         assertEquals(null, ready.progress)
         assertEquals(listOf("+1" to 1.0), ready.steps)
     }
@@ -133,7 +133,7 @@ class WidgetModelsTest {
 
         val ready = assertIs<CounterWidgetModel.Ready>(model)
         assertEquals("1,5", ready.totalText)
-        assertEquals("máx. 3 h", ready.goalText)
+        assertEquals(CounterWidgetModel.Goal("3 h", GoalDirection.AT_MOST), ready.goal)
         assertEquals(0.5f, ready.progress)
     }
 

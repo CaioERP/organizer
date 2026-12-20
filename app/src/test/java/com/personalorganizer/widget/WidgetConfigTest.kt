@@ -124,4 +124,15 @@ class WidgetConfigTest {
             assertEquals(catId, runBlocking { readSavedWidgetCategoryId(app, 102) })
         }
     }
+
+    @Test
+    fun config_unknownWidgetId_cancels() {
+        val app = ApplicationProvider.getApplicationContext<App>()
+        val intent = Intent(app, WidgetConfigActivity::class.java).apply {
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 9999)
+        }
+        ActivityScenario.launchActivityForResult<WidgetConfigActivity>(intent).use { scenario ->
+            assertEquals(Activity.RESULT_CANCELED, scenario.result.resultCode)
+        }
+    }
 }

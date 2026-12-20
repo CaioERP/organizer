@@ -8,6 +8,7 @@ import com.personalorganizer.data.db.DayEntity
 import com.personalorganizer.data.db.EntryEntity
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.domain.model.Answer
+import com.personalorganizer.domain.model.AnswerType
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.appJson
@@ -89,8 +90,10 @@ class CheckInRepository(
         )
     }
 
-    suspend fun addToNumber(categoryId: Long, delta: Double) {
-        db.withTransaction {
+    suspend fun addToNumber(categoryId: Long, delta: Double): Boolean {
+        return db.withTransaction {
+            val category = categories.get(categoryId) ?: return@withTransaction false
+            if (category.isArchived || category.type != AnswerType.NUMBER) return@withTransaction false
             val today = logicalDay.today()
             val existing = db.entries().get(today.toEpochDay(), categoryId)
             val current = if (existing == null || existing.skipped || existing.valueJson == null) {
@@ -99,11 +102,14 @@ class CheckInRepository(
                 (appJson.decodeFromString<AnswerValue>(existing.valueJson) as? AnswerValue.Number)?.value ?: 0.0
             }
             answer(today, categoryId, AnswerValue.Number(current + delta))
+            true
         }
     }
 
-    suspend fun toggleYesNo(categoryId: Long) {
-        db.withTransaction {
+    suspend fun toggleYesNo(categoryId: Long): Boolean {
+        return db.withTransaction {
+            val category = categories.get(categoryId) ?: return@withTransaction false
+            if (category.isArchived || category.type != AnswerType.YES_NO) return@withTransaction false
             val today = logicalDay.today()
             val existing = db.entries().get(today.toEpochDay(), categoryId)
             val current = if (existing == null || existing.skipped || existing.valueJson == null) {
@@ -112,6 +118,7 @@ class CheckInRepository(
                 (appJson.decodeFromString<AnswerValue>(existing.valueJson) as? AnswerValue.YesNo)?.yes ?: false
             }
             answer(today, categoryId, AnswerValue.YesNo(!current))
+            true
         }
     }
 
