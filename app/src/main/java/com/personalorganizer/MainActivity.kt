@@ -12,6 +12,7 @@ import com.personalorganizer.ui.nav.AppDeepLink
 import com.personalorganizer.ui.nav.AppNav
 import com.personalorganizer.ui.theme.OrganizerTheme
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val deepLinkFlow = MutableStateFlow<AppDeepLink?>(null)
@@ -21,6 +22,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         deepLinkFlow.value = AppDeepLink.fromLaunch(intent, restored = savedInstanceState != null)
         val container = (application as App).container
+        container.appScope.launch {
+            container.updates.checkIfDue()
+        }
         setContent {
             val settings by container.settings.settings.collectAsState(initial = Settings())
             val pendingDeepLink by deepLinkFlow.collectAsState()

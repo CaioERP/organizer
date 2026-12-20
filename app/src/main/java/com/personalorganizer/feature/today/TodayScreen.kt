@@ -71,6 +71,8 @@ import com.personalorganizer.feature.brain.openUrlExternally
 import com.personalorganizer.feature.brain.tasks.TaskEditorSheet
 import com.personalorganizer.feature.brain.watch.WatchEditorSheet
 import com.personalorganizer.feature.checkin.questions.MoodFace
+import com.personalorganizer.feature.update.UpdateAvailableBanner
+import com.personalorganizer.feature.update.UpdateSheet
 import com.personalorganizer.ui.theme.Palette
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -120,6 +122,8 @@ fun TodayScreen(
         vm.refreshToday()
     }
     val state by vm.state.collectAsState()
+    val availableUpdate by container.updates.available.collectAsState()
+    var showUpdateSheet by remember { mutableStateOf(false) }
     val allTags by container.tags.observeAll().collectAsState(initial = emptyList())
     val openDebts by container.debts.observeOpen().collectAsState(initial = emptyList())
     var showQuickCapture by remember { mutableStateOf(false) }
@@ -130,6 +134,8 @@ fun TodayScreen(
 
     TodayContent(
         state = state,
+        availableUpdateVersion = availableUpdate?.version,
+        onSeeUpdateNotes = { showUpdateSheet = true },
         onOpenCheckIn = onOpenCheckIn,
         onOpenCategories = onOpenCategories,
         onOpenSettings = onOpenSettings,
@@ -192,16 +198,12 @@ fun TodayScreen(
         )
     }
 
-    if (showDebtSheet) {
-        DebtEditorSheet(
-            editingDebt = null,
-            knownPeople = openDebts.map { it.person },
-            today = state.today,
-            onDismiss = { showDebtSheet = false },
-            onSave = { id, direction, person, cents, desc, day ->
-                showDebtSheet = false
-                vm.saveDebt(id, direction, person, cents, desc, day)
-            },
+    val targetUpdate = availableUpdate
+    if (showUpdateSheet && targetUpdate != null) {
+        UpdateSheet(
+            release = targetUpdate,
+            container = container,
+            onDismiss = { showUpdateSheet = false },
         )
     }
 }
@@ -219,6 +221,8 @@ fun TodayContent(
     onOpenLink: (Link) -> Unit = {},
     onEditLink: (Long) -> Unit = {},
     onMarkReminderDone: (Long) -> Unit = {},
+    availableUpdateVersion: String? = null,
+    onSeeUpdateNotes: () -> Unit = {},
 ) {
     val settingsCd = stringResource(R.string.today_settings_cd)
 
@@ -262,6 +266,14 @@ fun TodayContent(
         )
 
         Spacer(modifier = Modifier.height(16.dp))
+
+        if (availableUpdateVersion != null) {
+            UpdateAvailableBanner(
+                version = availableUpdateVersion,
+                onSeeNotes = onSeeUpdateNotes,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
 
         if (state.day.categories.isEmpty()) {
             NoCategoriesCard(onChooseCategories = onOpenCategories)

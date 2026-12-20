@@ -37,6 +37,7 @@ import com.personalorganizer.data.settings.settingsDataStore
 import com.personalorganizer.update.HttpReleaseApi
 import com.personalorganizer.update.ReleaseApi
 import com.personalorganizer.update.TokenStore
+import com.personalorganizer.update.UpdateInstaller
 import com.personalorganizer.update.UpdateRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -109,4 +110,10 @@ open class AppContainer(
         currentVersion = BuildConfig.VERSION_NAME,
         repo = BuildConfig.UPDATE_REPO,
     )
+    val updateInstaller: UpdateInstaller by lazy {
+        UpdateInstaller(
+            context = appContext,
+            tokens = tokenStore,
+        )
+    }
 }

@@ -54,6 +54,7 @@ import com.personalorganizer.BuildConfig
 import com.personalorganizer.R
 import com.personalorganizer.core.reminders.NotificationHelper
 import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.feature.update.UpdateSettingsSection
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.Locale
@@ -127,7 +128,7 @@ fun SettingsScreen(
                 }
             }
         },
-        updatesSection = updatesSection,
+        updatesSection = updatesSection ?: { UpdateSettingsSection(container = container) },
     )
 }
 

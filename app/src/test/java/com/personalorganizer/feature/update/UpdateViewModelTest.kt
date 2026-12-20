@@ -1,0 +1,233 @@
+package com.personalorganizer.feature.update
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.lifecycle.viewModelScope
+import com.personalorganizer.data.settings.SettingsRepository
+import com.personalorganizer.update.ApkDownloader
+import com.personalorganizer.update.ApkSessionInstaller
+import com.personalorganizer.update.ApkVerifier
+import com.personalorganizer.update.CheckResult
+import com.personalorganizer.update.ReleaseApi
+import com.personalorganizer.update.ReleaseInfo
+import com.personalorganizer.update.TokenCipher
+import com.personalorganizer.update.TokenStore
+import com.personalorganizer.update.UpdateInstaller
+import com.personalorganizer.update.UpdateRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class UpdateViewModelTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private val createdVms = mutableListOf<UpdateViewModel>()
+
+    private class InMemoryPreferencesDataStore : DataStore<Preferences> {
+        private val state = MutableStateFlow(emptyPreferences())
+        override val data: Flow<Preferences> = state
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            val updated = transform(state.value)
+            state.value = updated
+            return updated
+        }
+    }
+
+    private class PassthroughCipher : TokenCipher {
+        override fun encrypt(plaintext: ByteArray): ByteArray = plaintext
+        override fun decrypt(ciphertext: ByteArray): ByteArray = ciphertext
+    }
+
+    private val releaseJson = """
+        {
+          "tag_name": "v1.2.0",
+          "draft": false,
+          "prerelease": false,
+          "body": "- Novidade 1",
+          "assets": [
+            {
+              "name": "app.apk",
+              "browser_download_url": "https://example.com/app.apk",
+              "url": "https://api.github.com/repos/o/r/releases/assets/1",
+              "size": 1024
+            }
+          ]
+        }
+    """.trimIndent()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @After
+    fun tearDown() {
+        createdVms.forEach { it.viewModelScope.cancel() }
+        createdVms.clear()
+        Dispatchers.resetMain()
+    }
+
+    private suspend fun createSetup(
+        canInstall: () -> Boolean = { true },
+        downloadHandler: suspend (File, (Float) -> Unit) -> Unit = { target, onProgress ->
+            target.parentFile?.mkdirs()
+            target.writeBytes(byteArrayOf(1, 2, 3))
+            onProgress(0.5f)
+            onProgress(1f)
+        },
+    ): Triple<UpdateViewModel, UpdateRepository, MutableList<Boolean>> {
+        val settings = SettingsRepository(InMemoryPreferencesDataStore())
+        val tokens = TokenStore(InMemoryPreferencesDataStore(), PassthroughCipher())
+        val repo = UpdateRepository(
+            api = object : ReleaseApi {
+                override suspend fun latest(repo: String, token: String?) = 200 to releaseJson
+            },
+            tokens = tokens,
+            settings = settings,
+            clock = Clock.fixed(Instant.parse("2026-12-20T10:00:00Z"), ZoneOffset.UTC),
+            currentVersion = "1.0.0",
+            repo = "owner/repo",
+        )
+        assertIs<CheckResult.Available>(repo.checkNow())
+
+        val settingsOpened = mutableListOf<Boolean>()
+        val installer = UpdateInstaller(
+            downloader = object : ApkDownloader {
+                override suspend fun download(url: String, token: String?, target: File, onProgress: (Float) -> Unit) {
+                    downloadHandler(target, onProgress)
+                }
+            },
+            tokens = tokens,
+            verifier = object : ApkVerifier {
+                override fun verify(apkFile: File) = true
+            },
+            sessionInstaller = object : ApkSessionInstaller {
+                override fun install(apkFile: File) {}
+            },
+            updatesDir = tempFolder.newFolder("updates"),
+            canInstallCheck = canInstall,
+            openSettingsAction = { settingsOpened.add(true) },
+        )
+        val vm = UpdateViewModel(repo, installer).also { createdVms.add(it) }
+        return Triple(vm, repo, settingsOpened)
+    }
+
+    @Test
+    fun withoutPermission_goesToNeedsPermission_andResumesOnReturn(): Unit = runBlocking {
+        var allowed = false
+        val (vm, _, settingsOpened) = createSetup(canInstall = { allowed })
+
+        vm.start()
+        assertIs<UpdateState.NeedsPermission>(vm.state.value)
+
+        vm.requestInstallPermission()
+        assertEquals(1, settingsOpened.size)
+
+        allowed = true
+        vm.onResume()
+        withTimeout(5_000) {
+            vm.state.first { it is UpdateState.Idle }
+        }
+        assertIs<UpdateState.Idle>(vm.state.value)
+    }
+
+    @Test
+    fun downloadProgressExposed(): Unit = runBlocking {
+        val observedProgress = mutableListOf<Float>()
+        lateinit var vmRef: UpdateViewModel
+        val (vm, _, _) = createSetup(
+            downloadHandler = { target, onProgress ->
+                target.parentFile?.mkdirs()
+                target.writeBytes(byteArrayOf(1, 2))
+                onProgress(0.25f)
+                observedProgress.add((vmRef.state.value as UpdateState.Downloading).progress)
+                onProgress(0.75f)
+                observedProgress.add((vmRef.state.value as UpdateState.Downloading).progress)
+            },
+        )
+        vmRef = vm
+
+        vm.start()
+        withTimeout(5_000) {
+            vm.state.first { it is UpdateState.Idle }
+        }
+        assertEquals(listOf(0.25f, 0.75f), observedProgress)
+        assertIs<UpdateState.Idle>(vm.state.value)
+    }
+
+    @Test
+    fun failure_showsMessage() = runTest {
+        val (vm, _, _) = createSetup(
+            downloadHandler = { _, _ -> throw IOException("Offline") },
+        )
+
+        vm.start()
+        val failed = assertIs<UpdateState.Failed>(vm.state.value)
+        assertTrue(failed.message.isNotBlank())
+    }
+
+    @Test
+    fun updateSettingsViewModel_mapsRateLimit429AndTokenActions() = runTest {
+        val settings = SettingsRepository(InMemoryPreferencesDataStore())
+        val tokens = TokenStore(InMemoryPreferencesDataStore(), PassthroughCipher())
+        var response: Pair<Int, String?> = 429 to null
+        val repo = UpdateRepository(
+            api = object : ReleaseApi {
+                override suspend fun latest(repo: String, token: String?) = response
+            },
+            tokens = tokens,
+            settings = settings,
+            clock = Clock.fixed(Instant.parse("2026-12-20T10:00:00Z"), ZoneOffset.UTC),
+            currentVersion = "1.0.0",
+            repo = "owner/repo",
+        )
+        val settingsVm = UpdateSettingsViewModel(repo, tokens)
+        try {
+            settingsVm.checkNow()
+            assertEquals(CheckStatus.RateLimited, settingsVm.state.value.status)
+
+            response = 401 to null
+            settingsVm.checkNow()
+            assertEquals(CheckStatus.Unauthorized, settingsVm.state.value.status)
+
+            response = 404 to null
+            settingsVm.checkNow()
+            assertEquals(CheckStatus.NotFound, settingsVm.state.value.status)
+
+            settingsVm.saveToken("ghp_test_token")
+            assertTrue(settingsVm.state.value.hasToken)
+            assertEquals("ghp_test_token", tokens.get())
+
+            settingsVm.clearToken()
+            assertEquals(false, settingsVm.state.value.hasToken)
+            assertEquals(null, tokens.get())
+        } finally {
+            settingsVm.viewModelScope.cancel()
+        }
+    }
+}
