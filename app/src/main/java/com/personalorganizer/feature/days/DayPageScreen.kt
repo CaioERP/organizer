@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.personalorganizer.R
 import com.personalorganizer.domain.model.Answer
 import com.personalorganizer.domain.model.AnswerValue
@@ -53,6 +55,9 @@ fun DayPageScreen(
     onBack: () -> Unit = {},
     extraSections: @Composable ColumnScope.(LocalDate) -> Unit = {},
 ) {
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refresh()
+    }
     val state by viewModel.state.collectAsState()
     DayPageContent(
         state = state,

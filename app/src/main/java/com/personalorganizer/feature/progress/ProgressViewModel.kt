@@ -10,9 +10,12 @@ import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.streak.DayMark
 import com.personalorganizer.domain.streak.Streak
 import com.personalorganizer.domain.streak.StreakUnit
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 
 data class HabitRow(
@@ -27,50 +30,59 @@ data class ProgressUiState(
     val habits: List<HabitRow>,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ProgressViewModel(
     private val logicalDay: LogicalDay,
     private val streaks: StreakRepository,
     private val dayOverview: DayOverviewRepository,
     private val categories: CategoryRepository,
 ) : ViewModel() {
-    val state: StateFlow<ProgressUiState> = combine(
-        streaks.observeSummary(),
-        categories.observeAll(),
-    ) { summary, allCategories ->
-        val today = logicalDay.today()
+    private val todayFlow = MutableStateFlow(logicalDay.today())
 
-        val humorActive = allCategories.any { it.catalogKey == "humor" && !it.isArchived }
-        val moodStrip = if (humorActive) {
-            val from30 = today.minusDays(29)
-            val levels = dayOverview.moodLevels(from30, today)
-            (0L..29L).map { offset -> levels[from30.plusDays(offset)] }
-        } else {
-            emptyList()
+    val state: StateFlow<ProgressUiState> = todayFlow
+        .flatMapLatest { today ->
+            combine(
+                streaks.observeSummary(),
+                categories.observeAll(),
+            ) { summary, allCategories ->
+                val humorActive = allCategories.any { it.catalogKey == "humor" && !it.isArchived }
+                val moodStrip = if (humorActive) {
+                    val from30 = today.minusDays(29)
+                    val levels = dayOverview.moodLevels(from30, today)
+                    (0L..29L).map { offset -> levels[from30.plusDays(offset)] }
+                } else {
+                    emptyList()
+                }
+
+                val from14 = today.minusDays(13)
+                val habitRows = summary.habits.map { habitStreak ->
+                    val marks = dayOverview.habitMarks(habitStreak.category, from14, today)
+                    val last14 = (0L..13L).map { offset -> marks[from14.plusDays(offset)] ?: DayMark.SKIP }
+                    HabitRow(
+                        category = habitStreak.category,
+                        last14 = last14,
+                        streak = habitStreak.streak,
+                    )
+                }
+
+                ProgressUiState(
+                    checkIn = summary.checkIn,
+                    moodStrip = moodStrip,
+                    habits = habitRows,
+                )
+            }
         }
-
-        val from14 = today.minusDays(13)
-        val habitRows = summary.habits.map { habitStreak ->
-            val marks = dayOverview.habitMarks(habitStreak.category, from14, today)
-            val last14 = (0L..13L).map { offset -> marks[from14.plusDays(offset)] ?: DayMark.SKIP }
-            HabitRow(
-                category = habitStreak.category,
-                last14 = last14,
-                streak = habitStreak.streak,
-            )
-        }
-
-        ProgressUiState(
-            checkIn = summary.checkIn,
-            moodStrip = moodStrip,
-            habits = habitRows,
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = ProgressUiState(
+                checkIn = Streak(current = 0, best = 0, unit = StreakUnit.DAYS),
+                moodStrip = emptyList(),
+                habits = emptyList(),
+            ),
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = ProgressUiState(
-            checkIn = Streak(current = 0, best = 0, unit = StreakUnit.DAYS),
-            moodStrip = emptyList(),
-            habits = emptyList(),
-        ),
-    )
+
+    fun refresh() {
+        todayFlow.value = logicalDay.today()
+    }
 }

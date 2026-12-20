@@ -9,6 +9,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -28,26 +29,31 @@ class DaysViewModel(
 ) : ViewModel() {
     private val initialToday = logicalDay.today()
     private val monthFlow = MutableStateFlow(YearMonth.from(initialToday))
+    private val todayFlow = MutableStateFlow(initialToday)
 
-    val state: StateFlow<DaysUiState> = monthFlow
-        .flatMapLatest { month ->
-            dayOverview.observeMonth(month).map { days ->
-                DaysUiState(
-                    month = month,
-                    days = days,
-                    today = logicalDay.today(),
-                )
-            }
+    val state: StateFlow<DaysUiState> = combine(monthFlow, todayFlow) { month, today ->
+        month to today
+    }.flatMapLatest { (month, _) ->
+        dayOverview.observeMonth(month).map { days ->
+            DaysUiState(
+                month = month,
+                days = days,
+                today = logicalDay.today(),
+            )
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = DaysUiState(
-                month = monthFlow.value,
-                days = emptyList(),
-                today = initialToday,
-            ),
-        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = DaysUiState(
+            month = monthFlow.value,
+            days = emptyList(),
+            today = initialToday,
+        ),
+    )
+
+    fun refresh() {
+        todayFlow.value = logicalDay.today()
+    }
 
     fun previousMonth() {
         monthFlow.value = monthFlow.value.minusMonths(1)

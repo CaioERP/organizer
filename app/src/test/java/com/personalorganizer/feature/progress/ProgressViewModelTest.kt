@@ -169,4 +169,46 @@ class ProgressViewModelTest {
         assertTrue(state.moodStrip.isEmpty())
         assertTrue(state.habits.isEmpty())
     }
+
+    @Test
+    fun refresh_afterRollover_updatesWindowsAndWeeklyCount() = runTest {
+        // Saturday Dec 19, 2026 -> Sunday Dec 20, 2026 starts a new week
+        currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
+        val (checkIns, streaks) = setupRepos(backgroundScope)
+        categories.activateFromCatalog(listOf("humor"))
+        val humor = categories.observeAll().first().first { it.catalogKey == "humor" }
+        val runId = categories.create(
+            CategoryDraft(
+                name = "Corrida",
+                emoji = "🏃",
+                colorIndex = 2,
+                prompt = "Correu?",
+                config = CategoryConfig.YesNo,
+                frequency = Frequency.TimesPerWeek(3),
+            ),
+        )
+        val dec19 = LocalDate.of(2026, 12, 19)
+        checkIns.answer(dec19, humor.id, AnswerValue.Scale(5))
+        checkIns.answer(dec19, runId, AnswerValue.YesNo(true))
+
+        val vm = ProgressViewModel(logicalDay, streaks, overview, categories)
+        val before = vm.state.first { it.moodStrip.size == 30 && it.habits.size == 1 }
+        assertEquals(5, before.moodStrip.last())
+        assertEquals(DayMark.DONE, before.habits.single().last14.last())
+        assertEquals(1, before.habits.single().streak.weekDone)
+
+        currentLocal = LocalDateTime.of(2026, 12, 20, 4, 5)
+        vm.refresh()
+
+        val after = vm.state.first {
+            it.moodStrip.size == 30 &&
+                it.moodStrip[29] == null &&
+                it.habits.singleOrNull()?.streak?.weekDone == 0
+        }
+        assertEquals(5, after.moodStrip[28])
+        assertEquals(null, after.moodStrip[29])
+        assertEquals(DayMark.DONE, after.habits.single().last14[12])
+        assertEquals(DayMark.SKIP, after.habits.single().last14[13])
+        assertEquals(0, after.habits.single().streak.weekDone)
+    }
 }

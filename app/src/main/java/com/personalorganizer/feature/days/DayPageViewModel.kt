@@ -6,12 +6,15 @@ import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.core.time.isInCheckInWindow
 import com.personalorganizer.data.repo.CategoryRepository
 import com.personalorganizer.data.repo.CheckInRepository
+import com.personalorganizer.data.repo.OutsideCheckInWindow
 import com.personalorganizer.domain.model.Answer
 import com.personalorganizer.domain.model.Category
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -23,6 +26,7 @@ data class DayPageUiState(
     val canEdit: Boolean,
     val canPause: Boolean,
     val isFuture: Boolean,
+    val today: LocalDate = day,
 )
 
 class DayPageViewModel(
@@ -33,16 +37,18 @@ class DayPageViewModel(
 ) : ViewModel() {
     private val initialToday = logicalDay.today()
     private val initialIsFuture = day.isAfter(initialToday)
-    private val initialInWindow = day.isInCheckInWindow(initialToday)
+    private val initialInWindow = !initialIsFuture && day.isInCheckInWindow(initialToday)
+    private val refreshTick = MutableStateFlow(0L)
 
     val state: StateFlow<DayPageUiState> = combine(
         checkIns.observeDay(day),
         categories.observeAll(),
-    ) { dayState, allCategories ->
+        refreshTick,
+    ) { dayState, allCategories, _ ->
         val today = logicalDay.today()
         val isFuture = day.isAfter(today)
         val canPause = !isFuture && day.isInCheckInWindow(today)
-        val canEdit = if (isFuture) false else checkIns.canEditAnswers(day)
+        val canEdit = !isFuture && (canPause || dayState.completed)
 
         val rows = allCategories
             .filter { cat -> cat.appliesOn(day) || cat.id in dayState.answers }
@@ -56,10 +62,11 @@ class DayPageViewModel(
             canEdit = canEdit,
             canPause = canPause,
             isFuture = isFuture,
+            today = today,
         )
     }.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        started = SharingStarted.WhileSubscribed(5_000),
         initialValue = DayPageUiState(
             day = day,
             rows = emptyList(),
@@ -68,13 +75,22 @@ class DayPageViewModel(
             canEdit = initialInWindow,
             canPause = initialInWindow,
             isFuture = initialIsFuture,
+            today = initialToday,
         ),
     )
+
+    fun refresh() {
+        refreshTick.update { it + 1 }
+    }
 
     fun setPaused(paused: Boolean) {
         if (!state.value.canPause) return
         viewModelScope.launch {
-            checkIns.setPaused(day, paused)
+            try {
+                checkIns.setPaused(day, paused)
+            } catch (_: OutsideCheckInWindow) {
+                refresh()
+            }
         }
     }
 }

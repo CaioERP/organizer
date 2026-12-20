@@ -134,4 +134,44 @@ class DayPageViewModelTest {
         assertFalse(state.canEdit)
         assertFalse(state.canPause)
     }
+
+    @Test
+    fun setPaused_afterRolloverOutsideWindow_doesNotCrashAndRefreshes() = runTest {
+        val checkIns = setupCheckIns(backgroundScope)
+        val dec16 = LocalDate.of(2026, 12, 16)
+        val vm = DayPageViewModel(dec16, logicalDay, checkIns, categories)
+        val initial = vm.state.first { it.canPause }
+        assertTrue(initial.canPause)
+
+        // Roll over past 04:00 into Dec 20 -> Dec 16 is now 4 days back (outside window)
+        currentLocal = LocalDateTime.of(2026, 12, 20, 4, 5)
+
+        // User taps "Marcar como pausa" while page is still stale
+        vm.setPaused(true)
+
+        val refreshed = vm.state.first { !it.canPause }
+        assertFalse(refreshed.canPause)
+        assertFalse(refreshed.canEdit)
+        assertFalse(refreshed.paused)
+        assertFalse(db.days().get(dec16.toEpochDay())?.paused == true)
+    }
+
+    @Test
+    fun refresh_afterRollover_updatesWindowAndFutureFlags() = runTest {
+        val checkIns = setupCheckIns(backgroundScope)
+        val dec20 = LocalDate.of(2026, 12, 20)
+        val vm = DayPageViewModel(dec20, logicalDay, checkIns, categories)
+        val before = vm.state.first { it.isFuture }
+        assertTrue(before.isFuture)
+        assertFalse(before.canPause)
+        assertFalse(before.canEdit)
+
+        currentLocal = LocalDateTime.of(2026, 12, 20, 4, 5)
+        vm.refresh()
+
+        val after = vm.state.first { !it.isFuture }
+        assertFalse(after.isFuture)
+        assertTrue(after.canPause)
+        assertTrue(after.canEdit)
+    }
 }
