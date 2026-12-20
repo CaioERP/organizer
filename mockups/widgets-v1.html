@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Widgets v1</title>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#24213D;--soft:#6F6B8A;--line:#E6E3F0;--paper:#FBFAFE;--wash:#F2F0F8;--water:#2F8FD8;--water-bg:#E3F0FB;--move:#2E9E6E;--flame:#F2772E;--m4:#FFD77A;--m5:#FFA94D}
+  *{box-sizing:border-box;margin:0}
+  .wrap{display:grid;grid-template-columns:330px 1fr;gap:22px;align-items:start;font-family:'Atkinson Hyperlegible',system-ui,sans-serif}
+  @media (max-width:640px){.wrap{grid-template-columns:1fr}}
+  .phone{height:640px;border-radius:34px;border:6px solid #1d1b2e;overflow:hidden;position:relative;padding:14px 16px;
+    background:linear-gradient(160deg,#3B3A6B 0%,#6B5B95 45%,#E4A672 100%);color:#fff}
+  .status{display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:16px}
+  .clock{font-family:'Bricolage Grotesque',sans-serif;font-weight:500;font-size:54px;letter-spacing:-.03em;line-height:1}
+  .dt{font-size:13px;opacity:.85;margin:4px 0 18px}
+  .g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .w{background:var(--paper);color:var(--ink);border-radius:24px;padding:12px}
+  .w.wide{grid-column:1/-1}
+  h3{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;letter-spacing:-.02em}
+  .tiny{font-size:11px;color:var(--soft)}
+  .glass{display:flex;gap:10px;align-items:flex-end;margin:6px 0 8px}
+  .tube{width:26px;height:62px;border-radius:7px 7px 11px 11px;border:2px solid var(--water);position:relative;overflow:hidden}
+  .tube i{position:absolute;left:0;right:0;bottom:0;height:62%;background:var(--water)}
+  .ml b{font-family:'Bricolage Grotesque',sans-serif;font-size:24px;letter-spacing:-.03em;display:block;line-height:1}
+  .btns{display:flex;gap:5px}
+  .btns span{flex:1;text-align:center;background:var(--water-bg);color:var(--water);font-weight:700;font-size:12.5px;border-radius:11px;padding:7px 0}
+  .ck{display:flex;align-items:center;gap:12px}
+  .ck .go{margin-left:auto;background:var(--ink);color:#fff;border-radius:12px;padding:9px 13px;font-weight:700;font-size:13px}
+  .flame{color:var(--flame)}
+  .tog{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+  .sw{width:40px;height:24px;border-radius:12px;background:var(--move);position:relative}
+  .sw::after{content:"";position:absolute;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff}
+  .cap{display:flex;gap:6px;margin-top:8px}
+  .cap span{flex:1;text-align:center;border-radius:11px;padding:9px 0;font-weight:700;font-size:13px}
+  .apps{position:absolute;left:16px;right:16px;bottom:18px;display:flex;justify-content:space-around}
+  .apps i{width:46px;height:46px;border-radius:15px;background:rgba(255,255,255,.28);display:block}
+  .apps i.me{background:var(--m4)}
+  .list{display:flex;flex-direction:column;gap:14px;color:var(--foreground,#222)}
+  .list h4{font-family:'Bricolage Grotesque',sans-serif;font-size:16px;letter-spacing:-.01em;margin-bottom:3px}
+  .list p{font-size:13.5px;line-height:1.45;color:var(--muted-foreground,#777)}
+  .size{font-size:11.5px;border:1px solid var(--border,#ccc);border-radius:6px;padding:1px 6px;margin-left:6px;color:var(--muted-foreground,#777);font-family:'Atkinson Hyperlegible',sans-serif;font-weight:400}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="phone">
+    <div class="status"><span>14:05</span><span>●●●</span></div>
+    <div class="clock">14:05</div>
+    <div class="dt">Sábado, 19 de dezembro</div>
+    <div class="g">
+      <div class="w wide">
+        <div class="ck">
+          <div><div class="tiny">Check-in de hoje</div><h3 style="font-size:17px">Pendente</h3></div>
+          <div style="text-align:center"><span class="flame">🔥</span><b style="font-size:16px"> 12</b><div class="tiny">dias</div></div>
+          <div class="go">Preencher</div>
+        </div>
+      </div>
+      <div class="w">
+        <div class="tiny">💧 Água hoje</div>
+        <div class="glass"><div class="tube"><i></i></div><div class="ml"><b>1.250</b><span class="tiny">de 2.000 ml</span></div></div>
+        <div class="btns"><span>+250</span><span>+500</span></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="w">
+          <div class="tiny">💊 Vitaminas</div>
+          <div class="tog"><b style="font-size:14px">Tomei</b><div class="sw"></div></div>
+        </div>
+        <div class="w">
+          <div class="tiny">Salvar no cérebro</div>
+          <div class="cap"><span style="background:#FFF6DF;color:#A46A00">Nota</span><span style="background:var(--water-bg);color:var(--water)">Link</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="apps"><i></i><i class="me"></i><i></i><i></i></div>
+  </div>
+
+  <div class="list">
+    <div><h4>Check-in<span class="size">4×1</span></h4><p>Diz se o dia de hoje já foi preenchido e mostra a sequência atual. O botão abre o passo a passo.</p></div>
+    <div><h4>Contador<span class="size">2×2</span></h4><p>Para qualquer categoria de número: água em ml, páginas lidas, minutos de estudo. Os botões somam sem abrir o app, e o total já aparece pronto no check-in da noite.</p></div>
+    <div><h4>Sim ou não<span class="size">2×1</span></h4><p>Um interruptor para marcar um hábito na hora em que acontece, como vitaminas, meditação ou "acordei cedo".</p></div>
+    <div><h4>Captura rápida<span class="size">2×1</span></h4><p>Abre direto a tela de nova nota ou novo link, já ligado ao dia de hoje.</p></div>
+    <div><p>Você escolhe a categoria na hora de colocar o widget na tela, então dá para ter vários: um de água, outro de leitura e por aí vai.</p></div>
+  </div>
+</div>
+</body>
+</html>

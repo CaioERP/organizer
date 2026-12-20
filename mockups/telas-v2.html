@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Habit tracker: telas v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#24213D; --soft:#6F6B8A; --line:#E6E3F0; --paper:#FBFAFE; --wash:#F2F0F8;
+    --water:#2F8FD8; --water-bg:#E3F0FB; --move:#2E9E6E; --move-bg:#E2F4EB; --flame:#F2772E;
+    --m1:#5B6194; --m2:#8C93C7; --m3:#D9D5E8; --m4:#FFD77A; --m5:#FFA94D;
+  }
+  *{box-sizing:border-box;margin:0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px 16px;font-family:'Atkinson Hyperlegible',system-ui,sans-serif}
+  .section{grid-column:1/-1;font-family:'Bricolage Grotesque',sans-serif;font-size:18px;font-weight:700;color:var(--foreground,#222);padding:8px 4px 0}
+  figure{display:flex;flex-direction:column;gap:8px}
+  figcaption{font-size:13px;color:var(--muted-foreground,#777);line-height:1.35;padding:0 4px}
+  figcaption b{color:var(--foreground,#222)}
+  .phone{background:var(--paper);color:var(--ink);border-radius:34px;height:620px;padding:14px 18px 16px;display:flex;flex-direction:column;border:6px solid #1d1b2e;position:relative;overflow:hidden}
+  .status{display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:12px}
+  h1,h2,h3{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+  h1{font-size:28px} h2{font-size:23px} h3{font-size:15px;letter-spacing:-.01em}
+  .date{font-size:13px;color:var(--soft);margin-bottom:4px}
+  .sub{font-size:13px;color:var(--soft);margin-top:6px;line-height:1.35}
+  .spacer{flex:1}
+  .btn{display:flex;align-items:center;justify-content:center;height:48px;border-radius:16px;background:var(--ink);color:#fff;font-weight:700;font-size:15px;flex-shrink:0}
+  .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+  .row{display:flex;gap:10px;align-items:center}
+  .between{display:flex;justify-content:space-between;align-items:center}
+  .muted{color:var(--soft)}
+  .small{font-size:12px}
+  .label{font-size:12px;color:var(--soft);margin:14px 0 7px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{padding:6px 11px;border-radius:999px;border:1.5px solid var(--line);font-size:12.5px;white-space:nowrap}
+  .chip.sel{background:var(--ink);border-color:var(--ink);color:#fff}
+  .tag{font-size:11px;color:var(--soft);background:var(--wash);padding:2px 7px;border-radius:6px}
+  .top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+  .prog{flex:1;display:flex;gap:4px}
+  .prog i{flex:1;height:5px;border-radius:3px;background:var(--line)}
+  .prog i.on{background:var(--ink)}
+  .nav{display:flex;justify-content:space-around;border-top:1px solid var(--line);padding-top:9px;margin:12px -18px 0;font-size:10.5px;color:var(--soft)}
+  .nav span{display:flex;flex-direction:column;align-items:center;gap:3px}
+  .nav span.on{color:var(--ink);font-weight:700}
+  .nav svg{width:20px;height:20px}
+  .field{background:var(--wash);border-radius:14px;padding:11px 13px;font-size:14px}
+  .cats{display:flex;flex-wrap:wrap;gap:6px}
+  .cat{display:flex;align-items:center;gap:5px;padding:6px 10px 6px 7px;border-radius:12px;border:1.5px solid var(--line);font-size:12.5px}
+  .cat.sel{border-color:var(--ink);background:#FFF6DF;font-weight:700}
+  .grp{font-size:12px;color:var(--soft);margin:12px 0 6px}
+  .wheel{display:flex;justify-content:center;align-items:center;gap:6px;margin:18px 0 4px;font-family:'Bricolage Grotesque',sans-serif;font-weight:700}
+  .wheel .col{display:flex;flex-direction:column;align-items:center;gap:2px}
+  .wheel .col span{font-size:22px;color:#C8C4DA}
+  .wheel .col b{font-size:52px;letter-spacing:-.03em;line-height:1.05}
+  .wheel .colon{font-size:46px;padding-bottom:6px}
+  .days{display:flex;justify-content:space-between;margin-top:6px}
+  .days i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:700;background:var(--ink);color:#fff}
+  .notif{margin-top:10px;border-radius:18px;padding:11px 13px;background:#2C2945;color:#fff;display:flex;gap:10px}
+  .notif .app{width:30px;height:30px;border-radius:8px;background:var(--m4);flex-shrink:0;display:grid;place-items:center}
+  .notif p{font-size:12.5px;line-height:1.35;opacity:.85;margin-top:2px}
+  .checkin{margin-top:14px;border-radius:22px;padding:14px;background:var(--ink);color:#fff}
+  .checkin .bar{display:flex;gap:4px;margin:10px 0 12px}
+  .checkin .bar i{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.18)}
+  .checkin .go{background:#fff;color:var(--ink);border-radius:13px;height:42px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+  .streaks{display:flex;gap:6px;margin-top:12px;overflow:hidden}
+  .st{flex-shrink:0;border:1.5px solid var(--line);border-radius:14px;padding:7px 10px;font-size:12px;display:flex;align-items:center;gap:6px}
+  .st b{font-size:14px}
+  .flame{color:var(--flame)}
+  .item{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.3}
+  .item:last-child{border-bottom:0}
+  .item .ico{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex-shrink:0;font-size:13px;font-weight:700}
+  .item .t{font-weight:700}
+  .item .d{color:var(--soft);font-size:12.5px;margin-top:2px}
+  .ico.note{background:#FFF6DF;color:#A46A00}
+  .ico.link{background:var(--water-bg);color:var(--water)}
+  .fab{position:absolute;right:18px;bottom:72px;width:54px;height:54px;border-radius:18px;background:var(--m5);display:grid;place-items:center;font-size:28px;font-weight:700;color:var(--ink);box-shadow:0 6px 16px rgba(36,33,61,.25)}
+  .types{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .type{border:1.5px solid var(--line);border-radius:13px;padding:8px 10px;font-size:12.5px}
+  .type small{display:block;color:var(--soft);font-size:11px;margin-top:2px}
+  .type.sel{border-color:var(--ink);background:#FFF6DF;font-weight:700}
+  .type.sel small{font-weight:400}
+  .icons{display:flex;gap:6px}
+  .icons i{width:32px;height:32px;border-radius:10px;background:var(--wash);display:grid;place-items:center;font-style:normal;font-size:15px}
+  .icons i.sel{outline:2px solid var(--ink)}
+  .swatch{width:22px;height:22px;border-radius:50%;display:block}
+  .swatch.sel{outline:2px solid var(--ink);outline-offset:2px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .res{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+  .res div{background:var(--wash);border-radius:12px;padding:8px 10px;font-size:11.5px;color:var(--soft)}
+  .res b{display:block;font-size:14px;color:var(--ink);margin-top:1px}
+  .quote{margin-top:8px;font-size:13.5px;line-height:1.4;border-left:3px solid var(--m4);padding-left:10px}
+  .hd{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 2px}
+  .search{display:flex;align-items:center;gap:8px;background:var(--wash);border-radius:14px;padding:10px 12px;font-size:14px;color:var(--soft);margin-top:12px}
+  .seg{display:flex;background:var(--wash);border-radius:12px;padding:3px;margin-top:10px}
+  .seg span{flex:1;text-align:center;font-size:12.5px;padding:6px 0;border-radius:9px;color:var(--soft)}
+  .seg span.on{background:#fff;color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(36,33,61,.12)}
+  .dayhd{font-size:12px;color:var(--soft);margin-top:14px}
+  .dim{position:absolute;inset:0;background:rgba(36,33,61,.45)}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:var(--paper);border-radius:26px 26px 0 0;padding:10px 18px 18px}
+  .grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 12px}
+  .hero{display:flex;gap:8px;margin-top:14px}
+  .hero div{flex:1;border-radius:18px;padding:12px;background:var(--wash)}
+  .hero b{font-family:'Bricolage Grotesque',sans-serif;font-size:30px;letter-spacing:-.03em;display:block;line-height:1}
+  .hero span{font-size:11.5px;color:var(--soft)}
+  .habit{padding:10px 0;border-bottom:1px solid var(--line)}
+  .habit:last-child{border-bottom:0}
+  .habit .between{font-size:13.5px}
+  .dots14{display:flex;gap:3px;margin-top:7px}
+  .dots14 i{flex:1;height:14px;border-radius:4px;background:var(--line);display:block}
+  .moodstrip{display:flex;gap:2px;margin-top:8px}
+  .moodstrip i{flex:1;height:18px;border-radius:3px;display:block}
+</style>
+</head>
+<body>
+<div class="grid">
+
+  <div class="section">Rotina: lembrete, categorias e check-in</div>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>9:12</span><span>●●●</span></div>
+      <div class="top"><div class="prog"><i class="on"></i><i class="on"></i><i></i></div><span class="small muted">2 de 3</span></div>
+      <h2>O que você quer acompanhar?</h2>
+      <div class="sub">Escolha quantas quiser. Dá pra mudar depois.</div>
+      <div class="grp">Corpo</div>
+      <div class="cats">
+        <span class="cat sel">💧 Água</span><span class="cat sel">🏃 Exercício</span><span class="cat sel">😴 Sono</span><span class="cat">🥗 Alimentação</span><span class="cat">👣 Passos</span><span class="cat">🚫 Sem álcool</span><span class="cat">💊 Remédios</span>
+      </div>
+      <div class="grp">Mente</div>
+      <div class="cats">
+        <span class="cat sel">🙂 Humor</span><span class="cat">⚡ Energia</span><span class="cat">🧘 Meditação</span><span class="cat sel">📖 Leitura</span><span class="cat">🎓 Estudo</span><span class="cat">🙏 Gratidão</span>
+      </div>
+      <div class="grp">Rotina</div>
+      <div class="cats">
+        <span class="cat sel">✎ Resumo do dia</span><span class="cat">⏰ Acordar cedo</span><span class="cat">📱 Tempo de tela</span><span class="cat">🌳 Ar livre</span><span class="cat">👥 Social</span><span class="cat">💸 Gastos</span>
+      </div>
+      <div class="spacer"></div>
+      <div class="row"><div class="btn ghost" style="flex:1;font-size:14px">+ Criar a minha</div><div class="btn" style="flex:1">Continuar (6)</div></div>
+    </div>
+    <figcaption><b>Escolher categorias.</b> 19 prontas, em três grupos. Cada uma já vem com o tipo de pergunta certo (sono em horas, leitura em páginas…).</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>9:13</span><span>●●●</span></div>
+      <div class="top"><div class="prog"><i class="on"></i><i class="on"></i><i class="on"></i></div><span class="small muted">3 de 3</span></div>
+      <h2>Quando te lembrar?</h2>
+      <div class="sub">Uma notificação por dia, no horário que você escolher.</div>
+      <div class="wheel">
+        <div class="col"><span>20</span><b>21</b><span>22</span></div>
+        <div class="colon">:</div>
+        <div class="col"><span>15</span><b>30</b><span>45</span></div>
+      </div>
+      <div class="label">Em quais dias</div>
+      <div class="days"><i>D</i><i>S</i><i>T</i><i>Q</i><i>Q</i><i>S</i><i>S</i></div>
+      <div class="label">Vai aparecer assim</div>
+      <div class="notif">
+        <div class="app"><span style="font-size:15px">🙂</span></div>
+        <div><div class="between" style="font-size:12.5px"><b>Hora do check-in</b><span style="opacity:.6;font-size:11px">21:30</span></div><p>Leva 1 minuto. Sua sequência está em 12 dias.</p></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="btn">Começar</div>
+    </div>
+    <figcaption><b>Lembrete.</b> Horário e dias escolhidos aqui; dá pra trocar nos ajustes. Tocar na notificação abre direto o check-in.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>21:31</span><span>●●●</span></div>
+      <div class="between"><div class="date" style="margin:0">Sábado, 19 de dezembro</div><span class="muted" style="font-size:17px">⚙</span></div>
+      <h1 style="margin-top:4px">Hoje</h1>
+      <div class="checkin">
+        <div class="between"><h3>Check-in do dia</h3><span class="small" style="opacity:.7">0 de 6</span></div>
+        <div class="bar"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="go">Preencher agora</div>
+      </div>
+      <div class="streaks">
+        <div class="st"><span class="flame">🔥</span><b>12</b>check-in</div>
+        <div class="st">💧<b>5</b>água</div>
+        <div class="st">📖<b>9</b>leitura</div>
+        <div class="st">🏃<b>2/3</b>semana</div>
+      </div>
+      <div class="hd"><h3>Salvo hoje</h3><span class="small muted">2</span></div>
+      <div class="item"><div class="ico note">N</div><div><div class="t">Ideia pro presente da mãe</div><div class="d">Aquele curso de cerâmica que ela comentou…</div></div></div>
+      <div class="item"><div class="ico link">L</div><div><div class="t">Guia de treino para iniciantes</div><div class="d">Ler antes de montar a planilha da academia</div></div></div>
+      <div class="spacer"></div>
+      <div class="fab">+</div>
+      <div class="nav">
+        <span class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Hoje</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Dias</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h9l3 3v13H6z"/><path d="M9 11h6M9 15h4"/></svg>Cérebro</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V11M10 19V5M16 19v-6M22 19H2"/></svg>Progresso</span>
+      </div>
+    </div>
+    <figcaption><b>Hoje.</b> Check-in em destaque, sequências logo abaixo e o que você salvou no dia. O "+" captura uma nota ou link de qualquer lugar.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>21:35</span><span>●●●</span></div>
+      <div class="between" style="margin-bottom:14px"><span class="muted" style="font-size:18px">✕</span><h3>Nova categoria</h3><b style="font-size:14px">Salvar</b></div>
+      <div class="field">Tocar violão</div>
+      <div class="between" style="margin-top:10px">
+        <div class="icons"><i class="sel">🎸</i><i>🎹</i><i>🎨</i><i>✍</i></div>
+        <div class="row" style="gap:8px"><span class="swatch sel" style="background:var(--m5)"></span><span class="swatch" style="background:var(--water)"></span><span class="swatch" style="background:var(--move)"></span><span class="swatch" style="background:var(--m1)"></span></div>
+      </div>
+      <div class="label">Tipo de resposta</div>
+      <div class="types">
+        <div class="type">Sim ou não<small>Fiz / não fiz</small></div>
+        <div class="type sel">Número<small>Minutos, páginas, copos</small></div>
+        <div class="type">Escala 1 a 5<small>Como humor e energia</small></div>
+        <div class="type">Texto curto<small>Uma frase</small></div>
+        <div class="type">Lista de opções<small>Escolher entre itens</small></div>
+        <div class="type">Sim + detalhe<small>Como exercício</small></div>
+      </div>
+      <div class="two" style="margin-top:12px">
+        <div><div class="label" style="margin-top:0">Unidade</div><div class="field">minutos</div></div>
+        <div><div class="label" style="margin-top:0">Meta por dia</div><div class="field">20</div></div>
+      </div>
+      <div class="label">Frequência</div>
+      <div class="chips"><span class="chip">Todo dia</span><span class="chip sel">3x por semana</span><span class="chip">Dias específicos</span></div>
+    </div>
+    <figcaption><b>Criar categoria.</b> Nome, ícone, cor e um dos seis tipos de resposta. A meta e a frequência definem como a sequência é contada.</figcaption>
+  </figure>
+
+  <div class="section">Segundo cérebro e progresso</div>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>21:40</span><span>●●●</span></div>
+      <div class="between"><span class="muted" style="font-size:20px">‹</span><div style="text-align:center"><div class="date" style="margin:0">Quinta</div><h2 style="font-size:21px">17 de dezembro</h2></div><span class="muted" style="font-size:20px">›</span></div>
+      <div class="hd" style="margin-top:14px"><h3>Check-in</h3><span class="small muted">editar</span></div>
+      <div class="res">
+        <div>Humor<b>Bem 🙂</b></div>
+        <div>Sono<b>7h10</b></div>
+        <div>Água<b>8 copos ✓</b></div>
+        <div>Exercício<b>Caminhada, 30 min</b></div>
+        <div>Leitura<b>12 páginas</b></div>
+        <div>Tocar violão<b>—</b></div>
+      </div>
+      <div class="quote">Dia corrido, mas fechei a entrega e jantei com a família.</div>
+      <div class="hd"><h3>Notas</h3><span class="small muted">1</span></div>
+      <div class="item"><div class="ico note">N</div><div><div class="t">Retro do projeto</div><div class="d">O que funcionou: dividir as entregas em…</div></div></div>
+      <div class="hd" style="margin-top:6px"><h3>Links</h3><span class="small muted">1</span></div>
+      <div class="item"><div class="ico link">L</div><div><div class="t">Receita de pão de fermentação natural</div><div class="d">Testar no fim de semana</div></div></div>
+    </div>
+    <figcaption><b>Página do dia.</b> Tudo o que aconteceu num dia num só lugar: check-in, notas e links. É a tela que abre ao tocar num dia do calendário.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>21:41</span><span>●●●</span></div>
+      <h1>Cérebro</h1>
+      <div class="search">⌕ <span>Buscar em notas e links</span></div>
+      <div class="seg"><span class="on">Tudo</span><span>Notas</span><span>Links</span></div>
+      <div class="dayhd">Hoje</div>
+      <div class="item"><div class="ico note">N</div><div style="flex:1"><div class="t">Ideia pro presente da mãe</div><div class="d">Aquele curso de cerâmica que ela comentou…</div><div class="row" style="gap:4px;margin-top:5px"><span class="tag">família</span></div></div></div>
+      <div class="item"><div class="ico link">L</div><div style="flex:1"><div class="t">Guia de treino para iniciantes</div><div class="d">Ler antes de montar a planilha da academia</div><div class="row" style="gap:4px;margin-top:5px"><span class="tag">treino</span><span class="tag">ler depois</span></div></div></div>
+      <div class="dayhd">Quinta, 17 de dezembro</div>
+      <div class="item"><div class="ico note">N</div><div style="flex:1"><div class="t">Retro do projeto</div><div class="d">O que funcionou: dividir as entregas em…</div></div></div>
+      <div class="item"><div class="ico link">L</div><div style="flex:1"><div class="t">Receita de pão de fermentação natural</div><div class="d">Testar no fim de semana</div><div class="row" style="gap:4px;margin-top:5px"><span class="tag">cozinha</span></div></div></div>
+      <div class="spacer"></div>
+      <div class="fab">+</div>
+      <div class="nav">
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Hoje</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Dias</span>
+        <span class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h9l3 3v13H6z"/><path d="M9 11h6M9 15h4"/></svg>Cérebro</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V11M10 19V5M16 19v-6M22 19H2"/></svg>Progresso</span>
+      </div>
+    </div>
+    <figcaption><b>Cérebro.</b> Notas e links juntos, agrupados pelo dia em que foram salvos. A busca funciona offline e as tags são opcionais.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>21:42</span><span>●●●</span></div>
+      <h1>Cérebro</h1>
+      <div class="search">⌕ <span>Buscar em notas e links</span></div>
+      <div class="dim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="seg" style="margin-top:0"><span>Nota</span><span class="on">Link</span></div>
+        <div class="label">Endereço</div>
+        <div class="field">youtube.com/watch?v=…</div>
+        <div class="label">Por que salvar?</div>
+        <div class="field" style="min-height:66px">Aula de fingerstyle que o Pedro indicou, ver a parte do minuto 12</div>
+        <div class="label">Tags</div>
+        <div class="chips"><span class="chip sel">violão</span><span class="chip">ler depois</span><span class="chip">+ nova</span></div>
+        <div class="between" style="margin-top:14px;font-size:13px"><span class="muted">Ligado ao dia</span><b>Hoje, 19 de dez ▾</b></div>
+        <div class="btn" style="margin-top:14px">Salvar link</div>
+      </div>
+    </div>
+    <figcaption><b>Salvar link.</b> Abre pelo "+" ou pelo menu "Compartilhar" de outro app. A descrição é o que você vai ler depois, então ganha destaque.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"><span>21:43</span><span>●●●</span></div>
+      <h1>Progresso</h1>
+      <div class="hero">
+        <div><b><span class="flame" style="font-size:22px">🔥</span>12</b><span>dias seguidos de check-in</span></div>
+        <div><b>31</b><span>sua maior sequência</span></div>
+      </div>
+      <div class="label">Humor nos últimos 30 dias</div>
+      <div class="moodstrip" id="strip"></div>
+      <div class="label" style="margin-bottom:0">Hábitos, últimos 14 dias</div>
+      <div id="habits"></div>
+      <div class="spacer"></div>
+      <div class="nav">
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Hoje</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Dias</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h9l3 3v13H6z"/><path d="M9 11h6M9 15h4"/></svg>Cérebro</span>
+        <span class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V11M10 19V5M16 19v-6M22 19H2"/></svg>Progresso</span>
+      </div>
+    </div>
+    <figcaption><b>Progresso.</b> Sequência geral, recorde, faixa de humor do mês e uma linha por hábito. Simples, sem gráficos complicados.</figcaption>
+  </figure>
+
+</div>
+<script>
+  const moods30 = [4,3,4,5,4,2,3,4,4,5,3,1,2,4,5,3,4,4,3,4,5,4,4,2,3,4,4,5,4,4];
+  document.getElementById('strip').innerHTML = moods30.map(m=>`<i style="background:var(--m${m})"></i>`).join('');
+  const habits = [
+    {n:'💧 Água', s:'🔥 5', c:'var(--water)', d:[1,1,0,1,1,1,1,0,1,1,1,1,1,1]},
+    {n:'🏃 Exercício', s:'2 de 3 na semana', c:'var(--move)', d:[0,1,1,0,1,0,0,1,0,1,0,0,1,1]},
+    {n:'📖 Leitura', s:'🔥 9', c:'var(--m5)', d:[1,0,1,1,1,0,1,1,1,1,1,1,1,1]},
+    {n:'😴 Sono 7h+', s:'recorde 14', c:'var(--m1)', d:[1,1,0,0,1,1,0,1,0,0,1,1,0,1]},
+  ];
+  document.getElementById('habits').innerHTML = habits.map(h=>`<div class="habit"><div class="between"><span>${h.n}</span><span class="small ${h.s.includes('🔥')?'':'muted'}" style="font-weight:700">${h.s}</span></div><div class="dots14">${h.d.map(x=>`<i style="${x?`background:${h.c}`:''}"></i>`).join('')}</div></div>`).join('');
+</script>
+</body>
+</html>
