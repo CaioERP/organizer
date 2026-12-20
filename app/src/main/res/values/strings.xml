@@ -265,4 +265,49 @@
     <string name="day_section_links">Links</string>
     <string name="day_section_tasks_completed">Tarefas concluídas</string>
     <string name="day_section_add_to_day">Adicionar a este dia</string>
+
+    <!-- Brain: Reminders & Important Dates -->
+    <string name="notif_channel_brain_name">Lembretes do Cérebro</string>
+    <string name="notif_channel_brain_desc">Lembretes agendados e datas importantes</string>
+    <string name="notif_brain_summary_title">Para hoje</string>
+    <string name="notif_brain_tap_to_view">Toque para ver</string>
+    <string name="notif_brain_action_done">Feito</string>
+    <string name="notif_brain_action_skip">Pular</string>
+    <plurals name="notif_daily_extra_reminders">
+        <item quantity="one">+ %d lembrete</item>
+        <item quantity="other">+ %d lembretes</item>
+    </plurals>
+    <string name="reminders_subtab_reminders">Lembretes</string>
+    <string name="reminders_subtab_dates">Datas</string>
+    <string name="reminders_empty">Nenhum lembrete por aqui ainda.</string>
+    <string name="dates_empty">Nenhuma data importante por aqui ainda.</string>
+    <string name="reminder_skip_once">Pular esta vez</string>
+    <string name="reminder_new_title">Novo lembrete</string>
+    <string name="reminder_edit_title">Editar lembrete</string>
+    <string name="reminder_title_placeholder">O que lembrar?</string>
+    <string name="reminder_note_placeholder">Nota (opcional)</string>
+    <string name="reminder_time_optional">Horário (opcional)</string>
+    <string name="reminder_time_none">Sem horário</string>
+    <string name="reminder_repeat_label">Repetição</string>
+    <string name="reminder_repeat_once">Uma vez</string>
+    <string name="reminder_repeat_daily">Todo dia</string>
+    <string name="reminder_repeat_weekly">Toda semana</string>
+    <string name="reminder_repeat_monthly">Todo mês</string>
+    <string name="reminder_repeat_yearly">Todo ano</string>
+    <string name="reminder_save">Salvar</string>
+    <string name="reminder_delete_confirm_title">Apagar lembrete?</string>
+    <string name="reminder_delete_confirm_body">O lembrete será removido deste aparelho.</string>
+    <string name="date_new_title">Nova data importante</string>
+    <string name="date_edit_title">Editar data importante</string>
+    <string name="date_title_placeholder">Ex.: Aniversário da mãe</string>
+    <string name="date_day_label">Dia</string>
+    <string name="date_month_label">Mês</string>
+    <string name="date_year_optional">Ano (opcional)</string>
+    <string name="date_alerts_label">Avisos</string>
+    <string name="date_alert_on_day">No dia</string>
+    <string name="date_alert_1_day">1 dia antes</string>
+    <string name="date_alert_3_days">3 dias antes</string>
+    <string name="date_alert_7_days">7 dias antes</string>
+    <string name="date_delete_confirm_title">Apagar data importante?</string>
+    <string name="date_delete_confirm_body">A data será removida deste aparelho.</string>
 </resources>

@@ -3,6 +3,7 @@ package com.personalorganizer
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import com.personalorganizer.core.reminders.BrainReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
@@ -10,6 +11,7 @@ import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.net.HttpLinkTitleFetcher
 import com.personalorganizer.data.net.LinkTitleFetcher
 import com.personalorganizer.data.photos.PhotoStore
+import com.personalorganizer.data.repo.BrainReminderRepository
 import com.personalorganizer.data.repo.BrainSearch
 import com.personalorganizer.data.repo.BrainSearchSource
 import com.personalorganizer.data.repo.CategoryRepository
@@ -60,8 +62,24 @@ open class AppContainer(
     val notes: NoteRepository = NoteRepository(db, photoStore, tags, logicalDay)
     val links: LinkRepository = LinkRepository(db, tags, linkTitleFetcher, appScope, logicalDay)
     val tasks: TaskRepository = TaskRepository(db, tags, logicalDay)
+    val brainReminders: BrainReminderRepository = BrainReminderRepository(db, logicalDay)
     val brainSearchSources: MutableList<BrainSearchSource> =
         defaultBrainSearchSources(notes, links, tasks).toMutableList()
     val brainSearch: BrainSearch = BrainSearch { brainSearchSources }
-    open val reminders: ReminderScheduling = ReminderScheduler(appContext, clock, zone, settings)
+    val brainReminderScheduler: BrainReminderScheduler = BrainReminderScheduler(
+        context = appContext,
+        clock = clock,
+        zone = zone,
+        repo = brainReminders,
+        settings = settings,
+    )
+    open val reminders: ReminderScheduling = ReminderScheduler(
+        context = appContext,
+        clock = clock,
+        zone = zone,
+        settings = settings,
+        hasDailyBrainItems = { brainReminders.hasUntimedOrImportantDates() },
+    ).apply {
+        registerExtraScheduler { brainReminderScheduler.schedule() }
+    }
 }

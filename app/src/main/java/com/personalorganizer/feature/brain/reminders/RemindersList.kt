@@ -1,0 +1,298 @@
+package com.personalorganizer.feature.brain.reminders
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.personalorganizer.R
+import com.personalorganizer.data.db.ReminderEntity
+import com.personalorganizer.data.repo.UpcomingDate
+import com.personalorganizer.domain.reminders.ImportantDates
+import com.personalorganizer.domain.reminders.Repeat
+import com.personalorganizer.ui.theme.Palette
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+enum class RemindersSubTab { REMINDERS, DATES }
+
+private val DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("pt-BR"))
+private val SHORT_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM", Locale.forLanguageTag("pt-BR"))
+private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("pt-BR"))
+
+@Composable
+fun RemindersList(
+    today: LocalDate,
+    reminders: List<ReminderEntity>,
+    dates: List<UpcomingDate>,
+    subTab: RemindersSubTab,
+    onSelectSubTab: (RemindersSubTab) -> Unit,
+    onMarkDone: (Long) -> Unit,
+    onSkip: (Long) -> Unit,
+    onEditReminder: (Long) -> Unit,
+    onEditDate: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SubTabChip(
+                label = stringResource(R.string.reminders_subtab_reminders),
+                selected = subTab == RemindersSubTab.REMINDERS,
+                onClick = { onSelectSubTab(RemindersSubTab.REMINDERS) },
+            )
+            SubTabChip(
+                label = stringResource(R.string.reminders_subtab_dates),
+                selected = subTab == RemindersSubTab.DATES,
+                onClick = { onSelectSubTab(RemindersSubTab.DATES) },
+            )
+        }
+
+        when (subTab) {
+            RemindersSubTab.REMINDERS -> {
+                val active = reminders.filter { it.nextDueEpochDay != null }
+                    .sortedWith(
+                        compareBy<ReminderEntity> { it.nextDueEpochDay ?: Long.MAX_VALUE }
+                            .thenBy { it.minuteOfDay ?: Int.MAX_VALUE },
+                    )
+                if (active.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.reminders_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                } else {
+                    active.forEachIndexed { idx, reminder ->
+                        ReminderRow(
+                            today = today,
+                            reminder = reminder,
+                            onMarkDone = { onMarkDone(reminder.id) },
+                            onSkip = { onSkip(reminder.id) },
+                            onClick = { onEditReminder(reminder.id) },
+                        )
+                        if (idx < active.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        }
+                    }
+                }
+            }
+            RemindersSubTab.DATES -> {
+                if (dates.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.dates_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                } else {
+                    dates.forEachIndexed { idx, date ->
+                        ImportantDateRow(
+                            date = date,
+                            onClick = { onEditDate(date.id) },
+                        )
+                        if (idx < dates.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubTabChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        border = BorderStroke(
+            1.5.dp,
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        ),
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            ),
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+        )
+    }
+}
+
+@Composable
+private fun ReminderRow(
+    today: LocalDate,
+    reminder: ReminderEntity,
+    onMarkDone: () -> Unit,
+    onSkip: () -> Unit,
+    onClick: () -> Unit,
+) {
+    val dueEpoch = reminder.nextDueEpochDay ?: return
+    val dueDate = LocalDate.ofEpochDay(dueEpoch)
+    val overdueDays = ChronoUnit.DAYS.between(dueDate, today).toInt().coerceAtLeast(0)
+    val timeText = reminder.minuteOfDay?.let { LocalTime.of(it / 60, it % 60).format(TIME_FMT) }
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Checkbox(
+            checked = false,
+            onCheckedChange = { if (it) onMarkDone() },
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = reminder.title,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (overdueDays > 0) {
+                    Text(
+                        text = "atrasado ${overdueDays}d",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Palette.flame,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Palette.flame.copy(alpha = 0.14f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            val metaParts = buildList {
+                add(dueDate.format(DATE_FMT))
+                if (timeText != null) add(timeText)
+                add(repeatLabel(reminder.repeat))
+            }
+            Text(
+                text = metaParts.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!reminder.note.isNullOrBlank()) {
+                Text(
+                    text = reminder.note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Box {
+            TextButton(onClick = { menuExpanded = true }) {
+                Text("⋯")
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.reminder_skip_once)) },
+                    onClick = {
+                        menuExpanded = false
+                        onSkip()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportantDateRow(
+    date: UpcomingDate,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = date.title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            val subtitleParts = buildList {
+                add(date.occurrence.format(SHORT_DATE_FMT))
+                add(ImportantDates.countdownLabel(date.daysUntil))
+                date.age?.let { add("faz $it anos") }
+            }
+            Text(
+                text = subtitleParts.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (date.daysUntil == 0) Palette.flame else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+fun repeatLabel(repeat: Repeat): String = when (repeat) {
+    Repeat.ONCE -> stringResource(R.string.reminder_repeat_once)
+    Repeat.DAILY -> stringResource(R.string.reminder_repeat_daily)
+    Repeat.WEEKLY -> stringResource(R.string.reminder_repeat_weekly)
+    Repeat.MONTHLY -> stringResource(R.string.reminder_repeat_monthly)
+    Repeat.YEARLY -> stringResource(R.string.reminder_repeat_yearly)
+}

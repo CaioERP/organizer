@@ -18,6 +18,9 @@ import androidx.room.TypeConverters
         TaskEntity::class,
         TagEntity::class,
         ItemTagEntity::class,
+        ReminderEntity::class,
+        ReminderLogEntity::class,
+        ImportantDateEntity::class,
     ],
     version = 1,
     exportSchema = true,
@@ -32,6 +35,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun links(): LinkDao
     abstract fun tasks(): TaskDao
     abstract fun tags(): TagDao
+    abstract fun brainReminders(): ReminderDao
+    abstract fun importantDates(): ImportantDateDao
 
     companion object {
         fun build(context: Context): AppDatabase =

@@ -146,3 +146,49 @@ data class ItemTagEntity(
     val itemType: TaggedType,
     val itemId: Long,
 )
+
+enum class ReminderAction { DONE, SKIPPED }
+
+@Entity(tableName = "reminders")
+data class ReminderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val note: String?,
+    val repeat: com.personalorganizer.domain.reminders.Repeat,
+    val anchorEpochDay: Long,
+    val minuteOfDay: Int?,
+    val nextDueEpochDay: Long?,
+    val createdAt: Long,
+)
+
+@Entity(
+    tableName = "reminder_logs",
+    foreignKeys = [
+        ForeignKey(
+            entity = ReminderEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["reminderId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["reminderId"]), Index(value = ["actionEpochDay"])],
+)
+data class ReminderLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val reminderId: Long,
+    val dueEpochDay: Long,
+    val action: ReminderAction,
+    val actionEpochDay: Long,
+    val at: Long,
+)
+
+@Entity(tableName = "important_dates")
+data class ImportantDateEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val month: Int,
+    val day: Int,
+    val year: Int?,
+    val note: String?,
+    val alertDaysBeforeJson: String,
+)

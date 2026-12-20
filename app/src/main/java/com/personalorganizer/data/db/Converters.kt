@@ -2,6 +2,7 @@ package com.personalorganizer.data.db
 
 import androidx.room.TypeConverter
 import com.personalorganizer.domain.model.AnswerType
+import com.personalorganizer.domain.reminders.Repeat
 
 class Converters {
     @TypeConverter
@@ -21,4 +22,16 @@ class Converters {
 
     @TypeConverter
     fun toTaggedType(value: String): TaggedType = TaggedType.valueOf(value)
+
+    @TypeConverter
+    fun fromRepeat(value: Repeat): String = value.name
+
+    @TypeConverter
+    fun toRepeat(value: String): Repeat = Repeat.valueOf(value)
+
+    @TypeConverter
+    fun fromReminderAction(value: ReminderAction): String = value.name
+
+    @TypeConverter
+    fun toReminderAction(value: String): ReminderAction = ReminderAction.valueOf(value)
 }

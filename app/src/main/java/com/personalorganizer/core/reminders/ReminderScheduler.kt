@@ -9,6 +9,7 @@ import com.personalorganizer.data.settings.Settings
 import com.personalorganizer.data.settings.SettingsRepository
 import kotlinx.coroutines.flow.first
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
@@ -24,6 +25,7 @@ class ReminderScheduler(
     private val clock: Clock,
     private val zone: () -> ZoneId,
     private val settings: SettingsRepository,
+    private val hasDailyBrainItems: suspend () -> Boolean = { false },
 ) : ReminderScheduling {
     private val appContext: Context = context.applicationContext
     private val alarmManager: AlarmManager =
@@ -46,22 +48,24 @@ class ReminderScheduler(
     override suspend fun rescheduleAll() {
         val current = settings.settings.first()
         if (current.onboardingDone) {
-            scheduleFor(current)
+            val includeAllDaysForBrain = hasDailyBrainItems()
+            scheduleFor(current, includeAllDaysForBrain)
         } else {
             cancelAll()
         }
         extraSchedulers.forEach { it() }
     }
 
-    fun scheduleFor(current: Settings) {
+    fun scheduleFor(current: Settings, includeAllDaysForBrain: Boolean = false) {
         val now = clock.instant()
         val currentZone = zone()
+        val dailyDays = if (includeAllDaysForBrain) DayOfWeek.entries.toSet() else current.reminderDays
 
         val dailyAt = ReminderPlanner.nextDailyTrigger(
             now = now,
             zone = currentZone,
             time = current.reminderTime,
-            days = current.reminderDays,
+            days = dailyDays,
         )
         scheduleOrCancel(ACTION_DAILY_REMINDER, REQ_DAILY, dailyAt, currentZone)
 

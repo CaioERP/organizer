@@ -221,3 +221,81 @@ interface TagDao {
     @Query("DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tagId FROM item_tags)")
     suspend fun deleteOrphanTags()
 }
+
+data class ReminderLogWithTitle(
+    val id: Long,
+    val reminderId: Long,
+    val dueEpochDay: Long,
+    val action: ReminderAction,
+    val actionEpochDay: Long,
+    val at: Long,
+    val title: String,
+)
+
+@Dao
+interface ReminderDao {
+    @Query("SELECT * FROM reminders ORDER BY nextDueEpochDay IS NULL ASC, nextDueEpochDay ASC, minuteOfDay ASC, id ASC")
+    fun observeAll(): Flow<List<ReminderEntity>>
+
+    @Query("SELECT * FROM reminders ORDER BY id ASC")
+    suspend fun getAll(): List<ReminderEntity>
+
+    @Query("SELECT * FROM reminders WHERE nextDueEpochDay IS NOT NULL AND nextDueEpochDay <= :todayEpochDay ORDER BY nextDueEpochDay ASC, minuteOfDay ASC, id ASC")
+    fun observeDueOrOverdue(todayEpochDay: Long): Flow<List<ReminderEntity>>
+
+    @Query("SELECT * FROM reminders WHERE id = :id")
+    suspend fun get(id: Long): ReminderEntity?
+
+    @Query("SELECT COUNT(*) FROM reminders WHERE nextDueEpochDay IS NOT NULL AND minuteOfDay IS NULL")
+    suspend fun countActiveUntimed(): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(reminder: ReminderEntity): Long
+
+    @Update
+    suspend fun update(reminder: ReminderEntity)
+
+    @Delete
+    suspend fun delete(reminder: ReminderEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertLog(log: ReminderLogEntity): Long
+
+    @Query(
+        "SELECT l.id, l.reminderId, l.dueEpochDay, l.action, l.actionEpochDay, l.at, r.title " +
+            "FROM reminder_logs l INNER JOIN reminders r ON l.reminderId = r.id " +
+            "WHERE l.actionEpochDay = :epochDay ORDER BY l.at DESC, l.id DESC",
+    )
+    suspend fun logsWithTitleOn(epochDay: Long): List<ReminderLogWithTitle>
+
+    @Query(
+        "SELECT l.id, l.reminderId, l.dueEpochDay, l.action, l.actionEpochDay, l.at, r.title " +
+            "FROM reminder_logs l INNER JOIN reminders r ON l.reminderId = r.id " +
+            "WHERE l.actionEpochDay = :epochDay ORDER BY l.at DESC, l.id DESC",
+    )
+    fun observeLogsWithTitleOn(epochDay: Long): Flow<List<ReminderLogWithTitle>>
+}
+
+@Dao
+interface ImportantDateDao {
+    @Query("SELECT * FROM important_dates ORDER BY month ASC, day ASC, id ASC")
+    fun observeAll(): Flow<List<ImportantDateEntity>>
+
+    @Query("SELECT * FROM important_dates ORDER BY month ASC, day ASC, id ASC")
+    suspend fun getAll(): List<ImportantDateEntity>
+
+    @Query("SELECT * FROM important_dates WHERE id = :id")
+    suspend fun get(id: Long): ImportantDateEntity?
+
+    @Query("SELECT COUNT(*) FROM important_dates")
+    suspend fun countAll(): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(date: ImportantDateEntity): Long
+
+    @Update
+    suspend fun update(date: ImportantDateEntity)
+
+    @Delete
+    suspend fun delete(date: ImportantDateEntity)
+}

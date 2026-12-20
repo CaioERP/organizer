@@ -16,10 +16,12 @@ class ReminderReceiver : BroadcastReceiver() {
         val app = context.applicationContext as? App ?: return
         val targetEpochDay = intent.getLongExtra(ReminderScheduler.EXTRA_TARGET_EPOCH_DAY, Long.MIN_VALUE)
             .takeIf { it != Long.MIN_VALUE }
+        val reminderId = intent.getLongExtra(BrainReminderScheduler.EXTRA_REMINDER_ID, -1L)
+            .takeIf { it > 0L }
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                handleAction(context.applicationContext, app.container, action, targetEpochDay)
+                handleAction(context.applicationContext, app.container, action, targetEpochDay, reminderId)
             } finally {
                 pendingResult.finish()
             }
@@ -32,19 +34,46 @@ class ReminderReceiver : BroadcastReceiver() {
             container: AppContainer,
             action: String,
             targetEpochDay: Long? = null,
+            reminderId: Long? = null,
         ) {
-            if (
-                action != ReminderScheduler.ACTION_DAILY_REMINDER &&
-                action != ReminderScheduler.ACTION_RESCUE_REMINDER
-            ) {
-                return
-            }
+            val known = action == ReminderScheduler.ACTION_DAILY_REMINDER ||
+                action == ReminderScheduler.ACTION_RESCUE_REMINDER ||
+                action == BrainReminderScheduler.ACTION_BRAIN_TIMED ||
+                action == BrainReminderScheduler.ACTION_BRAIN_DONE ||
+                action == BrainReminderScheduler.ACTION_BRAIN_SKIP
+            if (!known) return
 
             try {
                 val currentSettings = container.settings.settings.first()
                 if (!currentSettings.onboardingDone) return
 
                 val today = container.logicalDay.today()
+                when (action) {
+                    BrainReminderScheduler.ACTION_BRAIN_DONE -> {
+                        if (reminderId != null) {
+                            container.brainReminders.markDone(reminderId)
+                            NotificationHelper.cancelBrainTimedNotification(context, reminderId)
+                        }
+                        return
+                    }
+                    BrainReminderScheduler.ACTION_BRAIN_SKIP -> {
+                        if (reminderId != null) {
+                            container.brainReminders.skip(reminderId)
+                            NotificationHelper.cancelBrainTimedNotification(context, reminderId)
+                        }
+                        return
+                    }
+                    BrainReminderScheduler.ACTION_BRAIN_TIMED -> {
+                        if (targetEpochDay != null && targetEpochDay != today.toEpochDay()) return
+                        val reminder = reminderId?.let { container.brainReminders.getReminder(it) } ?: return
+                        val dueEpoch = reminder.nextDueEpochDay ?: return
+                        if (dueEpoch <= today.toEpochDay()) {
+                            NotificationHelper.showBrainTimedReminder(context, reminder)
+                        }
+                        return
+                    }
+                }
+
                 // A delayed (inexact) alarm can land after the 04:00 rollover: never notify about another day.
                 if (targetEpochDay != null && targetEpochDay != today.toEpochDay()) return
                 val dayState = container.checkIns.observeDay(today).first()
@@ -52,10 +81,26 @@ class ReminderReceiver : BroadcastReceiver() {
 
                 when (action) {
                     ReminderScheduler.ACTION_DAILY_REMINDER -> {
-                        if (!ReminderPlanner.dailyAppliesTo(currentSettings, today)) return
-                        if (ReminderPlanner.shouldNotifyDaily(dayState.completed, dayState.paused, hasCategories)) {
+                        val untimedDue = container.brainReminders.observeDueOrOverdue(today).first()
+                            .filter { it.time == null }
+                        val datesInWindow = container.brainReminders.observeDatesInAlertWindow(today).first()
+                        val summaryLines = untimedDue.map { it.title } + datesInWindow.map { it.title }
+                        val checkInShouldNotify = ReminderPlanner.dailyAppliesTo(currentSettings, today) &&
+                            ReminderPlanner.shouldNotifyDaily(dayState.completed, dayState.paused, hasCategories)
+                        if (checkInShouldNotify) {
                             val streak = container.streaks.summary().checkIn.current
-                            NotificationHelper.showDailyCheckIn(context, today.toEpochDay(), streak)
+                            NotificationHelper.showDailyCheckIn(
+                                context = context,
+                                epochDay = today.toEpochDay(),
+                                currentStreak = streak,
+                                extraSummaryCount = summaryLines.size,
+                            )
+                        } else if (summaryLines.isNotEmpty()) {
+                            NotificationHelper.showBrainDailySummary(
+                                context = context,
+                                epochDay = today.toEpochDay(),
+                                lines = summaryLines,
+                            )
                         }
                     }
                     ReminderScheduler.ACTION_RESCUE_REMINDER -> {
