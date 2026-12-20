@@ -10,6 +10,8 @@ import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.net.HttpLinkTitleFetcher
 import com.personalorganizer.data.net.LinkTitleFetcher
 import com.personalorganizer.data.photos.PhotoStore
+import com.personalorganizer.data.repo.BrainSearch
+import com.personalorganizer.data.repo.BrainSearchSource
 import com.personalorganizer.data.repo.CategoryRepository
 import com.personalorganizer.data.repo.CheckInRepository
 import com.personalorganizer.data.repo.DayMarkerSource
@@ -21,6 +23,7 @@ import com.personalorganizer.data.repo.OnThisDayRepository
 import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.repo.TaskRepository
+import com.personalorganizer.data.repo.defaultBrainSearchSources
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.data.settings.settingsDataStore
 import kotlinx.coroutines.CoroutineScope
@@ -54,5 +57,8 @@ open class AppContainer(
     val notes: NoteRepository = NoteRepository(db, photoStore, tags, logicalDay)
     val links: LinkRepository = LinkRepository(db, tags, linkTitleFetcher, appScope, logicalDay)
     val tasks: TaskRepository = TaskRepository(db, tags, logicalDay)
+    val brainSearchSources: MutableList<BrainSearchSource> =
+        defaultBrainSearchSources(notes, links, tasks).toMutableList()
+    val brainSearch: BrainSearch = BrainSearch { brainSearchSources }
     open val reminders: ReminderScheduling = ReminderScheduler(appContext, clock, zone, settings)
 }

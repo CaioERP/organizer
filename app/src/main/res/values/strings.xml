@@ -239,4 +239,21 @@
     <string name="tasks_section_completed">Concluídas</string>
     <string name="tasks_empty">Nenhuma tarefa por aqui ainda.</string>
     <string name="tasks_none_pending">Nenhuma tarefa pendente.</string>
+
+    <!-- Brain: Feed, Search & Quick Capture -->
+    <string name="brain_search_placeholder">Buscar em tudo</string>
+    <string name="brain_search_clear_cd">Limpar busca</string>
+    <string name="brain_search_empty">Nenhum resultado encontrado.</string>
+    <string name="brain_feed_empty">Nada salvo por aqui ainda.</string>
+    <string name="brain_day_yesterday">Ontem</string>
+    <string name="link_mark_read_action">Marcar lido</string>
+    <string name="link_status_read_action">Lido ✓</string>
+    <string name="quick_capture_fab_cd">Adicionar</string>
+    <string name="quick_capture_title">Adicionar</string>
+    <string name="quick_capture_note">Nota</string>
+    <string name="quick_capture_note_desc">Texto simples e fotos</string>
+    <string name="quick_capture_link">Link</string>
+    <string name="quick_capture_link_desc">Guardar endereço para ler depois</string>
+    <string name="quick_capture_task">Tarefa</string>
+    <string name="quick_capture_task_desc">Algo para fazer sem data fixa</string>
 </resources>

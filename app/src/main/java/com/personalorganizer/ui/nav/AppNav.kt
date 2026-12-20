@@ -46,6 +46,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.feature.brain.BrainScreen
 import com.personalorganizer.feature.brain.links.LinkEditorScreen
 import com.personalorganizer.feature.brain.notes.NoteEditorScreen
 import com.personalorganizer.feature.brain.notes.PhotoViewerScreen
@@ -59,7 +60,6 @@ import com.personalorganizer.feature.onboarding.OnboardingScreen
 import com.personalorganizer.feature.progress.ProgressScreen
 import com.personalorganizer.feature.settings.SettingsScreen
 import com.personalorganizer.feature.today.TodayScreen
-import com.personalorganizer.ui.common.Placeholder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -233,6 +233,12 @@ fun AppNav(
                     onOpenDay = { day ->
                         navController.navigate(DayRoute(day.toEpochDay()))
                     },
+                    onNewNote = {
+                        navController.navigate(NoteEditorRoute())
+                    },
+                    onNewLink = {
+                        navController.navigate(LinkEditorRoute())
+                    },
                 )
             }
             composable<DaysRoute> {
@@ -274,7 +280,13 @@ fun AppNav(
                 )
             }
             composable<BrainRoute> {
-                Placeholder(text = stringResource(R.string.coming_soon))
+                BrainScreen(
+                    container = container,
+                    onNewNote = { navController.navigate(NoteEditorRoute()) },
+                    onOpenNote = { noteId -> navController.navigate(NoteEditorRoute(id = noteId)) },
+                    onNewLink = { navController.navigate(LinkEditorRoute()) },
+                    onEditLink = { linkId -> navController.navigate(LinkEditorRoute(id = linkId)) },
+                )
             }
             composable<ProgressRoute> {
                 ProgressScreen(container = container)

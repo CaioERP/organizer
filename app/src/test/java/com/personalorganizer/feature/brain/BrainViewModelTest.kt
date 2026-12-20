@@ -1,0 +1,147 @@
+package com.personalorganizer.feature.brain
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.db.LinkStatus
+import com.personalorganizer.data.net.LinkTitleFetcher
+import com.personalorganizer.data.photos.PhotoStore
+import com.personalorganizer.data.repo.BrainSearch
+import com.personalorganizer.data.repo.LinkRepository
+import com.personalorganizer.data.repo.NoteRepository
+import com.personalorganizer.data.repo.TagRepository
+import com.personalorganizer.data.repo.TaskRepository
+import com.personalorganizer.data.repo.defaultBrainSearchSources
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class BrainViewModelTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private val sp = ZoneId.of("America/Sao_Paulo")
+    private lateinit var db: AppDatabase
+    private lateinit var bgScope: CoroutineScope
+    private lateinit var logicalDay: LogicalDay
+    private lateinit var tags: TagRepository
+    private lateinit var notes: NoteRepository
+    private lateinit var links: LinkRepository
+    private lateinit var tasks: TaskRepository
+    private lateinit var search: BrainSearch
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val clock = Clock.fixed(LocalDateTime.of(2026, 12, 19, 12, 0).atZone(sp).toInstant(), sp)
+        logicalDay = LogicalDay(clock) { sp }
+        tags = TagRepository(db)
+        notes = NoteRepository(db, PhotoStore(File(tempFolder.root, "photos")), tags, logicalDay)
+        val noOpFetcher = object : LinkTitleFetcher {
+            override suspend fun fetch(url: String): String? = null
+        }
+        links = LinkRepository(db, tags, noOpFetcher, bgScope, logicalDay)
+        tasks = TaskRepository(db, tags, logicalDay)
+        val sources = defaultBrainSearchSources(notes, links, tasks)
+        search = BrainSearch { sources }
+    }
+
+    @After
+    fun tearDown() {
+        bgScope.cancel()
+        db.close()
+        Dispatchers.resetMain()
+    }
+
+    private fun createVm() = BrainViewModel(
+        notes = notes,
+        links = links,
+        tasks = tasks,
+        tags = tags,
+        search = search,
+        logicalDay = logicalDay,
+    )
+
+    @Test
+    fun allFeed_groupsByDayDesc() = runBlocking {
+        val dec17 = LocalDate.of(2026, 12, 17)
+        val dec19 = LocalDate.of(2026, 12, 19)
+        notes.save(null, dec17, "Antiga", "Corpo", emptyList())
+        links.save(null, dec19, "https://example.com", "Recente", "Desc", emptyList())
+
+        val vm = createVm()
+        val state = withTimeout(5_000) { vm.state.first { it.feed.size == 2 } }
+
+        assertEquals(listOf(dec19, dec17), state.feed.map { it.first })
+    }
+
+    @Test
+    fun linksFilter_defaultsToToRead() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        links.save(null, day, "https://a.com", "Para ler", "Desc", emptyList())
+        val readId = links.save(null, day, "https://b.com", "Já lido", "Desc", emptyList())
+        links.setStatus(readId, LinkStatus.READ)
+
+        val vm = createVm()
+        vm.setFilter(BrainFilter.LINKS)
+
+        val state = withTimeout(5_000) {
+            vm.state.first { it.filter == BrainFilter.LINKS && it.feed.isNotEmpty() }
+        }
+        assertEquals(LinkFilter.TO_READ, state.linkFilter)
+        val items = state.feed.flatMap { it.second }
+        assertEquals(1, items.size)
+        assertEquals("Para ler", (items.single() as BrainItem.LinkItem).link.title)
+    }
+
+    @Test
+    fun query_overridesFilter() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        notes.save(null, day, "Receita secreta", "Bolo de cenoura", emptyList())
+        links.save(null, day, "https://other.com", "Outro assunto", "Nada", emptyList())
+
+        val vm = createVm()
+        vm.setFilter(BrainFilter.LINKS)
+        vm.setQuery("cenoura")
+
+        val state = withTimeout(5_000) {
+            vm.state.first {
+                it.query == "cenoura" &&
+                    it.feed.flatMap { g -> g.second }.any { item -> item is BrainItem.NoteItem }
+            }
+        }
+        val items = state.feed.flatMap { it.second }
+        assertEquals(1, items.size)
+        assertEquals("Receita secreta", (items.single() as BrainItem.NoteItem).note.title)
+    }
+}

@@ -31,6 +31,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,8 +54,14 @@ import com.personalorganizer.data.repo.HabitStreak
 import com.personalorganizer.data.repo.OnThisDay
 import com.personalorganizer.data.repo.OnThisDayKind
 import com.personalorganizer.domain.streak.StreakUnit
+import com.personalorganizer.feature.brain.QuickAddFab
+import com.personalorganizer.feature.brain.QuickCaptureSheet
+import com.personalorganizer.feature.brain.tasks.TaskEditorSheet
 import com.personalorganizer.feature.checkin.questions.MoodFace
 import com.personalorganizer.ui.theme.Palette
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.Locale
 
@@ -67,6 +74,8 @@ fun TodayScreen(
     onOpenCategories: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenDay: (LocalDate) -> Unit = {},
+    onNewNote: () -> Unit = {},
+    onNewLink: () -> Unit = {},
 ) {
     val vm: TodayViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
@@ -85,6 +94,10 @@ fun TodayScreen(
         vm.refreshToday()
     }
     val state by vm.state.collectAsState()
+    val allTags by container.tags.observeAll().collectAsState(initial = emptyList())
+    val coroutineScope = rememberCoroutineScope()
+    var showQuickCapture by remember { mutableStateOf(false) }
+    var showTaskSheet by remember { mutableStateOf(false) }
 
     TodayContent(
         state = state,
@@ -93,7 +106,33 @@ fun TodayScreen(
         onOpenSettings = onOpenSettings,
         onOpenDay = onOpenDay,
         onSetPaused = vm::setPaused,
+        onQuickAdd = { showQuickCapture = true },
     )
+
+    if (showQuickCapture) {
+        QuickCaptureSheet(
+            onDismiss = { showQuickCapture = false },
+            onNewNote = onNewNote,
+            onNewLink = onNewLink,
+            onNewTask = { showTaskSheet = true },
+        )
+    }
+
+    if (showTaskSheet) {
+        TaskEditorSheet(
+            editingTask = null,
+            availableTags = allTags.map { it.name },
+            onDismiss = { showTaskSheet = false },
+            onSave = { id, title, note, important, tags ->
+                showTaskSheet = false
+                coroutineScope.launch {
+                    withContext(NonCancellable) {
+                        container.tasks.save(id, title, note, important, tags)
+                    }
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -104,17 +143,22 @@ fun TodayContent(
     onSetPaused: (Boolean) -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenDay: (LocalDate) -> Unit = {},
+    onQuickAdd: (() -> Unit)? = null,
 ) {
     val settingsCd = stringResource(R.string.today_settings_cd)
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .statusBarsPadding(),
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 84.dp),
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -188,6 +232,16 @@ fun TodayContent(
             OnThisDayCard(
                 onThisDay = memory,
                 onClick = { onOpenDay(memory.day) },
+            )
+        }
+        }
+
+        if (onQuickAdd != null) {
+            QuickAddFab(
+                onClick = onQuickAdd,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = 18.dp),
             )
         }
     }

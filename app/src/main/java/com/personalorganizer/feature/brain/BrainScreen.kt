@@ -1,0 +1,379 @@
+package com.personalorganizer.feature.brain
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.personalorganizer.AppContainer
+import com.personalorganizer.R
+import com.personalorganizer.data.repo.Link
+import com.personalorganizer.data.repo.TaskItem
+import com.personalorganizer.feature.brain.tasks.TaskEditorSheet
+import com.personalorganizer.feature.brain.tasks.TasksList
+import com.personalorganizer.feature.today.formatLongDate
+import java.time.LocalDate
+
+@Composable
+fun BrainScreen(
+    container: AppContainer,
+    onNewNote: () -> Unit,
+    onOpenNote: (Long) -> Unit,
+    onNewLink: () -> Unit,
+    onEditLink: (Long) -> Unit,
+) {
+    val vm: BrainViewModel = viewModel(
+        factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return BrainViewModel(
+                    notes = container.notes,
+                    links = container.links,
+                    tasks = container.tasks,
+                    tags = container.tags,
+                    search = container.brainSearch,
+                    logicalDay = container.logicalDay,
+                ) as T
+            }
+        },
+    )
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        vm.refreshToday()
+    }
+    val state by vm.state.collectAsState()
+    var showQuickCapture by remember { mutableStateOf(false) }
+    var showTaskSheet by remember { mutableStateOf(false) }
+    var editingTask by remember { mutableStateOf<TaskItem?>(null) }
+
+    BrainContent(
+        state = state,
+        onSelectFilter = vm::setFilter,
+        onSelectLinkFilter = vm::setLinkFilter,
+        onQueryChange = vm::setQuery,
+        onOpenNote = onOpenNote,
+        onOpenLink = { link -> openUrlExternally(container.appContext, link.url) },
+        onEditLink = onEditLink,
+        onToggleLinkStatus = vm::toggleLinkStatus,
+        onToggleTaskComplete = vm::toggleTaskComplete,
+        onEditTask = { task ->
+            editingTask = task
+            showTaskSheet = true
+        },
+        onQuickAdd = { showQuickCapture = true },
+    )
+
+    if (showQuickCapture) {
+        QuickCaptureSheet(
+            onDismiss = { showQuickCapture = false },
+            onNewNote = onNewNote,
+            onNewLink = onNewLink,
+            onNewTask = {
+                editingTask = null
+                showTaskSheet = true
+            },
+        )
+    }
+
+    if (showTaskSheet) {
+        TaskEditorSheet(
+            editingTask = editingTask,
+            availableTags = state.availableTags,
+            onDismiss = {
+                showTaskSheet = false
+                editingTask = null
+            },
+            onSave = { id, title, note, important, tags ->
+                vm.saveTask(id, title, note, important, tags)
+                showTaskSheet = false
+                editingTask = null
+            },
+            onDelete = { id ->
+                vm.deleteTask(id)
+                showTaskSheet = false
+                editingTask = null
+            },
+        )
+    }
+}
+
+@Composable
+fun BrainContent(
+    state: BrainUiState,
+    onSelectFilter: (BrainFilter) -> Unit,
+    onSelectLinkFilter: (LinkFilter) -> Unit,
+    onQueryChange: (String) -> Unit,
+    onOpenNote: (Long) -> Unit,
+    onOpenLink: (Link) -> Unit,
+    onEditLink: (Long) -> Unit,
+    onToggleLinkStatus: (Link) -> Unit,
+    onToggleTaskComplete: (TaskItem) -> Unit,
+    onEditTask: (TaskItem) -> Unit,
+    onQuickAdd: () -> Unit,
+) {
+    val clearSearchCd = stringResource(R.string.brain_search_clear_cd)
+    val isSearching = state.query.isNotBlank()
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp),
+        ) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.brain_title),
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = onQueryChange,
+                placeholder = { Text(stringResource(R.string.brain_search_placeholder)) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedBorderColor = MaterialTheme.colorScheme.outline,
+                ),
+                trailingIcon = if (isSearching) {
+                    {
+                        Text(
+                            text = "✕",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .semantics { contentDescription = clearSearchCd }
+                                .clickable { onQueryChange("") }
+                                .padding(8.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BrainFilter.entries.forEach { filter ->
+                    val selected = !isSearching && state.filter == filter
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        border = BorderStroke(
+                            1.5.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { onSelectFilter(filter) },
+                    ) {
+                        Text(
+                            text = filter.label,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            ),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onBackground
+                            },
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                        )
+                    }
+                }
+            }
+
+            if (!isSearching && state.filter == BrainFilter.LINKS) {
+                Spacer(modifier = Modifier.height(10.dp))
+                LinkStatusSubfilter(
+                    selected = state.linkFilter,
+                    onSelect = onSelectLinkFilter,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            if (!isSearching && state.filter == BrainFilter.TASKS) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 84.dp),
+                ) {
+                    item {
+                        TasksList(
+                            pending = state.pendingTasks,
+                            completed = state.completedTasks,
+                            onToggleComplete = onToggleTaskComplete,
+                            onEdit = onEditTask,
+                        )
+                    }
+                }
+            } else if (state.feed.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (isSearching) R.string.brain_search_empty else R.string.brain_feed_empty,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 84.dp),
+                ) {
+                    state.feed.forEach { (day, items) ->
+                        item(key = "hdr_${day.toEpochDay()}") {
+                            Text(
+                                text = formatBrainDayHeader(day, state.today),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
+                            )
+                        }
+                        itemsIndexed(
+                            items = items,
+                            key = { _, item -> brainItemKey(item) },
+                        ) { idx, item ->
+                            BrainItemRow(
+                                item = item,
+                                onOpenNote = onOpenNote,
+                                onOpenLink = onOpenLink,
+                                onEditLink = onEditLink,
+                                onToggleLinkStatus = onToggleLinkStatus,
+                                onEditTask = onEditTask,
+                                showLinkStatusAction = !isSearching && state.filter == BrainFilter.LINKS,
+                            )
+                            if (idx < items.lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        QuickAddFab(
+            onClick = onQuickAdd,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = 18.dp),
+        )
+    }
+}
+
+@Composable
+private fun LinkStatusSubfilter(
+    selected: LinkFilter,
+    onSelect: (LinkFilter) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(3.dp),
+    ) {
+        LinkFilter.entries.forEach { option ->
+            val isSelected = option == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (isSelected) MaterialTheme.colorScheme.background else Color.Transparent)
+                    .clickable { onSelect(option) }
+                    .padding(vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = option.label,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                    ),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.onBackground
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun formatBrainDayHeader(day: LocalDate, today: LocalDate): String = when (day) {
+    LocalDate.MIN -> stringResource(R.string.tasks_section_pending)
+    today -> stringResource(R.string.today_title)
+    today.minusDays(1) -> stringResource(R.string.brain_day_yesterday)
+    else -> formatLongDate(day)
+}
+
+private fun brainItemKey(item: BrainItem): String = when (item) {
+    is BrainItem.NoteItem -> "note_${item.note.id}"
+    is BrainItem.LinkItem -> "link_${item.link.id}"
+    is BrainItem.TaskDone -> "task_${item.task.id}"
+}

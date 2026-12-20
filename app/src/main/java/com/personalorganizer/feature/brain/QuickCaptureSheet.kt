@@ -1,0 +1,435 @@
+package com.personalorganizer.feature.brain
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.personalorganizer.R
+import com.personalorganizer.core.text.domainOf
+import com.personalorganizer.data.db.LinkStatus
+import com.personalorganizer.data.repo.Link
+import com.personalorganizer.data.repo.Note
+import com.personalorganizer.data.repo.TaskItem
+import com.personalorganizer.ui.theme.Palette
+
+private val NoteBadgeText = Color(0xFFA46A00)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuickCaptureSheet(
+    onDismiss: () -> Unit,
+    onNewNote: () -> Unit,
+    onNewLink: () -> Unit,
+    onNewTask: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.quick_capture_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+            QuickCaptureOption(
+                badge = "N",
+                badgeBg = Palette.selectedBg,
+                badgeFg = NoteBadgeText,
+                title = stringResource(R.string.quick_capture_note),
+                subtitle = stringResource(R.string.quick_capture_note_desc),
+                onClick = {
+                    onDismiss()
+                    onNewNote()
+                },
+            )
+            QuickCaptureOption(
+                badge = "L",
+                badgeBg = Palette.waterBg,
+                badgeFg = Palette.water,
+                title = stringResource(R.string.quick_capture_link),
+                subtitle = stringResource(R.string.quick_capture_link_desc),
+                onClick = {
+                    onDismiss()
+                    onNewLink()
+                },
+            )
+            QuickCaptureOption(
+                badge = "✓",
+                badgeBg = Palette.moveBg,
+                badgeFg = Palette.move,
+                title = stringResource(R.string.quick_capture_task),
+                subtitle = stringResource(R.string.quick_capture_task_desc),
+                onClick = {
+                    onDismiss()
+                    onNewTask()
+                },
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun QuickCaptureOption(
+    badge: String,
+    badgeBg: Color,
+    badgeFg: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ItemBadge(text = badge, background = badgeBg, foreground = badgeFg)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun QuickAddFab(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cd = stringResource(R.string.quick_capture_fab_cd)
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = Palette.mood[4],
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .size(54.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .semantics { contentDescription = cd }
+            .clickable(onClick = onClick),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = "+",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                color = Palette.ink,
+            )
+        }
+    }
+}
+
+@Composable
+fun ItemBadge(
+    text: String,
+    background: Color,
+    foreground: Color,
+) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = foreground,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
+fun BrainItemRow(
+    item: BrainItem,
+    onOpenNote: (Long) -> Unit,
+    onOpenLink: (Link) -> Unit,
+    onEditLink: ((Long) -> Unit)? = null,
+    onToggleLinkStatus: ((Link) -> Unit)? = null,
+    onEditTask: ((TaskItem) -> Unit)? = null,
+    showLinkStatusAction: Boolean = false,
+) {
+    when (item) {
+        is BrainItem.NoteItem -> NoteRowContent(
+            note = item.note,
+            onClick = { onOpenNote(item.note.id) },
+        )
+        is BrainItem.LinkItem -> LinkRowContent(
+            link = item.link,
+            onClick = { onOpenLink(item.link) },
+            onLongClick = onEditLink?.let { cb -> { cb(item.link.id) } },
+            onToggleStatus = if (showLinkStatusAction) {
+                onToggleLinkStatus?.let { cb -> { cb(item.link) } }
+            } else {
+                null
+            },
+        )
+        is BrainItem.TaskDone -> TaskDoneRowContent(
+            task = item.task,
+            onClick = onEditTask?.let { cb -> { cb(item.task) } },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NoteRowContent(
+    note: Note,
+    onClick: () -> Unit,
+) {
+    val displayTitle = note.title?.takeIf { it.isNotBlank() }
+        ?: note.body.lineSequence().firstOrNull { it.isNotBlank() }
+        ?: formatPhotoCount(note.photos.size)
+    val subtitle = when {
+        !note.title.isNullOrBlank() && note.body.isNotBlank() -> note.body.replace('\n', ' ').trim()
+        note.photos.isNotEmpty() && note.body.isNotBlank() -> formatPhotoCount(note.photos.size)
+        !note.title.isNullOrBlank() && note.photos.isNotEmpty() -> formatPhotoCount(note.photos.size)
+        else -> null
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        ItemBadge(text = "N", background = Palette.selectedBg, foreground = NoteBadgeText)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = displayTitle,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            if (note.tags.isNotEmpty()) {
+                TagsInlineRow(tags = note.tags)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun LinkRowContent(
+    link: Link,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    onToggleStatus: (() -> Unit)?,
+) {
+    val domain = domainOf(link.url)
+    val displayTitle = link.title?.takeIf { it.isNotBlank() } ?: domain
+    val subtitle = link.description.takeIf { it.isNotBlank() }
+        ?: if (!link.title.isNullOrBlank()) domain else null
+
+    val rowMod = if (onLongClick != null) {
+        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(rowMod)
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        ItemBadge(text = "L", background = Palette.waterBg, foreground = Palette.water)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = displayTitle,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            if (link.tags.isNotEmpty()) {
+                TagsInlineRow(tags = link.tags)
+            }
+        }
+        if (onToggleStatus != null) {
+            val isRead = link.status == LinkStatus.READ
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (isRead) Palette.moveBg else MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onToggleStatus),
+            ) {
+                Text(
+                    text = stringResource(if (isRead) R.string.link_status_read_action else R.string.link_mark_read_action),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (isRead) Palette.move else MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TaskDoneRowContent(
+    task: TaskItem,
+    onClick: (() -> Unit)?,
+) {
+    val isCompleted = task.completedDay != null
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        ItemBadge(
+            text = if (isCompleted) "✓" else "○",
+            background = if (isCompleted) Palette.moveBg else MaterialTheme.colorScheme.surfaceVariant,
+            foreground = if (isCompleted) Palette.move else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = task.title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!task.note.isNullOrBlank()) {
+                Text(
+                    text = task.note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            if (task.tags.isNotEmpty()) {
+                TagsInlineRow(tags = task.tags)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TagsInlineRow(tags: List<String>) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.padding(top = 5.dp),
+    ) {
+        tags.forEach { tag ->
+            Text(
+                text = tag,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+private fun formatPhotoCount(count: Int): String = when (count) {
+    0 -> "Nota"
+    1 -> "1 foto"
+    else -> "$count fotos"
+}
+
+fun openUrlExternally(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        context.startActivity(intent)
+    } catch (_: Throwable) {
+    }
+}
