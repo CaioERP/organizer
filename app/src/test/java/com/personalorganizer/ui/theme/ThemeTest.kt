@@ -40,6 +40,7 @@ class ThemeTest {
         assertTrue(wcagContrast(DarkOrganizerColors.ink, DarkOrganizerColors.paper) >= 4.5)
         assertTrue(wcagContrast(DarkOrganizerColors.ink, DarkOrganizerColors.wash) >= 4.5)
         assertTrue(wcagContrast(DarkOrganizerColors.soft, DarkOrganizerColors.paper) >= 4.5)
+        assertTrue(wcagContrast(DarkOrganizerColors.noteBadgeText, DarkOrganizerColors.selectedBg) >= 4.5)
     }
 
     @Test
@@ -78,5 +79,21 @@ class ThemeTest {
             .toList()
 
         assertEquals(emptyList(), offenders, "Direct Palette.* usages found outside ui/theme/")
+    }
+
+    @Test
+    fun contentColorOn_picksContrastingContentForLightAndDarkAccents() {
+        assertEquals(Color(0xFF17152B), contentColorOn(Color(0xFFF2C94C)))
+        assertEquals(Color(0xFF17152B), contentColorOn(Color(0xFFFFA94D)))
+        assertEquals(Color.White, contentColorOn(Color(0xFF5B6194)))
+        assertEquals(Color.White, contentColorOn(Color(0xFF17152B)))
+
+        (LightOrganizerColors.category + DarkOrganizerColors.category).forEach { accent ->
+            val fg = contentColorOn(accent)
+            assertTrue(
+                wcagContrast(fg, accent) >= 4.4,
+                "Expected >= 4.4 contrast for $fg on $accent, got ${wcagContrast(fg, accent)}",
+            )
+        }
     }
 }

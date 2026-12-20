@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
+import com.personalorganizer.ui.theme.contentColorOn
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -72,7 +73,7 @@ fun YesDetailQuestion(
                     Text(
                         text = stringResource(R.string.checkin_yes),
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (yesSelected) Color.White else MaterialTheme.colorScheme.onBackground,
+                        color = if (yesSelected) contentColorOn(accentColor) else MaterialTheme.colorScheme.onBackground,
                     )
                 }
             }
@@ -199,7 +200,7 @@ private fun DetailChip(
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             ),
-            color = if (selected) Color.White else MaterialTheme.colorScheme.onBackground,
+            color = if (selected) contentColorOn(accentColor) else MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
         )
     }

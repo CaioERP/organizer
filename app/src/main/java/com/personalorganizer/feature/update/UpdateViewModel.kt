@@ -2,6 +2,7 @@ package com.personalorganizer.feature.update
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.personalorganizer.update.ApkVerificationException
 import com.personalorganizer.update.CheckResult
 import com.personalorganizer.update.ReleaseInfo
 import com.personalorganizer.update.TokenStore
@@ -25,7 +26,8 @@ sealed interface UpdateState {
 class UpdateViewModel(
     private val repo: UpdateRepository,
     private val installer: UpdateInstaller,
-    private val failureMessage: String = "Não foi possível baixar a atualização. Tente de novo.",
+    private val failureMessage: String,
+    private val verificationFailureMessage: String,
 ) : ViewModel() {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -56,6 +58,8 @@ class UpdateViewModel(
                     _state.value = UpdateState.Idle
                 }
                 throw e
+            } catch (_: ApkVerificationException) {
+                _state.value = UpdateState.Failed(verificationFailureMessage)
             } catch (_: Throwable) {
                 _state.value = UpdateState.Failed(failureMessage)
             }

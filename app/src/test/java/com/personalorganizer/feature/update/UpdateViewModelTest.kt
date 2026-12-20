@@ -94,6 +94,7 @@ class UpdateViewModelTest {
 
     private suspend fun createSetup(
         canInstall: () -> Boolean = { true },
+        verifyResult: Boolean = true,
         downloadHandler: suspend (File, (Float) -> Unit) -> Unit = { target, onProgress ->
             target.parentFile?.mkdirs()
             target.writeBytes(byteArrayOf(1, 2, 3))
@@ -124,7 +125,7 @@ class UpdateViewModelTest {
             },
             tokens = tokens,
             verifier = object : ApkVerifier {
-                override fun verify(apkFile: File) = true
+                override fun verify(apkFile: File) = verifyResult
             },
             sessionInstaller = object : ApkSessionInstaller {
                 override fun install(apkFile: File) {}
@@ -133,7 +134,12 @@ class UpdateViewModelTest {
             canInstallCheck = canInstall,
             openSettingsAction = { settingsOpened.add(true) },
         )
-        val vm = UpdateViewModel(repo, installer).also { createdVms.add(it) }
+        val vm = UpdateViewModel(
+            repo = repo,
+            installer = installer,
+            failureMessage = "Não foi possível baixar a atualização. Tente de novo.",
+            verificationFailureMessage = "A atualização baixada não é deste app ou não tem a mesma assinatura. Instalação cancelada.",
+        ).also { createdVms.add(it) }
         return Triple(vm, repo, settingsOpened)
     }
 
@@ -188,7 +194,21 @@ class UpdateViewModelTest {
 
         vm.start()
         val failed = assertIs<UpdateState.Failed>(vm.state.value)
-        assertTrue(failed.message.isNotBlank())
+        assertEquals("Não foi possível baixar a atualização. Tente de novo.", failed.message)
+    }
+
+    @Test
+    fun verificationFailure_showsDistinctMessage(): Unit = runBlocking {
+        val (vm, _, _) = createSetup(verifyResult = false)
+
+        vm.start()
+        val failed = withTimeout(5_000) {
+            vm.state.first { it is UpdateState.Failed }
+        } as UpdateState.Failed
+        assertEquals(
+            "A atualização baixada não é deste app ou não tem a mesma assinatura. Instalação cancelada.",
+            failed.message,
+        )
     }
 
     @Test

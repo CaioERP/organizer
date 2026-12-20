@@ -47,8 +47,6 @@ import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.theme.organizerColors
 
-private val NoteBadgeText = Color(0xFFA46A00)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickCaptureSheet(
@@ -82,7 +80,7 @@ fun QuickCaptureSheet(
             QuickCaptureOption(
                 badge = "N",
                 badgeBg = MaterialTheme.organizerColors.selectedBg,
-                badgeFg = NoteBadgeText,
+                badgeFg = MaterialTheme.organizerColors.noteBadgeText,
                 title = stringResource(R.string.quick_capture_note),
                 subtitle = stringResource(R.string.quick_capture_note_desc),
                 onClick = {
@@ -126,7 +124,7 @@ fun QuickCaptureSheet(
             QuickCaptureOption(
                 badge = "★",
                 badgeBg = MaterialTheme.organizerColors.selectedBg,
-                badgeFg = NoteBadgeText,
+                badgeFg = MaterialTheme.organizerColors.noteBadgeText,
                 title = stringResource(R.string.quick_capture_date),
                 subtitle = stringResource(R.string.quick_capture_date_desc),
                 onClick = {
@@ -300,7 +298,7 @@ fun BrainItemRow(
         is BrainItem.DateItem -> GenericBrainRow(
             badge = "★",
             badgeBg = MaterialTheme.organizerColors.selectedBg,
-            badgeFg = NoteBadgeText,
+            badgeFg = MaterialTheme.organizerColors.noteBadgeText,
             title = item.title,
             subtitle = item.subtitle,
         )
@@ -398,7 +396,7 @@ private fun NoteRowContent(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        ItemBadge(text = "N", background = MaterialTheme.organizerColors.selectedBg, foreground = NoteBadgeText)
+        ItemBadge(text = "N", background = MaterialTheme.organizerColors.selectedBg, foreground = MaterialTheme.organizerColors.noteBadgeText)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = displayTitle,

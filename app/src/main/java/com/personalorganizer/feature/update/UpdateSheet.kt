@@ -82,6 +82,7 @@ fun UpdateSheet(
 ) {
     val context = LocalContext.current
     val failureMsg = stringResource(R.string.update_download_failed)
+    val verificationFailureMsg = stringResource(R.string.update_verification_failed)
     val vm: UpdateViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -90,6 +91,7 @@ fun UpdateSheet(
                     repo = container.updates,
                     installer = container.updateInstaller,
                     failureMessage = failureMsg,
+                    verificationFailureMessage = verificationFailureMsg,
                 ) as T
             }
         },

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.personalorganizer.R
 import com.personalorganizer.domain.model.AnswerValue
+import com.personalorganizer.ui.theme.contentColorOn
 
 @Composable
 fun YesNoQuestion(
@@ -58,7 +59,7 @@ fun YesNoQuestion(
                 Text(
                     text = stringResource(R.string.checkin_yes),
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (yesSelected) Color.White else MaterialTheme.colorScheme.onBackground,
+                    color = if (yesSelected) contentColorOn(accentColor) else MaterialTheme.colorScheme.onBackground,
                 )
             }
         }

@@ -3,9 +3,13 @@ package com.personalorganizer.feature.today
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.AppContainer
 import com.personalorganizer.data.db.LinkStatus
 import com.personalorganizer.data.repo.DayState
 import com.personalorganizer.data.repo.DueReminder
@@ -30,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.time.LocalDate
 import kotlin.test.assertTrue
 
@@ -345,5 +350,30 @@ class TodayScreenTest {
             }
         }
         composeRule.onNodeWithText("Para hoje").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    fun quickCaptureDebt_opensDebtEditorSheet() {
+        val container = AppContainer(ApplicationProvider.getApplicationContext())
+        try {
+            composeRule.setContent {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    TodayScreen(
+                        container = container,
+                        onOpenCheckIn = {},
+                        onOpenCategories = {},
+                    )
+                }
+            }
+            composeRule.onNodeWithContentDescription("Adicionar").performClick()
+            composeRule.onNodeWithText("Acerto").performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Novo acerto").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Novo acerto").assertExists()
+        } finally {
+            container.db.close()
+        }
     }
 }

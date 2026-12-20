@@ -60,8 +60,6 @@ import com.personalorganizer.ui.theme.organizerColors
 import java.io.File
 import java.time.LocalDate
 
-private val DayNoteBadgeText = Color(0xFFA46A00)
-
 @Composable
 fun BrainDaySections(
     day: LocalDate,
@@ -330,7 +328,7 @@ fun BrainDaySectionsContent(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ItemBadge(text = "N", background = MaterialTheme.organizerColors.selectedBg, foreground = DayNoteBadgeText)
+                            ItemBadge(text = "N", background = MaterialTheme.organizerColors.selectedBg, foreground = MaterialTheme.organizerColors.noteBadgeText)
                             Text(
                                 text = stringResource(R.string.quick_capture_note),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
@@ -454,7 +452,7 @@ private fun DayNoteRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            ItemBadge(text = "N", background = MaterialTheme.organizerColors.selectedBg, foreground = DayNoteBadgeText)
+            ItemBadge(text = "N", background = MaterialTheme.organizerColors.selectedBg, foreground = MaterialTheme.organizerColors.noteBadgeText)
             Column(modifier = Modifier.weight(1f)) {
                 if (displayTitle != null) {
                     Text(

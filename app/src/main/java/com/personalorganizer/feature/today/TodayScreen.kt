@@ -198,6 +198,19 @@ fun TodayScreen(
         )
     }
 
+    if (showDebtSheet) {
+        DebtEditorSheet(
+            editingDebt = null,
+            knownPeople = openDebts.map { it.person },
+            today = state.today,
+            onDismiss = { showDebtSheet = false },
+            onSave = { id, direction, person, cents, desc, day ->
+                showDebtSheet = false
+                vm.saveDebt(id, direction, person, cents, desc, day)
+            },
+        )
+    }
+
     val targetUpdate = availableUpdate
     if (showUpdateSheet && targetUpdate != null) {
         UpdateSheet(

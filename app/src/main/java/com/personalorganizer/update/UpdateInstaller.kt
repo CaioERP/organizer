@@ -12,6 +12,8 @@ import android.provider.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
@@ -20,7 +22,11 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.UUID
 
 interface ApkDownloader {
     suspend fun download(url: String, token: String?, target: File, onProgress: (Float) -> Unit)
@@ -77,16 +83,54 @@ internal fun copyStreamWithLimit(
     }
 }
 
-internal fun signaturesMatch(installed: List<ByteArray>, archive: List<ByteArray>): Boolean {
-    if (installed.isEmpty() || archive.isEmpty()) return false
-    return installed.any { inst -> archive.any { arch -> inst.contentEquals(arch) } }
+internal data class SignerInfo(
+    val currentDigests: List<ByteArray>,
+    val historyDigests: List<ByteArray> = currentDigests,
+    val hasMultipleSigners: Boolean = currentDigests.size > 1,
+)
+
+private fun List<ByteArray>.toDigestSet(): Set<List<Byte>> = map { it.toList() }.toSet()
+
+internal fun signaturesMatch(installed: SignerInfo?, archive: SignerInfo?): Boolean {
+    if (installed == null || archive == null) return false
+    if (installed.currentDigests.isEmpty() || archive.currentDigests.isEmpty()) return false
+    if (installed.hasMultipleSigners || archive.hasMultipleSigners) {
+        return installed.currentDigests.toDigestSet() == archive.currentDigests.toDigestSet()
+    }
+    if (installed.currentDigests.size != 1 || archive.currentDigests.size != 1) return false
+    val installedCurrent = installed.currentDigests.single().toList()
+    return archive.historyDigests.any { it.toList() == installedCurrent }
 }
 
-class HttpApkDownloader(
+private fun URL.effectivePort(): Int = if (port != -1) port else defaultPort
+
+internal fun isSameOriginForAuth(current: URL, next: URL): Boolean =
+    current.protocol.equals(next.protocol, ignoreCase = true) &&
+        current.host.equals(next.host, ignoreCase = true) &&
+        current.effectivePort() == next.effectivePort()
+
+class HttpApkDownloader internal constructor(
     private val maxBytes: Long = MAX_APK_BYTES,
     private val connectTimeoutMs: Int = 15_000,
     private val readTimeoutMs: Int = 30_000,
+    private val openConnection: (URL) -> HttpURLConnection = { url ->
+        (url.openConnection() as? HttpURLConnection)
+            ?: throw IOException("Unable to open HTTP connection")
+    },
 ) : ApkDownloader {
+    constructor(
+        maxBytes: Long = MAX_APK_BYTES,
+        connectTimeoutMs: Int = 15_000,
+        readTimeoutMs: Int = 30_000,
+    ) : this(
+        maxBytes = maxBytes,
+        connectTimeoutMs = connectTimeoutMs,
+        readTimeoutMs = readTimeoutMs,
+        openConnection = { url ->
+            (url.openConnection() as? HttpURLConnection)
+                ?: throw IOException("Unable to open HTTP connection")
+        },
+    )
     override suspend fun download(
         url: String,
         token: String?,
@@ -115,12 +159,14 @@ class HttpApkDownloader(
         onProgress: (Float) -> Unit,
     ) {
         var currentUrl = URL(startUrl)
+        if (!currentUrl.protocol.equals("https", ignoreCase = true)) {
+            throw IOException("HTTPS is required")
+        }
         var sendAuth = !token.isNullOrBlank()
         var redirects = 0
 
         while (true) {
-            val conn = (currentUrl.openConnection() as? HttpURLConnection)
-                ?: throw IOException("Unable to open HTTP connection")
+            val conn = openConnection(currentUrl)
             try {
                 conn.instanceFollowRedirects = false
                 conn.connectTimeout = connectTimeoutMs
@@ -141,7 +187,10 @@ class HttpApkDownloader(
                     val location = conn.getHeaderField("Location")
                         ?: throw IOException("Redirect without Location")
                     val nextUrl = URL(currentUrl, location)
-                    if (!nextUrl.host.equals(currentUrl.host, ignoreCase = true)) {
+                    if (!nextUrl.protocol.equals("https", ignoreCase = true)) {
+                        throw IOException("HTTPS is required")
+                    }
+                    if (!isSameOriginForAuth(currentUrl, nextUrl)) {
                         sendAuth = false
                     }
                     currentUrl = nextUrl
@@ -186,8 +235,8 @@ class AndroidApkVerifier(private val context: Context) : ApkVerifier {
         val archive = getArchivePackageInfo(pm, apkFile.absolutePath) ?: return false
         if (archive.packageName != context.packageName) return false
 
-        val installedCerts = extractSignerDigests(installed)
-        val archiveCerts = extractSignerDigests(archive)
+        val installedCerts = extractSignerInfo(installed)
+        val archiveCerts = extractSignerInfo(archive)
         return signaturesMatch(installedCerts, archiveCerts)
     }
 
@@ -224,20 +273,41 @@ class AndroidApkVerifier(private val context: Context) : ApkVerifier {
     }
 
     @Suppress("DEPRECATION")
-    private fun extractSignerDigests(info: PackageInfo): List<ByteArray> {
-        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val signingInfo = info.signingInfo ?: return emptyList()
+    private fun extractSignerInfo(info: PackageInfo): SignerInfo? {
+        val digest = MessageDigest.getInstance("SHA-256")
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo ?: return null
+            val current = signingInfo.apkContentsSigners ?: return null
+            if (current.isEmpty()) return null
+            val currentDigests = current.map { digest.digest(it.toByteArray()) }
             if (signingInfo.hasMultipleSigners()) {
-                signingInfo.apkContentsSigners
+                SignerInfo(
+                    currentDigests = currentDigests,
+                    historyDigests = currentDigests,
+                    hasMultipleSigners = true,
+                )
             } else {
-                signingInfo.signingCertificateHistory
+                val history = if (signingInfo.hasPastSigningCertificates()) {
+                    signingInfo.signingCertificateHistory ?: current
+                } else {
+                    current
+                }
+                SignerInfo(
+                    currentDigests = currentDigests,
+                    historyDigests = history.map { digest.digest(it.toByteArray()) },
+                    hasMultipleSigners = false,
+                )
             }
         } else {
-            info.signatures
-        } ?: return emptyList()
-
-        val digest = MessageDigest.getInstance("SHA-256")
-        return signatures.map { sig -> digest.digest(sig.toByteArray()) }
+            val sigs = info.signatures ?: return null
+            if (sigs.isEmpty()) return null
+            val digests = sigs.map { digest.digest(it.toByteArray()) }
+            SignerInfo(
+                currentDigests = digests,
+                historyDigests = digests,
+                hasMultipleSigners = digests.size > 1,
+            )
+        }
     }
 }
 
@@ -314,27 +384,47 @@ class UpdateInstaller(
         },
     )
 
-    suspend fun downloadAndInstall(release: ReleaseInfo, onProgress: (Float) -> Unit) {
+    private val installMutex = Mutex()
+
+    suspend fun downloadAndInstall(release: ReleaseInfo, onProgress: (Float) -> Unit) = installMutex.withLock {
         val token = tokens.get()?.takeIf { it.isNotBlank() }
         val url = if (token != null) release.apkApiUrl else release.apkUrl
         val target = File(updatesDir, "update.apk")
+        val tempFile = File(updatesDir, "update-${UUID.randomUUID()}.apk.tmp")
 
         try {
-            downloader.download(url, token, target, onProgress)
+            downloader.download(url, token, tempFile, onProgress)
             val valid = withContext(Dispatchers.IO) {
-                verifier.verify(target)
+                verifier.verify(tempFile)
             }
             if (!valid) {
-                target.delete()
+                tempFile.delete()
                 throw ApkVerificationException()
             }
             withContext(Dispatchers.IO) {
+                updatesDir.mkdirs()
+                try {
+                    Files.move(
+                        tempFile.toPath(),
+                        target.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE,
+                    )
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(
+                        tempFile.toPath(),
+                        target.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                    )
+                }
                 sessionInstaller.install(target)
             }
         } catch (e: CancellationException) {
+            tempFile.delete()
             target.delete()
             throw e
         } catch (t: Throwable) {
+            tempFile.delete()
             target.delete()
             throw t
         }

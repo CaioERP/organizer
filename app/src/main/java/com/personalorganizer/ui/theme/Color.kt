@@ -3,6 +3,7 @@ package com.personalorganizer.ui.theme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 object Palette {
     val ink = Color(0xFF24213D)
@@ -54,6 +55,7 @@ data class OrganizerColors(
     val mood: List<Color>,
     val category: List<Color>,
     val onMood: Color,
+    val noteBadgeText: Color,
 )
 
 val LightOrganizerColors = OrganizerColors(
@@ -71,6 +73,7 @@ val LightOrganizerColors = OrganizerColors(
     mood = Palette.mood,
     category = Palette.category,
     onMood = Palette.ink,
+    noteBadgeText = Color(0xFFA46A00),
 )
 
 val DarkOrganizerColors = OrganizerColors(
@@ -103,6 +106,10 @@ val DarkOrganizerColors = OrganizerColors(
         Color(0xFF5EC4BA), // 7 verde-água
     ),
     onMood = Color(0xFF17152B),
+    noteBadgeText = Color(0xFFFFCA58),
 )
 
 val LocalOrganizerColors = staticCompositionLocalOf { LightOrganizerColors }
+
+fun contentColorOn(background: Color): Color =
+    if (background.luminance() > 0.18f) Color(0xFF17152B) else Color.White

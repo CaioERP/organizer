@@ -175,6 +175,7 @@
     <string name="update_permission_message">Para se atualizar, o app precisa da sua permissão para instalar apps. O Android vai pedir isso uma vez, e depois só um toque para confirmar cada atualização.</string>
     <string name="update_permission_continue">Continuar</string>
     <string name="update_download_failed">Não foi possível baixar a atualização. Tente de novo.</string>
+    <string name="update_verification_failed">A atualização baixada não é deste app ou não tem a mesma assinatura. Instalação cancelada.</string>
     <string name="settings_section_about">Sobre</string>
     <string name="settings_version_value">Versão %1$s</string>
     <string name="settings_about_offline">Seus dados ficam só neste aparelho.</string>
