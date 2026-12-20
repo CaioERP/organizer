@@ -48,11 +48,25 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.data.db.DebtEntity
+import com.personalorganizer.data.db.WatchItemEntity
 import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.TaskItem
+import com.personalorganizer.domain.watch.WatchKind
+import com.personalorganizer.domain.watch.WatchStatus
+import com.personalorganizer.feature.brain.debts.DebtEditorSheet
+import com.personalorganizer.feature.brain.debts.DebtsScreen
+import com.personalorganizer.feature.brain.lists.ListEditorDialog
+import com.personalorganizer.feature.brain.lists.ListsOverview
+import com.personalorganizer.feature.brain.reminders.RemindersList
+import com.personalorganizer.feature.brain.reminders.RemindersSubTab
 import com.personalorganizer.feature.brain.tasks.TaskEditorSheet
 import com.personalorganizer.feature.brain.tasks.TasksList
+import com.personalorganizer.feature.brain.watch.WatchEditorSheet
+import com.personalorganizer.feature.brain.watch.WatchList
 import com.personalorganizer.feature.today.formatLongDate
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 
 @Composable
@@ -62,6 +76,11 @@ fun BrainScreen(
     onOpenNote: (Long) -> Unit,
     onNewLink: () -> Unit,
     onEditLink: (Long) -> Unit,
+    onNewReminder: () -> Unit = {},
+    onEditReminder: (Long) -> Unit = {},
+    onNewDate: () -> Unit = {},
+    onEditDate: (Long) -> Unit = {},
+    onOpenList: (Long) -> Unit = {},
 ) {
     val vm: BrainViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
@@ -74,6 +93,11 @@ fun BrainScreen(
                     tags = container.tags,
                     search = container.brainSearch,
                     logicalDay = container.logicalDay,
+                    brainReminders = container.brainReminders,
+                    lists = container.lists,
+                    watchItems = container.watchItems,
+                    debts = container.debts,
+                    reminderScheduler = container.reminders,
                 ) as T
             }
         },
@@ -82,14 +106,24 @@ fun BrainScreen(
         vm.refreshToday()
     }
     val state by vm.state.collectAsState()
+    val scope = rememberCoroutineScope()
     var showQuickCapture by remember { mutableStateOf(false) }
     var showTaskSheet by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<TaskItem?>(null) }
+    var showListDialog by remember { mutableStateOf(false) }
+    var showWatchSheet by remember { mutableStateOf(false) }
+    var editingWatch by remember { mutableStateOf<WatchItemEntity?>(null) }
+    var editingWatchTags by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showDebtSheet by remember { mutableStateOf(false) }
+    var editingDebt by remember { mutableStateOf<DebtEntity?>(null) }
 
     BrainContent(
         state = state,
         onSelectFilter = vm::setFilter,
         onSelectLinkFilter = vm::setLinkFilter,
+        onSelectRemindersSubTab = vm::setRemindersSubTab,
+        onSelectWatchStatus = vm::setWatchStatus,
+        onSelectWatchKind = vm::setWatchKind,
         onQueryChange = vm::setQuery,
         onOpenNote = onOpenNote,
         onOpenLink = { link -> openUrlExternally(container.appContext, link.url) },
@@ -99,6 +133,26 @@ fun BrainScreen(
         onEditTask = { task ->
             editingTask = task
             showTaskSheet = true
+        },
+        onMarkReminderDone = vm::markReminderDone,
+        onSkipReminder = vm::skipReminder,
+        onEditReminder = onEditReminder,
+        onEditDate = onEditDate,
+        onOpenList = onOpenList,
+        onChangeWatchStatus = { item, st -> vm.setWatchStatus(item.id, st) },
+        onRateWatch = vm::setWatchRating,
+        onEditWatch = { item ->
+            scope.launch {
+                editingWatchTags = container.watchItems.tagsFor(item.id)
+                editingWatch = item
+                showWatchSheet = true
+            }
+        },
+        onMarkDebtPaid = vm::markDebtPaid,
+        onReopenDebt = vm::reopenDebt,
+        onEditDebt = { debt ->
+            editingDebt = debt
+            showDebtSheet = true
         },
         onQuickAdd = { showQuickCapture = true },
     )
@@ -111,6 +165,18 @@ fun BrainScreen(
             onNewTask = {
                 editingTask = null
                 showTaskSheet = true
+            },
+            onNewReminder = onNewReminder,
+            onNewDate = onNewDate,
+            onNewList = { showListDialog = true },
+            onNewWatch = {
+                editingWatch = null
+                editingWatchTags = emptyList()
+                showWatchSheet = true
+            },
+            onNewDebt = {
+                editingDebt = null
+                showDebtSheet = true
             },
         )
     }
@@ -135,6 +201,61 @@ fun BrainScreen(
             },
         )
     }
+
+    if (showListDialog) {
+        ListEditorDialog(
+            initial = null,
+            onDismiss = { showListDialog = false },
+            onSave = { name, emoji, pinned ->
+                showListDialog = false
+                vm.createList(name, emoji, pinned, onOpenList)
+            },
+        )
+    }
+
+    if (showWatchSheet) {
+        WatchEditorSheet(
+            editingItem = editingWatch,
+            initialTags = editingWatchTags,
+            availableTags = state.availableTags,
+            onDismiss = {
+                showWatchSheet = false
+                editingWatch = null
+            },
+            onSave = { id, title, kind, note, tags ->
+                vm.saveWatchItem(id, title, kind, note, tags)
+                showWatchSheet = false
+                editingWatch = null
+            },
+            onDelete = { id ->
+                vm.deleteWatchItem(id)
+                showWatchSheet = false
+                editingWatch = null
+            },
+        )
+    }
+
+    if (showDebtSheet) {
+        DebtEditorSheet(
+            editingDebt = editingDebt,
+            knownPeople = (state.openDebts + state.paidDebts).map { it.person },
+            today = state.today,
+            onDismiss = {
+                showDebtSheet = false
+                editingDebt = null
+            },
+            onSave = { id, direction, person, cents, desc, day ->
+                vm.saveDebt(id, direction, person, cents, desc, day)
+                showDebtSheet = false
+                editingDebt = null
+            },
+            onDelete = { id ->
+                vm.deleteDebt(id)
+                showDebtSheet = false
+                editingDebt = null
+            },
+        )
+    }
 }
 
 @Composable
@@ -150,6 +271,20 @@ fun BrainContent(
     onToggleTaskComplete: (TaskItem) -> Unit,
     onEditTask: (TaskItem) -> Unit,
     onQuickAdd: () -> Unit,
+    onSelectRemindersSubTab: (RemindersSubTab) -> Unit = {},
+    onSelectWatchStatus: (WatchStatus?) -> Unit = {},
+    onSelectWatchKind: (WatchKind?) -> Unit = {},
+    onMarkReminderDone: (Long) -> Unit = {},
+    onSkipReminder: (Long) -> Unit = {},
+    onEditReminder: (Long) -> Unit = {},
+    onEditDate: (Long) -> Unit = {},
+    onOpenList: (Long) -> Unit = {},
+    onChangeWatchStatus: (WatchItemEntity, WatchStatus) -> Unit = { _, _ -> },
+    onRateWatch: (Long, Int?) -> Unit = { _, _ -> },
+    onEditWatch: (WatchItemEntity) -> Unit = {},
+    onMarkDebtPaid: (Long) -> Unit = {},
+    onReopenDebt: (Long) -> Unit = {},
+    onEditDebt: (DebtEntity) -> Unit = {},
 ) {
     val clearSearchCd = stringResource(R.string.brain_search_clear_cd)
     val isSearching = state.query.isNotBlank()
@@ -261,6 +396,71 @@ fun BrainContent(
                             completed = state.completedTasks,
                             onToggleComplete = onToggleTaskComplete,
                             onEdit = onEditTask,
+                        )
+                    }
+                }
+            } else if (!isSearching && state.filter == BrainFilter.REMINDERS) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 84.dp),
+                ) {
+                    item {
+                        RemindersList(
+                            today = state.today,
+                            reminders = state.reminders,
+                            dates = state.dates,
+                            subTab = state.remindersSubTab,
+                            onSelectSubTab = onSelectRemindersSubTab,
+                            onMarkDone = onMarkReminderDone,
+                            onSkip = onSkipReminder,
+                            onEditReminder = onEditReminder,
+                            onEditDate = onEditDate,
+                        )
+                    }
+                }
+            } else if (!isSearching && state.filter == BrainFilter.LISTS) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 84.dp),
+                ) {
+                    item {
+                        ListsOverview(
+                            lists = state.lists,
+                            onOpenList = onOpenList,
+                        )
+                    }
+                }
+            } else if (!isSearching && state.filter == BrainFilter.WATCH) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 84.dp),
+                ) {
+                    item {
+                        WatchList(
+                            items = state.watchItems,
+                            selectedStatus = state.watchStatusFilter,
+                            selectedKind = state.watchKindFilter,
+                            onSelectStatus = onSelectWatchStatus,
+                            onSelectKind = onSelectWatchKind,
+                            onChangeStatus = onChangeWatchStatus,
+                            onRate = onRateWatch,
+                            onEdit = onEditWatch,
+                        )
+                    }
+                }
+            } else if (!isSearching && state.filter == BrainFilter.DEBTS) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 84.dp),
+                ) {
+                    item {
+                        DebtsScreen(
+                            summary = state.debtSummary,
+                            openDebts = state.openDebts,
+                            paidDebts = state.paidDebts,
+                            onMarkPaid = onMarkDebtPaid,
+                            onReopen = onReopenDebt,
+                            onEdit = onEditDebt,
                         )
                     }
                 }
@@ -376,4 +576,9 @@ private fun brainItemKey(item: BrainItem): String = when (item) {
     is BrainItem.NoteItem -> "note_${item.note.id}"
     is BrainItem.LinkItem -> "link_${item.link.id}"
     is BrainItem.TaskDone -> "task_${item.task.id}"
+    is BrainItem.ReminderItem -> "rem_${item.id}"
+    is BrainItem.DateItem -> "date_${item.id}"
+    is BrainItem.ListItem -> "list_${item.id}"
+    is BrainItem.WatchItem -> "watch_${item.item.id}"
+    is BrainItem.DebtItem -> "debt_${item.debt.id}"
 }

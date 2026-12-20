@@ -50,8 +50,11 @@ import com.personalorganizer.feature.brain.BrainDaySections
 import com.personalorganizer.feature.brain.BrainScreen
 import com.personalorganizer.feature.brain.openUrlExternally
 import com.personalorganizer.feature.brain.links.LinkEditorScreen
+import com.personalorganizer.feature.brain.lists.ListDetailScreen
 import com.personalorganizer.feature.brain.notes.NoteEditorScreen
 import com.personalorganizer.feature.brain.notes.PhotoViewerScreen
+import com.personalorganizer.feature.brain.reminders.ImportantDateEditorScreen
+import com.personalorganizer.feature.brain.reminders.ReminderEditorScreen
 import com.personalorganizer.feature.categories.CategoriesScreen
 import com.personalorganizer.feature.categories.CategoryEditorScreen
 import com.personalorganizer.feature.checkin.CheckInScreen
@@ -109,6 +112,15 @@ data class LinkEditorRoute(
     val prefillText: String? = null,
     val epochDay: Long? = null,
 )
+
+@Serializable
+data class ReminderEditorRoute(val id: Long? = null, val epochDay: Long? = null)
+
+@Serializable
+data class ImportantDateEditorRoute(val id: Long? = null)
+
+@Serializable
+data class ListDetailRoute(val id: Long)
 
 private enum class BottomTab(val route: Any, val labelRes: Int) {
     TODAY(TodayRoute, R.string.tab_today),
@@ -256,6 +268,15 @@ fun AppNav(
                     onEditLink = { linkId ->
                         navController.navigate(LinkEditorRoute(id = linkId))
                     },
+                    onNewReminder = {
+                        navController.navigate(ReminderEditorRoute())
+                    },
+                    onNewDate = {
+                        navController.navigate(ImportantDateEditorRoute())
+                    },
+                    onOpenList = { listId ->
+                        navController.navigate(ListDetailRoute(listId))
+                    },
                 )
             }
             composable<DaysRoute> {
@@ -316,6 +337,9 @@ fun AppNav(
                             onEditLink = { linkId ->
                                 navController.navigate(LinkEditorRoute(id = linkId))
                             },
+                            onAddReminder = { d ->
+                                navController.navigate(ReminderEditorRoute(epochDay = d.toEpochDay()))
+                            },
                         )
                     },
                 )
@@ -327,6 +351,11 @@ fun AppNav(
                     onOpenNote = { noteId -> navController.navigate(NoteEditorRoute(id = noteId)) },
                     onNewLink = { navController.navigate(LinkEditorRoute()) },
                     onEditLink = { linkId -> navController.navigate(LinkEditorRoute(id = linkId)) },
+                    onNewReminder = { navController.navigate(ReminderEditorRoute()) },
+                    onEditReminder = { id -> navController.navigate(ReminderEditorRoute(id = id)) },
+                    onNewDate = { navController.navigate(ImportantDateEditorRoute()) },
+                    onEditDate = { id -> navController.navigate(ImportantDateEditorRoute(id = id)) },
+                    onOpenList = { id -> navController.navigate(ListDetailRoute(id)) },
                 )
             }
             composable<ProgressRoute> {
@@ -389,6 +418,31 @@ fun AppNav(
                     id = route.id,
                     prefillText = route.prefillText,
                     epochDay = route.epochDay,
+                    container = container,
+                    onClose = { navController.popBackStack() },
+                )
+            }
+            composable<ReminderEditorRoute> { entry ->
+                val route = entry.toRoute<ReminderEditorRoute>()
+                ReminderEditorScreen(
+                    id = route.id,
+                    epochDay = route.epochDay,
+                    container = container,
+                    onClose = { navController.popBackStack() },
+                )
+            }
+            composable<ImportantDateEditorRoute> { entry ->
+                val route = entry.toRoute<ImportantDateEditorRoute>()
+                ImportantDateEditorScreen(
+                    id = route.id,
+                    container = container,
+                    onClose = { navController.popBackStack() },
+                )
+            }
+            composable<ListDetailRoute> { entry ->
+                val route = entry.toRoute<ListDetailRoute>()
+                ListDetailScreen(
+                    listId = route.id,
                     container = container,
                     onClose = { navController.popBackStack() },
                 )

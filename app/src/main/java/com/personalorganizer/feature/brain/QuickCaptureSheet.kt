@@ -39,10 +39,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.personalorganizer.R
 import com.personalorganizer.core.text.domainOf
+import com.personalorganizer.core.text.formatMoney
 import com.personalorganizer.data.db.LinkStatus
 import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.Note
 import com.personalorganizer.data.repo.TaskItem
+import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.theme.Palette
 
 private val NoteBadgeText = Color(0xFFA46A00)
@@ -54,6 +56,11 @@ fun QuickCaptureSheet(
     onNewNote: () -> Unit,
     onNewLink: () -> Unit,
     onNewTask: () -> Unit,
+    onNewReminder: () -> Unit = {},
+    onNewDate: () -> Unit = {},
+    onNewList: () -> Unit = {},
+    onNewWatch: () -> Unit = {},
+    onNewDebt: () -> Unit = {},
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -103,6 +110,61 @@ fun QuickCaptureSheet(
                 onClick = {
                     onDismiss()
                     onNewTask()
+                },
+            )
+            QuickCaptureOption(
+                badge = "⏰",
+                badgeBg = Palette.selectedBg,
+                badgeFg = Palette.flame,
+                title = stringResource(R.string.quick_capture_reminder),
+                subtitle = stringResource(R.string.quick_capture_reminder_desc),
+                onClick = {
+                    onDismiss()
+                    onNewReminder()
+                },
+            )
+            QuickCaptureOption(
+                badge = "★",
+                badgeBg = Palette.selectedBg,
+                badgeFg = NoteBadgeText,
+                title = stringResource(R.string.quick_capture_date),
+                subtitle = stringResource(R.string.quick_capture_date_desc),
+                onClick = {
+                    onDismiss()
+                    onNewDate()
+                },
+            )
+            QuickCaptureOption(
+                badge = "☰",
+                badgeBg = Palette.waterBg,
+                badgeFg = Palette.water,
+                title = stringResource(R.string.quick_capture_list),
+                subtitle = stringResource(R.string.quick_capture_list_desc),
+                onClick = {
+                    onDismiss()
+                    onNewList()
+                },
+            )
+            QuickCaptureOption(
+                badge = "▶",
+                badgeBg = Palette.moveBg,
+                badgeFg = Palette.move,
+                title = stringResource(R.string.quick_capture_watch),
+                subtitle = stringResource(R.string.quick_capture_watch_desc),
+                onClick = {
+                    onDismiss()
+                    onNewWatch()
+                },
+            )
+            QuickCaptureOption(
+                badge = "R$",
+                badgeBg = Palette.selectedBg,
+                badgeFg = Palette.flame,
+                title = stringResource(R.string.quick_capture_debt),
+                subtitle = stringResource(R.string.quick_capture_debt_desc),
+                onClick = {
+                    onDismiss()
+                    onNewDebt()
                 },
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -228,6 +290,87 @@ fun BrainItemRow(
             task = item.task,
             onClick = onEditTask?.let { cb -> { cb(item.task) } },
         )
+        is BrainItem.ReminderItem -> GenericBrainRow(
+            badge = "⏰",
+            badgeBg = Palette.selectedBg,
+            badgeFg = Palette.flame,
+            title = item.title,
+            subtitle = item.subtitle,
+        )
+        is BrainItem.DateItem -> GenericBrainRow(
+            badge = "★",
+            badgeBg = Palette.selectedBg,
+            badgeFg = NoteBadgeText,
+            title = item.title,
+            subtitle = item.subtitle,
+        )
+        is BrainItem.ListItem -> GenericBrainRow(
+            badge = "☰",
+            badgeBg = Palette.waterBg,
+            badgeFg = Palette.water,
+            title = item.name,
+            subtitle = item.subtitle,
+        )
+        is BrainItem.WatchItem -> GenericBrainRow(
+            badge = "▶",
+            badgeBg = Palette.moveBg,
+            badgeFg = Palette.move,
+            title = item.item.title,
+            subtitle = listOfNotNull(item.item.kind.label, item.item.status.label).joinToString(" · "),
+        )
+        is BrainItem.DebtItem -> {
+            val d = item.debt
+            val label = if (d.direction == DebtDirection.OWED_TO_ME) {
+                "${d.person} te deve ${formatMoney(d.amountCents)}"
+            } else {
+                "Você deve ${formatMoney(d.amountCents)} para ${d.person}"
+            }
+            GenericBrainRow(
+                badge = "R$",
+                badgeBg = Palette.selectedBg,
+                badgeFg = Palette.flame,
+                title = label,
+                subtitle = d.description,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GenericBrainRow(
+    badge: String,
+    badgeBg: Color,
+    badgeFg: Color,
+    title: String,
+    subtitle: String?,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        ItemBadge(text = badge, background = badgeBg, foreground = badgeFg)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
     }
 }
 

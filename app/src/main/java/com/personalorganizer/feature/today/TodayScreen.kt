@@ -19,7 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -50,17 +52,23 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.data.repo.DueReminder
 import com.personalorganizer.data.repo.HabitStreak
 import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.OnThisDay
 import com.personalorganizer.data.repo.OnThisDayCount
 import com.personalorganizer.data.repo.OnThisDayKind
+import com.personalorganizer.data.repo.UpcomingDate
+import com.personalorganizer.domain.reminders.ImportantDates
 import com.personalorganizer.domain.streak.StreakUnit
 import com.personalorganizer.feature.brain.BrainItemRow
 import com.personalorganizer.feature.brain.QuickAddFab
 import com.personalorganizer.feature.brain.QuickCaptureSheet
+import com.personalorganizer.feature.brain.debts.DebtEditorSheet
+import com.personalorganizer.feature.brain.lists.ListEditorDialog
 import com.personalorganizer.feature.brain.openUrlExternally
 import com.personalorganizer.feature.brain.tasks.TaskEditorSheet
+import com.personalorganizer.feature.brain.watch.WatchEditorSheet
 import com.personalorganizer.feature.checkin.questions.MoodFace
 import com.personalorganizer.ui.theme.Palette
 import kotlinx.coroutines.NonCancellable
@@ -82,6 +90,9 @@ fun TodayScreen(
     onNewLink: () -> Unit = {},
     onOpenNote: (Long) -> Unit = {},
     onEditLink: (Long) -> Unit = {},
+    onNewReminder: () -> Unit = {},
+    onNewDate: () -> Unit = {},
+    onOpenList: (Long) -> Unit = {},
 ) {
     val vm: TodayViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
@@ -95,6 +106,11 @@ fun TodayScreen(
                     notes = container.notes,
                     links = container.links,
                     tasks = container.tasks,
+                    brainReminders = container.brainReminders,
+                    lists = container.lists,
+                    watchItems = container.watchItems,
+                    debts = container.debts,
+                    reminderScheduler = container.reminders,
                 ) as T
             }
         },
@@ -104,8 +120,12 @@ fun TodayScreen(
     }
     val state by vm.state.collectAsState()
     val allTags by container.tags.observeAll().collectAsState(initial = emptyList())
+    val openDebts by container.debts.observeOpen().collectAsState(initial = emptyList())
     var showQuickCapture by remember { mutableStateOf(false) }
     var showTaskSheet by remember { mutableStateOf(false) }
+    var showListDialog by remember { mutableStateOf(false) }
+    var showWatchSheet by remember { mutableStateOf(false) }
+    var showDebtSheet by remember { mutableStateOf(false) }
 
     TodayContent(
         state = state,
@@ -118,6 +138,7 @@ fun TodayScreen(
         onOpenNote = onOpenNote,
         onOpenLink = { link -> openUrlExternally(container.appContext, link.url) },
         onEditLink = onEditLink,
+        onMarkReminderDone = vm::markReminderDone,
     )
 
     if (showQuickCapture) {
@@ -126,6 +147,11 @@ fun TodayScreen(
             onNewNote = onNewNote,
             onNewLink = onNewLink,
             onNewTask = { showTaskSheet = true },
+            onNewReminder = onNewReminder,
+            onNewDate = onNewDate,
+            onNewList = { showListDialog = true },
+            onNewWatch = { showWatchSheet = true },
+            onNewDebt = { showDebtSheet = true },
         )
     }
 
@@ -137,6 +163,43 @@ fun TodayScreen(
             onSave = { id, title, note, important, tags ->
                 showTaskSheet = false
                 vm.saveTask(id, title, note, important, tags)
+            },
+        )
+    }
+
+    if (showListDialog) {
+        ListEditorDialog(
+            initial = null,
+            onDismiss = { showListDialog = false },
+            onSave = { name, emoji, pinned ->
+                showListDialog = false
+                vm.createList(name, emoji, pinned, onOpenList)
+            },
+        )
+    }
+
+    if (showWatchSheet) {
+        WatchEditorSheet(
+            editingItem = null,
+            initialTags = emptyList(),
+            availableTags = allTags.map { it.name },
+            onDismiss = { showWatchSheet = false },
+            onSave = { id, title, kind, note, tags ->
+                showWatchSheet = false
+                vm.saveWatchItem(id, title, kind, note, tags)
+            },
+        )
+    }
+
+    if (showDebtSheet) {
+        DebtEditorSheet(
+            editingDebt = null,
+            knownPeople = openDebts.map { it.person },
+            today = state.today,
+            onDismiss = { showDebtSheet = false },
+            onSave = { id, direction, person, cents, desc, day ->
+                showDebtSheet = false
+                vm.saveDebt(id, direction, person, cents, desc, day)
             },
         )
     }
@@ -154,6 +217,7 @@ fun TodayContent(
     onOpenNote: (Long) -> Unit = {},
     onOpenLink: (Link) -> Unit = {},
     onEditLink: (Long) -> Unit = {},
+    onMarkReminderDone: (Long) -> Unit = {},
 ) {
     val settingsCd = stringResource(R.string.today_settings_cd)
 
@@ -230,6 +294,15 @@ fun TodayContent(
             }
         }
 
+        if (state.dueReminders.isNotEmpty() || state.upcomingDates.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(14.dp))
+            ForTodaySection(
+                dueReminders = state.dueReminders,
+                upcomingDates = state.upcomingDates,
+                onMarkReminderDone = onMarkReminderDone,
+            )
+        }
+
         Spacer(modifier = Modifier.height(14.dp))
         StreakChipsRow(
             checkInCurrent = state.streaks.checkIn.current,
@@ -287,6 +360,71 @@ fun TodayContent(
                     .align(Alignment.BottomEnd)
                     .padding(end = 20.dp, bottom = 18.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun ForTodaySection(
+    dueReminders: List<DueReminder>,
+    upcomingDates: List<UpcomingDate>,
+    onMarkReminderDone: (Long) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(
+                text = stringResource(R.string.today_for_today),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            dueReminders.forEach { rem ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Checkbox(
+                        checked = false,
+                        onCheckedChange = { if (it) onMarkReminderDone(rem.id) },
+                    )
+                    Text(
+                        text = rem.title,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (rem.overdueDays > 0) {
+                        Text(
+                            text = "atrasado ${rem.overdueDays}d",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Palette.flame,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Palette.flame.copy(alpha = 0.14f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            upcomingDates.forEach { date ->
+                val parts = buildList {
+                    add("${date.title} ${ImportantDates.countdownLabel(date.daysUntil)}")
+                    date.age?.let { add("faz $it anos") }
+                }
+                Text(
+                    text = parts.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (date.daysUntil == 0) Palette.flame else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
+            }
         }
     }
 }

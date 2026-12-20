@@ -2,15 +2,30 @@ package com.personalorganizer.feature.brain
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.data.db.DebtEntity
 import com.personalorganizer.data.db.LinkStatus
+import com.personalorganizer.data.db.ListEntity
+import com.personalorganizer.data.db.ReminderEntity
+import com.personalorganizer.data.db.WatchItemEntity
+import com.personalorganizer.data.repo.BrainReminderRepository
 import com.personalorganizer.data.repo.BrainSearch
+import com.personalorganizer.data.repo.DebtRepository
+import com.personalorganizer.data.repo.DebtSummary
 import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.LinkRepository
+import com.personalorganizer.data.repo.ListRepository
 import com.personalorganizer.data.repo.NoteRepository
 import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.data.repo.TaskRepository
+import com.personalorganizer.data.repo.UpcomingDate
+import com.personalorganizer.data.repo.WatchRepository
+import com.personalorganizer.domain.debts.DebtDirection
+import com.personalorganizer.domain.watch.WatchKind
+import com.personalorganizer.domain.watch.WatchStatus
+import com.personalorganizer.feature.brain.reminders.RemindersSubTab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -34,16 +49,29 @@ data class BrainUiState(
     val today: LocalDate,
     val filter: BrainFilter = BrainFilter.ALL,
     val linkFilter: LinkFilter = LinkFilter.TO_READ,
+    val remindersSubTab: RemindersSubTab = RemindersSubTab.REMINDERS,
+    val watchStatusFilter: WatchStatus? = null,
+    val watchKindFilter: WatchKind? = null,
     val query: String = "",
     val feed: List<Pair<LocalDate, List<BrainItem>>> = emptyList(),
     val pendingTasks: List<TaskItem> = emptyList(),
     val completedTasks: List<TaskItem> = emptyList(),
+    val reminders: List<ReminderEntity> = emptyList(),
+    val dates: List<UpcomingDate> = emptyList(),
+    val lists: List<Pair<ListEntity, Pair<Int, Int>>> = emptyList(),
+    val watchItems: List<WatchItemEntity> = emptyList(),
+    val debtSummary: DebtSummary = DebtSummary(0L, 0L, emptyList()),
+    val openDebts: List<DebtEntity> = emptyList(),
+    val paidDebts: List<DebtEntity> = emptyList(),
     val availableTags: List<String> = emptyList(),
 )
 
 private data class BrainControls(
     val filter: BrainFilter,
     val linkFilter: LinkFilter,
+    val remindersSubTab: RemindersSubTab,
+    val watchStatus: WatchStatus?,
+    val watchKind: WatchKind?,
     val query: String,
     val today: LocalDate,
 )
@@ -56,6 +84,16 @@ private data class BrainData(
     val availableTags: List<String>,
 )
 
+private data class BrainBData(
+    val reminders: List<ReminderEntity> = emptyList(),
+    val dates: List<UpcomingDate> = emptyList(),
+    val lists: List<Pair<ListEntity, Pair<Int, Int>>> = emptyList(),
+    val watchItems: List<WatchItemEntity> = emptyList(),
+    val debtSummary: DebtSummary = DebtSummary(0L, 0L, emptyList()),
+    val openDebts: List<DebtEntity> = emptyList(),
+    val paidDebts: List<DebtEntity> = emptyList(),
+)
+
 class BrainViewModel(
     private val notes: NoteRepository,
     private val links: LinkRepository,
@@ -63,19 +101,36 @@ class BrainViewModel(
     private val tags: TagRepository,
     private val search: BrainSearch,
     private val logicalDay: LogicalDay,
+    private val brainReminders: BrainReminderRepository? = null,
+    private val lists: ListRepository? = null,
+    private val watchItems: WatchRepository? = null,
+    private val debts: DebtRepository? = null,
+    private val reminderScheduler: ReminderScheduling? = null,
 ) : ViewModel() {
     private val filterFlow = MutableStateFlow(BrainFilter.ALL)
     private val linkFilterFlow = MutableStateFlow(LinkFilter.TO_READ)
+    private val remindersSubTabFlow = MutableStateFlow(RemindersSubTab.REMINDERS)
+    private val watchStatusFlow = MutableStateFlow<WatchStatus?>(null)
+    private val watchKindFlow = MutableStateFlow<WatchKind?>(null)
     private val queryFlow = MutableStateFlow("")
     private val todayFlow = MutableStateFlow(logicalDay.today())
 
     private val controlsFlow = combine(
-        filterFlow,
-        linkFilterFlow,
-        queryFlow,
-        todayFlow,
-    ) { filter, linkFilter, query, today ->
-        BrainControls(filter, linkFilter, query, today)
+        combine(filterFlow, linkFilterFlow, remindersSubTabFlow) { f, lf, rst -> Triple(f, lf, rst) },
+        combine(watchStatusFlow, watchKindFlow, queryFlow, todayFlow) { ws, wk, q, t ->
+            listOf(ws, wk, q, t)
+        },
+    ) { (filter, linkFilter, remindersSubTab), rest ->
+        @Suppress("UNCHECKED_CAST")
+        BrainControls(
+            filter = filter,
+            linkFilter = linkFilter,
+            remindersSubTab = remindersSubTab,
+            watchStatus = rest[0] as WatchStatus?,
+            watchKind = rest[1] as WatchKind?,
+            query = rest[2] as String,
+            today = rest[3] as LocalDate,
+        )
     }
 
     private val dataFlow = combine(
@@ -94,6 +149,36 @@ class BrainViewModel(
         )
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val watchFlow: Flow<List<WatchItemEntity>> = combine(watchStatusFlow, watchKindFlow) { s, k -> s to k }
+        .flatMapLatest { (s, k) -> watchItems?.observe(s, k) ?: flowOf(emptyList()) }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val brainBDataFlow: Flow<BrainBData> = combine(
+        combine(
+            brainReminders?.observeReminders() ?: flowOf(emptyList()),
+            todayFlow.flatMapLatest { t -> brainReminders?.observeDatesOn(t) ?: flowOf(emptyList()) },
+            lists?.observeLists() ?: flowOf(emptyList()),
+        ) { r, d, l -> Triple(r, d, l) },
+        combine(
+            watchFlow,
+            debts?.observeSummary() ?: flowOf(DebtSummary(0L, 0L, emptyList())),
+            debts?.observeOpen() ?: flowOf(emptyList()),
+            debts?.observePaid() ?: flowOf(emptyList()),
+        ) { w, ds, od, pd -> listOf(w, ds, od, pd) },
+    ) { (r, d, l), rest ->
+        @Suppress("UNCHECKED_CAST")
+        BrainBData(
+            reminders = r,
+            dates = d,
+            lists = l,
+            watchItems = rest[0] as List<WatchItemEntity>,
+            debtSummary = rest[1] as DebtSummary,
+            openDebts = rest[2] as List<DebtEntity>,
+            paidDebts = rest[3] as List<DebtEntity>,
+        )
+    }
+
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
     private val searchResultsFlow: Flow<List<BrainItem>> = queryFlow
         .debounce { query -> if (query.isBlank()) 0L else 250L }
@@ -101,12 +186,17 @@ class BrainViewModel(
             if (query.isBlank()) {
                 flowOf(emptyList())
             } else {
-                dataFlow.map { search.search(query) }
+                combine(dataFlow, brainBDataFlow) { _, _ -> search.search(query) }
             }
         }
         .flowOn(Dispatchers.IO)
 
-    val state: StateFlow<BrainUiState> = combine(controlsFlow, dataFlow, searchResultsFlow) { controls, data, searchResults ->
+    val state: StateFlow<BrainUiState> = combine(
+        controlsFlow,
+        dataFlow,
+        brainBDataFlow,
+        searchResultsFlow,
+    ) { controls, data, bData, searchResults ->
         val feedItems = if (controls.query.isNotBlank()) {
             searchResults
         } else {
@@ -125,7 +215,12 @@ class BrainViewModel(
                     }
                     filtered.map(BrainItem::LinkItem)
                 }
-                BrainFilter.TASKS -> emptyList()
+                BrainFilter.TASKS,
+                BrainFilter.REMINDERS,
+                BrainFilter.LISTS,
+                BrainFilter.WATCH,
+                BrainFilter.DEBTS,
+                -> emptyList()
             }
         }
 
@@ -141,10 +236,20 @@ class BrainViewModel(
             today = controls.today,
             filter = controls.filter,
             linkFilter = controls.linkFilter,
+            remindersSubTab = controls.remindersSubTab,
+            watchStatusFilter = controls.watchStatus,
+            watchKindFilter = controls.watchKind,
             query = controls.query,
             feed = grouped,
             pendingTasks = data.pendingTasks,
             completedTasks = data.completedTasks,
+            reminders = bData.reminders,
+            dates = bData.dates,
+            lists = bData.lists,
+            watchItems = bData.watchItems,
+            debtSummary = bData.debtSummary,
+            openDebts = bData.openDebts,
+            paidDebts = bData.paidDebts,
             availableTags = data.availableTags,
         )
     }.stateIn(
@@ -164,6 +269,18 @@ class BrainViewModel(
 
     fun setLinkFilter(filter: LinkFilter) {
         linkFilterFlow.value = filter
+    }
+
+    fun setRemindersSubTab(subTab: RemindersSubTab) {
+        remindersSubTabFlow.value = subTab
+    }
+
+    fun setWatchStatus(status: WatchStatus?) {
+        watchStatusFlow.value = status
+    }
+
+    fun setWatchKind(kind: WatchKind?) {
+        watchKindFlow.value = kind
     }
 
     fun setQuery(query: String) {
@@ -191,13 +308,7 @@ class BrainViewModel(
         }
     }
 
-    fun saveTask(
-        id: Long?,
-        title: String,
-        note: String?,
-        important: Boolean,
-        tags: List<String>,
-    ) {
+    fun saveTask(id: Long?, title: String, note: String?, important: Boolean, tags: List<String>) {
         viewModelScope.launch {
             withContext(NonCancellable) {
                 tasks.save(id, title, note, important, tags)
@@ -209,6 +320,115 @@ class BrainViewModel(
         viewModelScope.launch {
             withContext(NonCancellable) {
                 tasks.delete(id)
+            }
+        }
+    }
+
+    fun markReminderDone(id: Long) {
+        val repo = brainReminders ?: return
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                repo.markDone(id)
+                reminderScheduler?.rescheduleAll()
+            }
+        }
+    }
+
+    fun skipReminder(id: Long) {
+        val repo = brainReminders ?: return
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                repo.skip(id)
+                reminderScheduler?.rescheduleAll()
+            }
+        }
+    }
+
+    fun createList(name: String, emoji: String?, pinned: Boolean, onCreated: (Long) -> Unit) {
+        val repo = lists ?: return
+        viewModelScope.launch {
+            val id = withContext(NonCancellable) {
+                repo.saveList(null, name, emoji, null, pinned)
+            }
+            onCreated(id)
+        }
+    }
+
+    fun saveWatchItem(id: Long?, title: String, kind: WatchKind, note: String?, tags: List<String>) {
+        val repo = watchItems ?: return
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                repo.save(id, title, kind, note, tags)
+            }
+        }
+    }
+
+    fun setWatchStatus(id: Long, status: WatchStatus) {
+        val repo = watchItems ?: return
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                repo.setStatus(id, status)
+            }
+        }
+    }
+
+    fun setWatchRating(id: Long, rating: Int?) {
+        val repo = watchItems ?: return
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                repo.setRating(id, rating)
+            }
+        }
+    }
+
+    fun deleteWatchItem(id: Long) {
+        val repo = watchItems ?: return
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                repo.delete(id)
+            }
+        }
+    }
+
+    fun saveDebt(
+        id: Long?,
+        direction: DebtDirection,
+        person: String,
+        amountCents: Long,
+        description: String?,
+        day: LocalDate,
+    ) {
+        val repo = debts ?: return
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                repo.save(id, direction, person, amountCents, description, day)
+            }
+        }
+    }
+
+    fun markDebtPaid(id: Long) {
+        val repo = debts ?: return
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                repo.markPaid(id)
+            }
+        }
+    }
+
+    fun reopenDebt(id: Long) {
+        val repo = debts ?: return
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                repo.reopen(id)
+            }
+        }
+    }
+
+    fun deleteDebt(id: Long) {
+        val repo = debts ?: return
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                repo.delete(id)
             }
         }
     }

@@ -28,7 +28,9 @@ import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.repo.TaskRepository
 import com.personalorganizer.data.repo.WatchRepository
+import com.personalorganizer.data.repo.brainBSearchSources
 import com.personalorganizer.data.repo.brainOnThisDayCounter
+import com.personalorganizer.data.repo.brainReminderMarkerSource
 import com.personalorganizer.data.repo.defaultBrainSearchSources
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.data.settings.settingsDataStore
@@ -54,23 +56,27 @@ open class AppContainer(
     val categories: CategoryRepository = CategoryRepository(db, logicalDay)
     val checkIns: CheckInRepository = CheckInRepository(db, logicalDay, categories, settings)
     val streaks: StreakRepository = StreakRepository(db, logicalDay, categories, settings)
-    val dayMarkerSources: MutableList<DayMarkerSource> = mutableListOf()
+    val tags: TagRepository = TagRepository(db)
+    val brainReminders: BrainReminderRepository = BrainReminderRepository(db, logicalDay)
+    val lists: ListRepository = ListRepository(db, logicalDay)
+    val watchItems: WatchRepository = WatchRepository(db, tags, logicalDay)
+    val debts: DebtRepository = DebtRepository(db, logicalDay)
+    val dayMarkerSources: MutableList<DayMarkerSource> = mutableListOf(
+        brainReminderMarkerSource(brainReminders),
+    )
     val dayOverview: DayOverviewRepository = DayOverviewRepository(db, logicalDay, categories) { dayMarkerSources }
     val onThisDayCounters: MutableList<OnThisDayCounter> = mutableListOf(
         brainOnThisDayCounter(db),
     )
     val onThisDay: OnThisDayRepository = OnThisDayRepository(db) { onThisDayCounters }
-    val tags: TagRepository = TagRepository(db)
     val photoStore: PhotoStore = PhotoStore(File(appContext.filesDir, "photos"))
     val notes: NoteRepository = NoteRepository(db, photoStore, tags, logicalDay)
     val links: LinkRepository = LinkRepository(db, tags, linkTitleFetcher, appScope, logicalDay)
     val tasks: TaskRepository = TaskRepository(db, tags, logicalDay)
-    val brainReminders: BrainReminderRepository = BrainReminderRepository(db, logicalDay)
-    val lists: ListRepository = ListRepository(db, logicalDay)
-    val watchItems: WatchRepository = WatchRepository(db, tags, logicalDay)
-    val debts: DebtRepository = DebtRepository(db, logicalDay)
     val brainSearchSources: MutableList<BrainSearchSource> =
-        defaultBrainSearchSources(notes, links, tasks).toMutableList()
+        (defaultBrainSearchSources(notes, links, tasks) +
+            brainBSearchSources(brainReminders, lists, watchItems, debts) { logicalDay.today() })
+            .toMutableList()
     val brainSearch: BrainSearch = BrainSearch { brainSearchSources }
     val brainReminderScheduler: BrainReminderScheduler = BrainReminderScheduler(
         context = appContext,

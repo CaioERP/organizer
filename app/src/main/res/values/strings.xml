@@ -355,4 +355,21 @@
     <string name="debt_desc_placeholder">Descrição (opcional)</string>
     <string name="debt_delete_confirm_title">Apagar acerto?</string>
     <string name="debt_delete_confirm_body">O registro será removido deste aparelho.</string>
+
+    <!-- Brain: Integration -->
+    <string name="today_for_today">Para hoje</string>
+    <string name="quick_capture_reminder">Lembrete</string>
+    <string name="quick_capture_reminder_desc">Com data, horário ou repetição</string>
+    <string name="quick_capture_date">Data</string>
+    <string name="quick_capture_date_desc">Aniversário ou data importante</string>
+    <string name="quick_capture_list">Lista</string>
+    <string name="quick_capture_list_desc">Compras, mala ou checklist</string>
+    <string name="quick_capture_watch">Ver e ler</string>
+    <string name="quick_capture_watch_desc">Filmes, séries, livros ou lugares</string>
+    <string name="quick_capture_debt">Acerto</string>
+    <string name="quick_capture_debt_desc">Quem deve a quem</string>
+    <string name="day_section_reminders">Lembretes</string>
+    <string name="day_section_dates">Datas</string>
+    <string name="day_section_finished">Terminados</string>
+    <string name="day_section_debts">Acertos</string>
 </resources>

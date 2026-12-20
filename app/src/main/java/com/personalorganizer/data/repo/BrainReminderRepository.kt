@@ -91,6 +91,8 @@ class BrainReminderRepository(
 
     suspend fun getDate(id: Long): ImportantDateEntity? = dateDao.get(id)
 
+    suspend fun getAllDates(): List<ImportantDateEntity> = dateDao.getAll()
+
     suspend fun saveReminder(
         id: Long?,
         title: String,

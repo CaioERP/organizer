@@ -1,5 +1,7 @@
 package com.personalorganizer.feature.brain
 
+import com.personalorganizer.data.db.DebtEntity
+import com.personalorganizer.data.db.WatchItemEntity
 import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.Note
 import com.personalorganizer.data.repo.TaskItem
@@ -7,9 +9,13 @@ import java.time.LocalDate
 
 enum class BrainFilter(val label: String) {
     ALL("Tudo"),
+    REMINDERS("Lembretes"),
     TASKS("Tarefas"),
     NOTES("Notas"),
     LINKS("Links"),
+    LISTS("Listas"),
+    WATCH("Ver e ler"),
+    DEBTS("Acertos"),
 }
 
 enum class LinkFilter(val label: String) {
@@ -36,4 +42,40 @@ sealed interface BrainItem {
         override val day: LocalDate get() = task.completedDay ?: LocalDate.MIN
         override val sortKey: Long get() = task.completedAt ?: task.createdAt
     }
+
+    data class ReminderItem(
+        val id: Long,
+        val title: String,
+        val subtitle: String?,
+        override val day: LocalDate,
+        override val sortKey: Long,
+    ) : BrainItem
+
+    data class DateItem(
+        val id: Long,
+        val title: String,
+        val subtitle: String?,
+        override val day: LocalDate,
+        override val sortKey: Long,
+    ) : BrainItem
+
+    data class ListItem(
+        val id: Long,
+        val name: String,
+        val subtitle: String?,
+        override val day: LocalDate,
+        override val sortKey: Long,
+    ) : BrainItem
+
+    data class WatchItem(
+        val item: WatchItemEntity,
+        override val day: LocalDate,
+        override val sortKey: Long,
+    ) : BrainItem
+
+    data class DebtItem(
+        val debt: DebtEntity,
+        override val day: LocalDate,
+        override val sortKey: Long,
+    ) : BrainItem
 }

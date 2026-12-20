@@ -81,4 +81,12 @@ class BrainScreenTest {
         composeRule.onNodeWithText("Notas").performClick()
         composeRule.onNodeWithText("Para ler").assertDoesNotExist()
     }
+
+    @Test
+    fun chipsInSpecOrder() {
+        kotlin.test.assertEquals(
+            listOf("Tudo", "Lembretes", "Tarefas", "Notas", "Links", "Listas", "Ver e ler", "Acertos"),
+            BrainFilter.entries.map { it.label },
+        )
+    }
 }

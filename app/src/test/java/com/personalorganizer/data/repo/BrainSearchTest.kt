@@ -7,6 +7,8 @@ import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.net.LinkTitleFetcher
 import com.personalorganizer.data.photos.PhotoStore
+import com.personalorganizer.domain.debts.DebtDirection
+import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.feature.brain.BrainItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +38,7 @@ class BrainSearchTest {
     private val sp = ZoneId.of("America/Sao_Paulo")
     private lateinit var db: AppDatabase
     private lateinit var bgScope: CoroutineScope
+    private lateinit var logicalDay: LogicalDay
     private lateinit var tags: TagRepository
     private lateinit var notes: NoteRepository
     private lateinit var links: LinkRepository
@@ -50,7 +53,7 @@ class BrainSearchTest {
             .build()
         bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val clock = Clock.fixed(LocalDateTime.of(2026, 12, 19, 12, 0).atZone(sp).toInstant(), sp)
-        val logicalDay = LogicalDay(clock) { sp }
+        logicalDay = LogicalDay(clock) { sp }
         tags = TagRepository(db)
         notes = NoteRepository(db, PhotoStore(File(tempFolder.root, "photos")), tags, logicalDay)
         val noOpFetcher = object : LinkTitleFetcher {
@@ -123,5 +126,31 @@ class BrainSearchTest {
         notes.save(null, LocalDate.of(2026, 12, 19), "Algo", "Corpo", emptyList())
         assertTrue(search.search("").isEmpty())
         assertTrue(search.search("   ").isEmpty())
+    }
+
+    @Test
+    fun findsListItems_andDebtPerson() = runTest {
+        val listsRepo = ListRepository(db, logicalDay)
+        val remindersRepo = BrainReminderRepository(db, logicalDay)
+        val watchRepo = WatchRepository(db, tags, logicalDay)
+        val debtsRepo = DebtRepository(db, logicalDay)
+        val fullSearch = BrainSearch {
+            defaultBrainSearchSources(notes, links, tasks) +
+                brainBSearchSources(remindersRepo, listsRepo, watchRepo, debtsRepo) { LocalDate.of(2026, 12, 19) }
+        }
+
+        val listId = listsRepo.saveList(null, "Mercado", null, null, pinned = false)
+        listsRepo.addItem(listId, "Detergente")
+        debtsRepo.save(null, DebtDirection.OWED_TO_ME, "Rennan", 5000L, "Almoço", LocalDate.of(2026, 12, 19))
+        watchRepo.save(null, "Duna", WatchKind.BOOK, null, emptyList())
+
+        val listResults = fullSearch.search("detergente")
+        assertTrue(listResults.any { it is BrainItem.ListItem && it.name == "Mercado" })
+
+        val debtResults = fullSearch.search("rennan")
+        assertTrue(debtResults.any { it is BrainItem.DebtItem && it.debt.person == "Rennan" })
+
+        val watchResults = fullSearch.search("duna")
+        assertTrue(watchResults.any { it is BrainItem.WatchItem && it.item.title == "Duna" })
     }
 }

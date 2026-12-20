@@ -8,7 +8,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.personalorganizer.data.db.LinkStatus
 import com.personalorganizer.data.repo.DayState
+import com.personalorganizer.data.repo.DueReminder
 import com.personalorganizer.data.repo.HabitStreak
+import com.personalorganizer.data.repo.UpcomingDate
 import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.Note
 import com.personalorganizer.data.repo.OnThisDay
@@ -269,5 +271,79 @@ class TodayScreenTest {
             }
         }
         composeRule.onNodeWithText("Salvo hoje").assertDoesNotExist()
+    }
+
+    @Test
+    fun paraHoje_showsOverdueWithBadge_andCheckboxMarksDone() {
+        var doneId: Long? = null
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+            dueReminders = listOf(
+                DueReminder(
+                    id = 42L,
+                    title = "Regar plantas",
+                    note = null,
+                    due = today.minusDays(2),
+                    time = null,
+                    overdueDays = 2,
+                ),
+            ),
+            upcomingDates = listOf(
+                UpcomingDate(
+                    id = 7L,
+                    title = "Aniversário da mãe",
+                    month = 12,
+                    day = 24,
+                    year = 1968,
+                    note = null,
+                    alertDaysBefore = setOf(0, 3, 7),
+                    occurrence = LocalDate.of(2026, 12, 24),
+                    daysUntil = 5,
+                    age = 58,
+                ),
+            ),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                    onMarkReminderDone = { doneId = it },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Para hoje").assertIsDisplayed()
+        composeRule.onNodeWithText("Regar plantas").assertIsDisplayed()
+        composeRule.onNodeWithText("atrasado 2d").assertIsDisplayed()
+        composeRule.onNodeWithText("Aniversário da mãe em 5 dias · faz 58 anos").assertIsDisplayed()
+
+        composeRule.onNode(androidx.compose.ui.test.isToggleable()).performClick()
+        kotlin.test.assertEquals(42L, doneId)
+    }
+
+    @Test
+    fun paraHoje_hiddenWhenEmpty() {
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Para hoje").assertDoesNotExist()
     }
 }

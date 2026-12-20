@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,9 +43,17 @@ import androidx.compose.ui.unit.dp
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.core.text.domainOf
+import com.personalorganizer.core.text.formatMoney
+import com.personalorganizer.data.db.DebtEntity
+import com.personalorganizer.data.db.ReminderAction
+import com.personalorganizer.data.db.ReminderEntity
+import com.personalorganizer.data.db.ReminderLogEntity
+import com.personalorganizer.data.db.WatchItemEntity
 import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.Note
 import com.personalorganizer.data.repo.TaskItem
+import com.personalorganizer.data.repo.UpcomingDate
+import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.theme.Palette
 import java.io.File
 import java.time.LocalDate
@@ -61,10 +70,22 @@ fun BrainDaySections(
     onAddNote: (LocalDate) -> Unit = {},
     onAddLink: (LocalDate) -> Unit = {},
     onEditLink: (Long) -> Unit = {},
+    onAddReminder: (LocalDate) -> Unit = {},
 ) {
     val notes by remember(day) { container.notes.observeByDay(day) }.collectAsState(initial = emptyList())
     val links by remember(day) { container.links.observeByDay(day) }.collectAsState(initial = emptyList())
     val completedTasks by remember(day) { container.tasks.observeCompletedOn(day) }.collectAsState(initial = emptyList())
+    val reminderLogs by remember(day) { container.brainReminders.observeLogsOn(day) }.collectAsState(initial = emptyList())
+    val finishedWatch by remember(day) { container.watchItems.observeFinishedOn(day) }.collectAsState(initial = emptyList())
+    val debtsOnDay by remember(day) { container.debts.observeOn(day) }.collectAsState(initial = emptyList())
+    val allDates by remember(day) { container.brainReminders.observeDatesOn(day) }.collectAsState(initial = emptyList())
+    val datesOnDay = remember(allDates, day) { allDates.filter { it.daysUntil == 0 } }
+    val today = remember { container.logicalDay.today() }
+    val isFuture = day.isAfter(today)
+    var scheduledReminders by remember(day) { mutableStateOf<List<ReminderEntity>>(emptyList()) }
+    LaunchedEffect(day, isFuture) {
+        scheduledReminders = if (isFuture) container.brainReminders.dueOn(day) else emptyList()
+    }
 
     BrainDaySectionsContent(
         day = day,
@@ -78,6 +99,12 @@ fun BrainDaySections(
         onAddNote = onAddNote,
         onAddLink = onAddLink,
         onEditLink = onEditLink,
+        reminderLogs = reminderLogs,
+        scheduledReminders = scheduledReminders,
+        datesOnDay = datesOnDay,
+        finishedWatch = finishedWatch,
+        debtsOnDay = debtsOnDay,
+        onAddReminder = onAddReminder,
     )
 }
 
@@ -94,6 +121,12 @@ fun BrainDaySectionsContent(
     onAddNote: (LocalDate) -> Unit = {},
     onAddLink: (LocalDate) -> Unit = {},
     onEditLink: (Long) -> Unit = {},
+    reminderLogs: List<Pair<ReminderLogEntity, String>> = emptyList(),
+    scheduledReminders: List<ReminderEntity> = emptyList(),
+    datesOnDay: List<UpcomingDate> = emptyList(),
+    finishedWatch: List<WatchItemEntity> = emptyList(),
+    debtsOnDay: List<DebtEntity> = emptyList(),
+    onAddReminder: (LocalDate) -> Unit = {},
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
 
@@ -158,6 +191,91 @@ fun BrainDaySectionsContent(
                 if (idx < completedTasks.lastIndex) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        if (reminderLogs.isNotEmpty() || scheduledReminders.isNotEmpty()) {
+            val totalRem = reminderLogs.size + scheduledReminders.size
+            DaySectionHeader(
+                title = stringResource(R.string.day_section_reminders),
+                count = totalRem,
+            )
+            reminderLogs.forEach { (log, title) ->
+                val prefix = if (log.action == ReminderAction.DONE) "✓ " else "⏭ "
+                Text(
+                    text = "$prefix$title",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+            }
+            scheduledReminders.forEach { rem ->
+                Text(
+                    text = "⏰ ${rem.title}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        if (datesOnDay.isNotEmpty()) {
+            DaySectionHeader(
+                title = stringResource(R.string.day_section_dates),
+                count = datesOnDay.size,
+            )
+            datesOnDay.forEach { d ->
+                val suffix = d.age?.let { " (faz $it anos)" }.orEmpty()
+                Text(
+                    text = "★ ${d.title}$suffix",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        if (finishedWatch.isNotEmpty()) {
+            DaySectionHeader(
+                title = stringResource(R.string.day_section_finished),
+                count = finishedWatch.size,
+            )
+            finishedWatch.forEach { w ->
+                Text(
+                    text = "✓ Terminou: ${w.title}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        if (debtsOnDay.isNotEmpty()) {
+            DaySectionHeader(
+                title = stringResource(R.string.day_section_debts),
+                count = debtsOnDay.size,
+            )
+            debtsOnDay.forEach { debt ->
+                val text = if (debt.paidEpochDay == day.toEpochDay()) {
+                    if (debt.direction == DebtDirection.OWED_TO_ME) {
+                        "✓ ${debt.person} pagou ${formatMoney(debt.amountCents)}"
+                    } else {
+                        "✓ Você pagou ${formatMoney(debt.amountCents)} para ${debt.person}"
+                    }
+                } else {
+                    val desc = debt.description?.let { " ($it)" }.orEmpty()
+                    "${debt.person}: ${formatMoney(debt.amountCents)}$desc"
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
             }
             Spacer(modifier = Modifier.height(14.dp))
         }
@@ -227,6 +345,30 @@ fun BrainDaySectionsContent(
                             ItemBadge(text = "L", background = Palette.waterBg, foreground = Palette.water)
                             Text(
                                 text = stringResource(R.string.quick_capture_link),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                showAddDialog = false
+                                onAddReminder(day)
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ItemBadge(text = "⏰", background = Palette.selectedBg, foreground = Palette.flame)
+                            Text(
+                                text = stringResource(R.string.quick_capture_reminder),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
