@@ -42,6 +42,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.feature.categories.CategoriesScreen
+import com.personalorganizer.feature.categories.CategoryEditorScreen
 import com.personalorganizer.feature.checkin.CheckInScreen
 import com.personalorganizer.feature.onboarding.OnboardingScreen
 import com.personalorganizer.feature.today.TodayScreen
@@ -165,10 +167,20 @@ fun AppNav(container: AppContainer) {
                 Placeholder(text = stringResource(R.string.coming_soon))
             }
             composable<CategoriesRoute> {
-                Placeholder(text = stringResource(R.string.coming_soon))
+                CategoriesScreen(
+                    container = container,
+                    onBack = { navController.popBackStack() },
+                    onCreateNew = { navController.navigate(CategoryEditorRoute()) },
+                    onEdit = { id -> navController.navigate(CategoryEditorRoute(id)) },
+                )
             }
-            composable<CategoryEditorRoute> {
-                Placeholder(text = stringResource(R.string.coming_soon))
+            composable<CategoryEditorRoute> { entry ->
+                val route = entry.toRoute<CategoryEditorRoute>()
+                CategoryEditorScreen(
+                    id = route.id,
+                    container = container,
+                    onClose = { navController.popBackStack() },
+                )
             }
             composable<CheckInRoute> { entry ->
                 val route = entry.toRoute<CheckInRoute>()
