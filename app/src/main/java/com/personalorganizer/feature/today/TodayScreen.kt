@@ -62,6 +62,7 @@ fun TodayScreen(
     container: AppContainer,
     onOpenCheckIn: (LocalDate) -> Unit,
     onOpenCategories: () -> Unit,
+    onOpenSettings: () -> Unit = {},
 ) {
     val vm: TodayViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
@@ -84,6 +85,7 @@ fun TodayScreen(
         state = state,
         onOpenCheckIn = onOpenCheckIn,
         onOpenCategories = onOpenCategories,
+        onOpenSettings = onOpenSettings,
         onSetPaused = vm::setPaused,
     )
 }
@@ -94,6 +96,7 @@ fun TodayContent(
     onOpenCheckIn: (LocalDate) -> Unit,
     onOpenCategories: () -> Unit,
     onSetPaused: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit = {},
 ) {
     val settingsCd = stringResource(R.string.today_settings_cd)
 
@@ -121,7 +124,7 @@ fun TodayContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .semantics { contentDescription = settingsCd }
-                    .clickable(onClick = onOpenCategories)
+                    .clickable(onClick = onOpenSettings)
                     .padding(6.dp),
             )
         }

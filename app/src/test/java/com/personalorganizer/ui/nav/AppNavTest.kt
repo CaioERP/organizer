@@ -5,7 +5,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -174,5 +176,19 @@ class AppNavTest {
         kotlin.test.assertTrue(consumed)
         composeRule.onAllNodesWithText("Hoje").onFirst().assertIsDisplayed()
         composeRule.onNodeWithText("Concluir o dia").assertDoesNotExist()
+    }
+
+    @Test
+    fun todayGear_opensSettings() {
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Ajustes").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Ajustes").assertIsDisplayed()
     }
 }

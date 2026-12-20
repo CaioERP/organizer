@@ -43,7 +43,7 @@
 
     <!-- Today -->
     <string name="today_title">Hoje</string>
-    <string name="today_settings_cd">Categorias</string>
+    <string name="today_settings_cd">Ajustes</string>
     <string name="today_checkin_card_title">Check-in do dia</string>
     <string name="today_fill_now">Preencher agora</string>
     <string name="today_continue">Continuar</string>
@@ -121,4 +121,33 @@
     <string name="notif_daily_body_streak">Leva 1 minuto. Sua sequência está em %1$d dias.</string>
     <string name="notif_rescue_title">Sua sequência de %1$d dias está em risco</string>
     <string name="notif_rescue_body">Ainda dá tempo de preencher o dia.</string>
+
+    <!-- Common -->
+    <string name="common_cancel">Cancelar</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_section_reminders">Lembretes</string>
+    <string name="settings_daily_reminder">Lembrete diário</string>
+    <string name="settings_daily_reminder_off">Lembrete diário desligado</string>
+    <string name="settings_rescue_reminder">Lembrete de resgate</string>
+    <string name="settings_rescue_reminder_desc">Uma segunda notificação se o dia não tiver sido preenchido e sua sequência estiver em risco.</string>
+    <string name="settings_rescue_time">Horário do resgate</string>
+    <string name="settings_rescue_suppressed">O lembrete diário está marcado para depois deste horário, então o resgate não vai tocar.</string>
+    <string name="settings_exact_alarm_hint">Para o lembrete tocar no minuto certo, permita alarmes exatos.</string>
+    <string name="settings_exact_alarm_action">Permitir</string>
+    <string name="settings_notif_permission_missing">As notificações estão desligadas para este app.</string>
+    <string name="settings_notif_permission_action">Abrir configurações</string>
+    <string name="settings_section_categories">Categorias</string>
+    <string name="settings_manage_categories">Gerenciar categorias</string>
+    <string name="settings_active_categories_count">%1$d ativas</string>
+    <string name="settings_section_appearance">Aparência</string>
+    <string name="settings_theme_system">Seguir o sistema</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_dark">Escuro</string>
+    <string name="settings_section_updates">Atualizações</string>
+    <string name="settings_updates_coming_soon">Disponível em breve</string>
+    <string name="settings_section_about">Sobre</string>
+    <string name="settings_version_value">Versão %1$s</string>
+    <string name="settings_about_offline">Seus dados ficam só neste aparelho.</string>
 </resources>

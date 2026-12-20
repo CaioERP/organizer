@@ -47,8 +47,11 @@ import com.personalorganizer.feature.categories.CategoriesScreen
 import com.personalorganizer.feature.categories.CategoryEditorScreen
 import com.personalorganizer.feature.checkin.CheckInScreen
 import com.personalorganizer.feature.onboarding.OnboardingScreen
+import com.personalorganizer.feature.settings.SettingsScreen
 import com.personalorganizer.feature.today.TodayScreen
 import com.personalorganizer.ui.common.Placeholder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 
@@ -69,6 +72,9 @@ object OnboardingRoute
 
 @Serializable
 object CategoriesRoute
+
+@Serializable
+object SettingsRoute
 
 @Serializable
 data class CategoryEditorRoute(val id: Long? = null)
@@ -119,20 +125,24 @@ fun AppNav(
             is AppDeepLink.CheckIn -> {
                 val targetDay = LocalDate.ofEpochDay(link.epochDay)
                 val canOpen = container.checkIns.canEditAnswers(targetDay)
-                navController.navigate(TodayRoute) {
-                    popUpTo(navController.graph.findStartDestination().id) {
-                        inclusive = false
-                    }
-                    launchSingleTop = true
-                }
-                if (canOpen) {
-                    navController.navigate(CheckInRoute(link.epochDay)) {
+                withContext(Dispatchers.Main.immediate) {
+                    navController.navigate(TodayRoute) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            inclusive = false
+                        }
                         launchSingleTop = true
+                    }
+                    if (canOpen) {
+                        navController.navigate(CheckInRoute(link.epochDay)) {
+                            launchSingleTop = true
+                        }
                     }
                 }
             }
         }
-        onConsumeDeepLink()
+        withContext(Dispatchers.Main.immediate) {
+            onConsumeDeepLink()
+        }
     }
 
     Scaffold(
@@ -186,6 +196,9 @@ fun AppNav(
                     onOpenCategories = {
                         navController.navigate(CategoriesRoute)
                     },
+                    onOpenSettings = {
+                        navController.navigate(SettingsRoute)
+                    },
                 )
             }
             composable<DaysRoute> {
@@ -196,6 +209,13 @@ fun AppNav(
             }
             composable<ProgressRoute> {
                 Placeholder(text = stringResource(R.string.coming_soon))
+            }
+            composable<SettingsRoute> {
+                SettingsScreen(
+                    container = container,
+                    onBack = { navController.popBackStack() },
+                    onOpenCategories = { navController.navigate(CategoriesRoute) },
+                )
             }
             composable<CategoriesRoute> {
                 CategoriesScreen(
