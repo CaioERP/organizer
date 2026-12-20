@@ -7,15 +7,19 @@ import com.personalorganizer.core.reminders.ReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.photos.PhotoStore
 import com.personalorganizer.data.repo.CategoryRepository
 import com.personalorganizer.data.repo.CheckInRepository
 import com.personalorganizer.data.repo.DayMarkerSource
 import com.personalorganizer.data.repo.DayOverviewRepository
+import com.personalorganizer.data.repo.NoteRepository
 import com.personalorganizer.data.repo.OnThisDayCounter
 import com.personalorganizer.data.repo.OnThisDayRepository
 import com.personalorganizer.data.repo.StreakRepository
+import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.data.settings.settingsDataStore
+import java.io.File
 import java.time.Clock
 import java.time.ZoneId
 
@@ -36,5 +40,8 @@ open class AppContainer(
     val dayOverview: DayOverviewRepository = DayOverviewRepository(db, logicalDay, categories) { dayMarkerSources }
     val onThisDayCounters: MutableList<OnThisDayCounter> = mutableListOf()
     val onThisDay: OnThisDayRepository = OnThisDayRepository(db, categories) { onThisDayCounters }
+    val tags: TagRepository = TagRepository(db)
+    val photoStore: PhotoStore = PhotoStore(File(appContext.filesDir, "photos"))
+    val notes: NoteRepository = NoteRepository(db, photoStore, tags, logicalDay)
     open val reminders: ReminderScheduling = ReminderScheduler(appContext, clock, zone, settings)
 }

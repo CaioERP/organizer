@@ -15,6 +15,8 @@ class LogicalDay(
 ) {
     fun today(): LocalDate = dayOf(clock.instant())
 
+    fun nowMillis(): Long = clock.millis()
+
     fun dayOf(instant: Instant): LocalDate {
         val local = instant.atZone(zone()).toLocalDateTime()
         return if (local.hour < DAY_ROLLOVER_HOUR) {

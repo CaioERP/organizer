@@ -1,0 +1,346 @@
+package com.personalorganizer.feature.brain.notes
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.personalorganizer.AppContainer
+import com.personalorganizer.R
+import com.personalorganizer.feature.brain.DaySelectorRow
+import com.personalorganizer.feature.brain.LocalPhotoThumbnail
+import com.personalorganizer.feature.brain.TagSelector
+import java.io.File
+import java.util.UUID
+
+@Composable
+fun NoteEditorScreen(
+    id: Long?,
+    epochDay: Long?,
+    container: AppContainer,
+    onOpenPhoto: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    val vm: NoteEditorViewModel = viewModel(
+        key = "note_editor_${id ?: "new"}_${epochDay ?: "today"}",
+        factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return NoteEditorViewModel(
+                    noteId = id,
+                    initialEpochDay = epochDay,
+                    notes = container.notes,
+                    tags = container.tags,
+                    photoStore = container.photoStore,
+                    logicalDay = container.logicalDay,
+                ) as T
+            }
+        },
+    )
+    val state by vm.state.collectAsState()
+    val appContext = container.appContext
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(),
+    ) { uris: List<Uri> ->
+        uris.forEach { uri ->
+            vm.importPhoto { appContext.contentResolver.openInputStream(uri) }
+        }
+    }
+
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { success ->
+        val file = pendingCameraFile
+        pendingCameraFile = null
+        if (success && file != null && file.exists()) {
+            vm.importPhoto { file.inputStream() }
+        }
+        if (file != null && file.exists()) {
+            file.deleteOnExit()
+        }
+    }
+
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    val closeCd = stringResource(R.string.checkin_close)
+    val menuCd = stringResource(R.string.today_menu_cd)
+    val removePhotoCd = stringResource(R.string.note_remove_photo_cd)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .imePadding()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "✕",
+                fontSize = 20.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .semantics { contentDescription = closeCd }
+                    .clickable(onClick = onClose)
+                    .padding(6.dp),
+            )
+            Text(
+                text = stringResource(if (state.isEditing) R.string.note_edit_title else R.string.note_new_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            if (state.isEditing) {
+                Box {
+                    Text(
+                        text = "⋮",
+                        fontSize = 20.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .semantics { contentDescription = menuCd }
+                            .clickable { menuExpanded = true }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.note_delete_menu)) },
+                            onClick = {
+                                menuExpanded = false
+                                showDeleteDialog = true
+                            },
+                        )
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.size(32.dp))
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            OutlinedTextField(
+                value = state.title,
+                onValueChange = vm::setTitle,
+                placeholder = { Text(stringResource(R.string.note_title_placeholder)) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+                value = state.body,
+                onValueChange = vm::setBody,
+                placeholder = { Text(stringResource(R.string.note_body_placeholder)) },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 140.dp),
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.note_photos_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                if (state.photos.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        state.photos.forEach { photo ->
+                            Box {
+                                LocalPhotoThumbnail(
+                                    file = container.photoStore.file(photo.fileName),
+                                    size = 84.dp,
+                                    onClick = { onOpenPhoto(photo.fileName) },
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.7f))
+                                        .semantics { contentDescription = removePhotoCd }
+                                        .clickable { vm.removePhoto(photo.fileName) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "×",
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            galleryLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.note_gallery),
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val cameraDir = File(appContext.cacheDir, "camera").apply { mkdirs() }
+                            val photoFile = File(cameraDir, "${UUID.randomUUID()}.jpg")
+                            pendingCameraFile = photoFile
+                            val uri = FileProvider.getUriForFile(
+                                appContext,
+                                "${appContext.packageName}.fileprovider",
+                                photoFile,
+                            )
+                            cameraLauncher.launch(uri)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.note_camera),
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                }
+            }
+
+            TagSelector(
+                availableTags = state.availableTags,
+                selectedTags = state.selectedTags,
+                onToggleTag = vm::toggleTag,
+                onAddTag = vm::addTag,
+            )
+
+            DaySelectorRow(
+                day = state.day,
+                today = state.today,
+                onSelectDay = vm::setDay,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Button(
+            onClick = { vm.save { onClose() } },
+            enabled = state.canSave,
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.note_save),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text(stringResource(R.string.note_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.note_delete_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteDialog = false
+                        vm.delete(onDeleted = onClose)
+                    },
+                ) {
+                    Text(stringResource(R.string.brain_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+}

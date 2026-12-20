@@ -183,4 +183,32 @@
     <string name="progress_no_habits">Nenhum hábito ativo ainda.</string>
     <string name="progress_week_count">%1$d de %2$d na semana</string>
     <string name="progress_record">recorde %1$d</string>
+
+    <!-- Brain: Common -->
+    <string name="brain_title">Cérebro</string>
+    <string name="brain_tags_label">Tags</string>
+    <string name="brain_tag_new">+ nova</string>
+    <string name="brain_tag_dialog_title">Nova tag</string>
+    <string name="brain_tag_placeholder">Nome da tag</string>
+    <string name="brain_tag_add">Adicionar</string>
+    <string name="brain_linked_day">Ligado ao dia</string>
+    <string name="brain_day_today">Hoje, %1$s</string>
+    <string name="brain_confirm_ok">OK</string>
+    <string name="brain_delete">Apagar</string>
+
+    <!-- Brain: Notes -->
+    <string name="note_new_title">Nova nota</string>
+    <string name="note_edit_title">Editar nota</string>
+    <string name="note_title_placeholder">Título (opcional)</string>
+    <string name="note_body_placeholder">Escreva sua nota…</string>
+    <string name="note_photos_label">Fotos</string>
+    <string name="note_gallery">Galeria</string>
+    <string name="note_camera">Câmera</string>
+    <string name="note_save">Salvar</string>
+    <string name="note_delete_menu">Apagar nota</string>
+    <string name="note_delete_confirm_title">Apagar nota?</string>
+    <string name="note_delete_confirm_body">A nota e as fotos anexadas serão removidas deste aparelho.</string>
+    <string name="note_remove_photo_cd">Remover foto</string>
+    <string name="photo_viewer_close_cd">Fechar foto</string>
+    <string name="photo_viewer_not_found">Foto não encontrada.</string>
 </resources>

@@ -46,6 +46,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.feature.brain.notes.NoteEditorScreen
+import com.personalorganizer.feature.brain.notes.PhotoViewerScreen
 import com.personalorganizer.feature.categories.CategoriesScreen
 import com.personalorganizer.feature.categories.CategoryEditorScreen
 import com.personalorganizer.feature.checkin.CheckInScreen
@@ -91,6 +93,12 @@ data class CheckInRoute(val epochDay: Long)
 
 @Serializable
 data class DayRoute(val epochDay: Long)
+
+@Serializable
+data class NoteEditorRoute(val id: Long? = null, val epochDay: Long? = null)
+
+@Serializable
+data class PhotoViewerRoute(val fileName: String)
 
 private enum class BottomTab(val route: Any, val labelRes: Int) {
     TODAY(TodayRoute, R.string.tab_today),
@@ -285,6 +293,26 @@ fun AppNav(
                 val route = entry.toRoute<CheckInRoute>()
                 CheckInScreen(
                     day = LocalDate.ofEpochDay(route.epochDay),
+                    container = container,
+                    onClose = { navController.popBackStack() },
+                )
+            }
+            composable<NoteEditorRoute> { entry ->
+                val route = entry.toRoute<NoteEditorRoute>()
+                NoteEditorScreen(
+                    id = route.id,
+                    epochDay = route.epochDay,
+                    container = container,
+                    onOpenPhoto = { fileName ->
+                        navController.navigate(PhotoViewerRoute(fileName))
+                    },
+                    onClose = { navController.popBackStack() },
+                )
+            }
+            composable<PhotoViewerRoute> { entry ->
+                val route = entry.toRoute<PhotoViewerRoute>()
+                PhotoViewerScreen(
+                    fileName = route.fileName,
                     container = container,
                     onClose = { navController.popBackStack() },
                 )
