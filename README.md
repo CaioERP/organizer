@@ -8,7 +8,7 @@ Aplicativo Android 100% offline que combina check-in diário de hábitos por cat
 - **Catálogo e categorias próprias**: ative hábitos prontos (como Água, Exercício, Sono, Alimentação, Humor) ou crie categorias personalizadas com emoji, cor e pergunta própria.
 - **Tipos de resposta**: Sim/Não, Sim + detalhe (opção + duração/quantidade), Número (com meta e atalhos rápidos), Escala (1–5), Escolha única e Texto.
 - **Frequências flexíveis**: diária, dias específicos da semana ou N vezes por semana.
-- **Dia lógico e pausa**: respeita a janela de edição (hoje e ontem) e permite marcar um dia como pausa sem quebrar suas sequências.
+- **Dia lógico e pausa**: permite responder ou corrigir hoje e os 3 dias anteriores e permite marcar um dia como pausa sem quebrar suas sequências.
 
 ### Dias e progresso
 - **Calendário mensal (Dias)**: células coloridas pelo humor do dia, ponto indicador quando todos os hábitos foram cumpridos, marcação tracejada para dias de pausa e marcadores discretos para lembretes e datas importantes.
