@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.repo.CategoryRepository
+import com.personalorganizer.data.repo.CheckInRepository
+import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.data.settings.settingsDataStore
 import java.time.Clock
@@ -21,4 +23,6 @@ open class AppContainer(
     val logicalDay: LogicalDay = LogicalDay(clock, zone)
     val settings: SettingsRepository = SettingsRepository(dataStore)
     val categories: CategoryRepository = CategoryRepository(db, logicalDay)
+    val checkIns: CheckInRepository = CheckInRepository(db, logicalDay, categories, settings)
+    val streaks: StreakRepository = StreakRepository(db, logicalDay, categories, settings)
 }
