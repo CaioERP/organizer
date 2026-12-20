@@ -225,4 +225,18 @@
     <string name="link_delete_menu">Apagar link</string>
     <string name="link_delete_confirm_title">Apagar link?</string>
     <string name="link_delete_confirm_body">O link será removido deste aparelho.</string>
+
+    <!-- Brain: Tasks -->
+    <string name="task_new_title">Nova tarefa</string>
+    <string name="task_edit_title">Editar tarefa</string>
+    <string name="task_title_placeholder">O que precisa fazer?</string>
+    <string name="task_note_placeholder">Nota (opcional)</string>
+    <string name="task_important_label">Importante</string>
+    <string name="task_save">Salvar</string>
+    <string name="task_delete_confirm_title">Apagar tarefa?</string>
+    <string name="task_delete_confirm_body">A tarefa será removida deste aparelho.</string>
+    <string name="tasks_section_pending">Pendentes</string>
+    <string name="tasks_section_completed">Concluídas</string>
+    <string name="tasks_empty">Nenhuma tarefa por aqui ainda.</string>
+    <string name="tasks_none_pending">Nenhuma tarefa pendente.</string>
 </resources>

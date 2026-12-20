@@ -20,6 +20,7 @@ import com.personalorganizer.data.repo.OnThisDayCounter
 import com.personalorganizer.data.repo.OnThisDayRepository
 import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.data.repo.TagRepository
+import com.personalorganizer.data.repo.TaskRepository
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.data.settings.settingsDataStore
 import kotlinx.coroutines.CoroutineScope
@@ -52,5 +53,6 @@ open class AppContainer(
     val photoStore: PhotoStore = PhotoStore(File(appContext.filesDir, "photos"))
     val notes: NoteRepository = NoteRepository(db, photoStore, tags, logicalDay)
     val links: LinkRepository = LinkRepository(db, tags, linkTitleFetcher, appScope, logicalDay)
+    val tasks: TaskRepository = TaskRepository(db, tags, logicalDay)
     open val reminders: ReminderScheduling = ReminderScheduler(appContext, clock, zone, settings)
 }
