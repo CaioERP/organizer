@@ -1,5 +1,6 @@
 package com.personalorganizer.data.repo
 
+import androidx.room.withTransaction
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.core.time.isInCheckInWindow
 import com.personalorganizer.data.db.AppDatabase
@@ -89,14 +90,29 @@ class CheckInRepository(
     }
 
     suspend fun addToNumber(categoryId: Long, delta: Double) {
-        val today = logicalDay.today()
-        val existing = db.entries().get(today.toEpochDay(), categoryId)
-        val current = if (existing == null || existing.skipped || existing.valueJson == null) {
-            0.0
-        } else {
-            (appJson.decodeFromString<AnswerValue>(existing.valueJson) as? AnswerValue.Number)?.value ?: 0.0
+        db.withTransaction {
+            val today = logicalDay.today()
+            val existing = db.entries().get(today.toEpochDay(), categoryId)
+            val current = if (existing == null || existing.skipped || existing.valueJson == null) {
+                0.0
+            } else {
+                (appJson.decodeFromString<AnswerValue>(existing.valueJson) as? AnswerValue.Number)?.value ?: 0.0
+            }
+            answer(today, categoryId, AnswerValue.Number(current + delta))
         }
-        answer(today, categoryId, AnswerValue.Number(current + delta))
+    }
+
+    suspend fun toggleYesNo(categoryId: Long) {
+        db.withTransaction {
+            val today = logicalDay.today()
+            val existing = db.entries().get(today.toEpochDay(), categoryId)
+            val current = if (existing == null || existing.skipped || existing.valueJson == null) {
+                false
+            } else {
+                (appJson.decodeFromString<AnswerValue>(existing.valueJson) as? AnswerValue.YesNo)?.yes ?: false
+            }
+            answer(today, categoryId, AnswerValue.YesNo(!current))
+        }
     }
 
     suspend fun complete(day: LocalDate) {
