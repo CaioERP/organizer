@@ -211,4 +211,18 @@
     <string name="note_remove_photo_cd">Remover foto</string>
     <string name="photo_viewer_close_cd">Fechar foto</string>
     <string name="photo_viewer_not_found">Foto não encontrada.</string>
+
+    <!-- Brain: Links -->
+    <string name="link_new_title">Salvar link</string>
+    <string name="link_edit_title">Editar link</string>
+    <string name="link_url_label">Endereço</string>
+    <string name="link_url_placeholder">https://…</string>
+    <string name="link_why_label">Por que salvar?</string>
+    <string name="link_why_placeholder">O que você quer lembrar quando abrir este link</string>
+    <string name="link_title_label">Título (opcional)</string>
+    <string name="link_title_placeholder">Buscado automaticamente se houver internet</string>
+    <string name="link_save_button">Salvar link</string>
+    <string name="link_delete_menu">Apagar link</string>
+    <string name="link_delete_confirm_title">Apagar link?</string>
+    <string name="link_delete_confirm_body">O link será removido deste aparelho.</string>
 </resources>

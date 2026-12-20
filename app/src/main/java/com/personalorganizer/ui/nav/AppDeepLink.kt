@@ -7,18 +7,31 @@ import java.time.LocalDate
 
 sealed interface AppDeepLink {
     data class CheckIn(val epochDay: Long) : AppDeepLink
+    data class SaveLink(val text: String) : AppDeepLink
 
     companion object {
         const val EXTRA_TYPE = "deeplink_type"
         const val EXTRA_EPOCH_DAY = "deeplink_epoch_day"
+        const val EXTRA_TEXT = "deeplink_text"
         const val TYPE_CHECKIN = "checkin"
+        const val TYPE_SAVE_LINK = "save_link"
 
         fun fromIntent(intent: Intent?): AppDeepLink? {
             if (intent == null) return null
+            if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("text/plain") == true) {
+                val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
+                    ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
+                if (!shared.isNullOrBlank()) {
+                    return SaveLink(shared)
+                }
+            }
             return when (intent.getStringExtra(EXTRA_TYPE)) {
                 TYPE_CHECKIN -> {
                     val epoch = intent.getLongExtra(EXTRA_EPOCH_DAY, Long.MIN_VALUE)
                     if (epoch in LocalDate.MIN.toEpochDay()..LocalDate.MAX.toEpochDay()) CheckIn(epoch) else null
+                }
+                TYPE_SAVE_LINK -> {
+                    intent.getStringExtra(EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let(::SaveLink)
                 }
                 else -> null
             }
@@ -35,8 +48,15 @@ sealed interface AppDeepLink {
         }
 
         fun strip(intent: Intent?) {
-            intent?.removeExtra(EXTRA_TYPE)
-            intent?.removeExtra(EXTRA_EPOCH_DAY)
+            if (intent == null) return
+            intent.removeExtra(EXTRA_TYPE)
+            intent.removeExtra(EXTRA_EPOCH_DAY)
+            intent.removeExtra(EXTRA_TEXT)
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            intent.removeExtra(Intent.EXTRA_SUBJECT)
+            if (intent.action == Intent.ACTION_SEND) {
+                intent.action = null
+            }
         }
 
         fun toIntent(context: Context, link: AppDeepLink): Intent {
@@ -46,6 +66,10 @@ sealed interface AppDeepLink {
                     is CheckIn -> {
                         putExtra(EXTRA_TYPE, TYPE_CHECKIN)
                         putExtra(EXTRA_EPOCH_DAY, link.epochDay)
+                    }
+                    is SaveLink -> {
+                        putExtra(EXTRA_TYPE, TYPE_SAVE_LINK)
+                        putExtra(EXTRA_TEXT, link.text)
                     }
                 }
             }

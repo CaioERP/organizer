@@ -46,6 +46,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.feature.brain.links.LinkEditorScreen
 import com.personalorganizer.feature.brain.notes.NoteEditorScreen
 import com.personalorganizer.feature.brain.notes.PhotoViewerScreen
 import com.personalorganizer.feature.categories.CategoriesScreen
@@ -99,6 +100,13 @@ data class NoteEditorRoute(val id: Long? = null, val epochDay: Long? = null)
 
 @Serializable
 data class PhotoViewerRoute(val fileName: String)
+
+@Serializable
+data class LinkEditorRoute(
+    val id: Long? = null,
+    val prefillText: String? = null,
+    val epochDay: Long? = null,
+)
 
 private enum class BottomTab(val route: Any, val labelRes: Int) {
     TODAY(TodayRoute, R.string.tab_today),
@@ -155,6 +163,11 @@ fun AppNav(
                             launchSingleTop = true
                         }
                     }
+                }
+            }
+            is AppDeepLink.SaveLink -> {
+                withContext(Dispatchers.Main.immediate) {
+                    navController.navigate(LinkEditorRoute(prefillText = link.text))
                 }
             }
         }
@@ -313,6 +326,16 @@ fun AppNav(
                 val route = entry.toRoute<PhotoViewerRoute>()
                 PhotoViewerScreen(
                     fileName = route.fileName,
+                    container = container,
+                    onClose = { navController.popBackStack() },
+                )
+            }
+            composable<LinkEditorRoute> { entry ->
+                val route = entry.toRoute<LinkEditorRoute>()
+                LinkEditorScreen(
+                    id = route.id,
+                    prefillText = route.prefillText,
+                    epochDay = route.epochDay,
                     container = container,
                     onClose = { navController.popBackStack() },
                 )

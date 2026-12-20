@@ -49,4 +49,31 @@ class AppDeepLinkTest {
         AppDeepLink.strip(intent)
         assertNull(AppDeepLink.fromIntent(intent))
     }
+
+    @Test
+    fun roundTrip_saveLink() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val intent = AppDeepLink.toIntent(ctx, AppDeepLink.SaveLink("olha https://x.com/abc"))
+        assertEquals(AppDeepLink.SaveLink("olha https://x.com/abc"), AppDeepLink.fromIntent(intent))
+        AppDeepLink.strip(intent)
+        assertNull(AppDeepLink.fromIntent(intent))
+    }
+
+    @Test
+    fun actionSendTextPlain_producesSaveLink_andStripsCleanly() {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "https://example.com/post")
+        }
+        assertEquals(
+            AppDeepLink.SaveLink("https://example.com/post"),
+            AppDeepLink.fromLaunch(sendIntent, restored = false),
+        )
+        assertNull(AppDeepLink.fromLaunch(sendIntent, restored = true))
+        val fromRecents = Intent(sendIntent).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        assertNull(AppDeepLink.fromLaunch(fromRecents, restored = false))
+
+        AppDeepLink.strip(sendIntent)
+        assertNull(AppDeepLink.fromIntent(sendIntent))
+    }
 }

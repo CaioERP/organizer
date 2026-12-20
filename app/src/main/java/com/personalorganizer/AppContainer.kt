@@ -7,11 +7,14 @@ import com.personalorganizer.core.reminders.ReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.net.HttpLinkTitleFetcher
+import com.personalorganizer.data.net.LinkTitleFetcher
 import com.personalorganizer.data.photos.PhotoStore
 import com.personalorganizer.data.repo.CategoryRepository
 import com.personalorganizer.data.repo.CheckInRepository
 import com.personalorganizer.data.repo.DayMarkerSource
 import com.personalorganizer.data.repo.DayOverviewRepository
+import com.personalorganizer.data.repo.LinkRepository
 import com.personalorganizer.data.repo.NoteRepository
 import com.personalorganizer.data.repo.OnThisDayCounter
 import com.personalorganizer.data.repo.OnThisDayRepository
@@ -19,6 +22,9 @@ import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.data.settings.settingsDataStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.io.File
 import java.time.Clock
 import java.time.ZoneId
@@ -29,6 +35,8 @@ open class AppContainer(
     val zone: () -> ZoneId = { ZoneId.systemDefault() },
     val db: AppDatabase = AppDatabase.build(context),
     dataStore: DataStore<Preferences> = context.applicationContext.settingsDataStore,
+    val linkTitleFetcher: LinkTitleFetcher = HttpLinkTitleFetcher(),
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
     val appContext: Context = context.applicationContext
     val logicalDay: LogicalDay = LogicalDay(clock, zone)
@@ -43,5 +51,6 @@ open class AppContainer(
     val tags: TagRepository = TagRepository(db)
     val photoStore: PhotoStore = PhotoStore(File(appContext.filesDir, "photos"))
     val notes: NoteRepository = NoteRepository(db, photoStore, tags, logicalDay)
+    val links: LinkRepository = LinkRepository(db, tags, linkTitleFetcher, appScope, logicalDay)
     open val reminders: ReminderScheduling = ReminderScheduler(appContext, clock, zone, settings)
 }
