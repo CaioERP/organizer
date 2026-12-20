@@ -324,4 +324,17 @@
     <string name="list_uncheck_all">Desmarcar todos</string>
     <string name="list_delete_confirm_title">Apagar lista?</string>
     <string name="list_delete_confirm_body">A lista e todos os seus itens serão removidos.</string>
+
+    <!-- Brain: Watch & Read -->
+    <string name="watch_empty">Nada na sua lista de ver ou ler ainda.</string>
+    <string name="watch_filter_all_kinds">Todos os tipos</string>
+    <string name="watch_filter_all_status">Todos</string>
+    <string name="watch_new_title">Quero ver ou ler</string>
+    <string name="watch_edit_title">Editar item</string>
+    <string name="watch_title_placeholder">Título (filme, livro, série…)</string>
+    <string name="watch_note_placeholder">Por que salvar? (opcional)</string>
+    <string name="watch_rating_title">Como foi?</string>
+    <string name="watch_rating_skip">Pular</string>
+    <string name="watch_delete_confirm_title">Apagar item?</string>
+    <string name="watch_delete_confirm_body">O item será removido da sua lista.</string>
 </resources>

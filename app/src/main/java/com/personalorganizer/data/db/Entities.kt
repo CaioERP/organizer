@@ -223,3 +223,15 @@ data class ListItemEntity(
     val checked: Boolean,
     val sortOrder: Int,
 )
+
+@Entity(tableName = "watch_items")
+data class WatchItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val kind: com.personalorganizer.domain.watch.WatchKind,
+    val status: com.personalorganizer.domain.watch.WatchStatus,
+    val note: String?,
+    val rating: Int?,
+    val addedEpochDay: Long,
+    val finishedEpochDay: Long?,
+)

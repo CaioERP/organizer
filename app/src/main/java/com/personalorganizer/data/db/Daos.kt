@@ -356,3 +356,27 @@ interface ListDao {
     @Query("UPDATE list_items SET checked = 0 WHERE listId = :listId")
     suspend fun uncheckAll(listId: Long)
 }
+
+@Dao
+interface WatchDao {
+    @Query("SELECT * FROM watch_items ORDER BY addedEpochDay DESC, id DESC")
+    fun observeAll(): Flow<List<WatchItemEntity>>
+
+    @Query("SELECT * FROM watch_items ORDER BY addedEpochDay DESC, id DESC")
+    suspend fun getAll(): List<WatchItemEntity>
+
+    @Query("SELECT * FROM watch_items WHERE finishedEpochDay = :epochDay ORDER BY id DESC")
+    fun observeFinishedOn(epochDay: Long): Flow<List<WatchItemEntity>>
+
+    @Query("SELECT * FROM watch_items WHERE id = :id")
+    suspend fun get(id: Long): WatchItemEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(item: WatchItemEntity): Long
+
+    @Update
+    suspend fun update(item: WatchItemEntity)
+
+    @Delete
+    suspend fun delete(item: WatchItemEntity)
+}

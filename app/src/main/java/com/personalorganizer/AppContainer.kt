@@ -26,6 +26,7 @@ import com.personalorganizer.data.repo.OnThisDayRepository
 import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.repo.TaskRepository
+import com.personalorganizer.data.repo.WatchRepository
 import com.personalorganizer.data.repo.brainOnThisDayCounter
 import com.personalorganizer.data.repo.defaultBrainSearchSources
 import com.personalorganizer.data.settings.SettingsRepository
@@ -65,6 +66,7 @@ open class AppContainer(
     val tasks: TaskRepository = TaskRepository(db, tags, logicalDay)
     val brainReminders: BrainReminderRepository = BrainReminderRepository(db, logicalDay)
     val lists: ListRepository = ListRepository(db, logicalDay)
+    val watchItems: WatchRepository = WatchRepository(db, tags, logicalDay)
     val brainSearchSources: MutableList<BrainSearchSource> =
         defaultBrainSearchSources(notes, links, tasks).toMutableList()
     val brainSearch: BrainSearch = BrainSearch { brainSearchSources }
