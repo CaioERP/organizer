@@ -80,3 +80,135 @@ interface StreakRecordDao {
     @Upsert
     suspend fun upsert(e: StreakRecordEntity)
 }
+
+@Dao
+interface NoteDao {
+    @Query("SELECT * FROM notes WHERE epochDay = :epochDay ORDER BY createdAt DESC, id DESC")
+    fun observeByDay(epochDay: Long): Flow<List<NoteEntity>>
+
+    @Query("SELECT * FROM notes ORDER BY epochDay DESC, createdAt DESC, id DESC")
+    fun observeAll(): Flow<List<NoteEntity>>
+
+    @Query("SELECT * FROM notes ORDER BY epochDay DESC, createdAt DESC, id DESC")
+    suspend fun getAll(): List<NoteEntity>
+
+    @Query("SELECT COUNT(*) FROM notes WHERE epochDay = :epochDay")
+    suspend fun countByDay(epochDay: Long): Int
+
+    @Query("SELECT * FROM notes WHERE id = :id")
+    suspend fun get(id: Long): NoteEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(note: NoteEntity): Long
+
+    @Update
+    suspend fun update(note: NoteEntity)
+
+    @Delete
+    suspend fun delete(note: NoteEntity)
+
+    @Query("SELECT * FROM note_photos WHERE noteId = :noteId ORDER BY sortOrder ASC, id ASC")
+    suspend fun photosFor(noteId: Long): List<NotePhotoEntity>
+
+    @Query("SELECT * FROM note_photos ORDER BY sortOrder ASC, id ASC")
+    fun observeAllPhotos(): Flow<List<NotePhotoEntity>>
+
+    @Query("SELECT * FROM note_photos ORDER BY sortOrder ASC, id ASC")
+    suspend fun getAllPhotos(): List<NotePhotoEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPhoto(photo: NotePhotoEntity): Long
+
+    @Delete
+    suspend fun deletePhoto(photo: NotePhotoEntity)
+
+    @Query("DELETE FROM note_photos WHERE noteId = :noteId AND fileName = :fileName")
+    suspend fun deletePhotoByFileName(noteId: Long, fileName: String)
+}
+
+@Dao
+interface LinkDao {
+    @Query("SELECT * FROM links WHERE epochDay = :epochDay ORDER BY createdAt DESC, id DESC")
+    fun observeByDay(epochDay: Long): Flow<List<LinkEntity>>
+
+    @Query("SELECT * FROM links ORDER BY epochDay DESC, createdAt DESC, id DESC")
+    fun observeAll(): Flow<List<LinkEntity>>
+
+    @Query("SELECT * FROM links ORDER BY epochDay DESC, createdAt DESC, id DESC")
+    suspend fun getAll(): List<LinkEntity>
+
+    @Query("SELECT COUNT(*) FROM links WHERE epochDay = :epochDay")
+    suspend fun countByDay(epochDay: Long): Int
+
+    @Query("SELECT * FROM links WHERE id = :id")
+    suspend fun get(id: Long): LinkEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(link: LinkEntity): Long
+
+    @Update
+    suspend fun update(link: LinkEntity)
+
+    @Delete
+    suspend fun delete(link: LinkEntity)
+}
+
+@Dao
+interface TaskDao {
+    @Query("SELECT * FROM tasks ORDER BY createdAt ASC, id ASC")
+    fun observeAll(): Flow<List<TaskEntity>>
+
+    @Query("SELECT * FROM tasks ORDER BY createdAt ASC, id ASC")
+    suspend fun getAll(): List<TaskEntity>
+
+    @Query("SELECT * FROM tasks WHERE completedEpochDay = :epochDay ORDER BY completedAt DESC, id DESC")
+    fun observeCompletedOn(epochDay: Long): Flow<List<TaskEntity>>
+
+    @Query("SELECT * FROM tasks WHERE id = :id")
+    suspend fun get(id: Long): TaskEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(task: TaskEntity): Long
+
+    @Update
+    suspend fun update(task: TaskEntity)
+
+    @Delete
+    suspend fun delete(task: TaskEntity)
+}
+
+@Dao
+interface TagDao {
+    @Query("SELECT * FROM tags ORDER BY nameKey ASC")
+    fun observeAll(): Flow<List<TagEntity>>
+
+    @Query("SELECT * FROM tags ORDER BY nameKey ASC")
+    suspend fun getAll(): List<TagEntity>
+
+    @Query("SELECT * FROM tags WHERE nameKey = :nameKey")
+    suspend fun getByKey(nameKey: String): TagEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(tag: TagEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertItemTag(itemTag: ItemTagEntity)
+
+    @Query("DELETE FROM item_tags WHERE itemType = :type AND itemId = :itemId")
+    suspend fun deleteItemTagsFor(type: TaggedType, itemId: Long)
+
+    @Query(
+        "SELECT t.name FROM tags t INNER JOIN item_tags it ON t.id = it.tagId " +
+            "WHERE it.itemType = :type AND it.itemId = :itemId ORDER BY t.nameKey ASC",
+    )
+    suspend fun tagsForItem(type: TaggedType, itemId: Long): List<String>
+
+    @Query("SELECT * FROM item_tags WHERE itemType = :type")
+    fun observeItemTagsForType(type: TaggedType): Flow<List<ItemTagEntity>>
+
+    @Query("SELECT * FROM item_tags WHERE itemType = :type")
+    suspend fun getItemTagsForType(type: TaggedType): List<ItemTagEntity>
+
+    @Query("DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tagId FROM item_tags)")
+    suspend fun deleteOrphanTags()
+}

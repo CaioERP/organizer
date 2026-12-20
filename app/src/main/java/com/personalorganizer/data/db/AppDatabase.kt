@@ -12,6 +12,12 @@ import androidx.room.TypeConverters
         EntryEntity::class,
         DayEntity::class,
         StreakRecordEntity::class,
+        NoteEntity::class,
+        NotePhotoEntity::class,
+        LinkEntity::class,
+        TaskEntity::class,
+        TagEntity::class,
+        ItemTagEntity::class,
     ],
     version = 1,
     exportSchema = true,
@@ -22,6 +28,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun entries(): EntryDao
     abstract fun days(): DayDao
     abstract fun streakRecords(): StreakRecordDao
+    abstract fun notes(): NoteDao
+    abstract fun links(): LinkDao
+    abstract fun tasks(): TaskDao
+    abstract fun tags(): TagDao
 
     companion object {
         fun build(context: Context): AppDatabase =
