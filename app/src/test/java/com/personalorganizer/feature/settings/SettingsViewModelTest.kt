@@ -162,4 +162,19 @@ class SettingsViewModelTest {
         assertEquals(ThemeMode.DARK, settingsRepo.settings.first().theme)
         assertEquals(1, fakeScheduler.rescheduleCalls.value)
     }
+
+    @Test
+    fun refreshPermissions_reschedulesOnlyWhenExactAlarmStateChanges() = runBlocking {
+        val vm = createVm()
+
+        vm.refreshPermissions()
+        assertEquals(0, fakeScheduler.rescheduleCalls.value)
+
+        fakeScheduler.exactAllowed = false
+        vm.refreshPermissions()
+        withTimeout(5_000) { fakeScheduler.rescheduleCalls.first { it == 1 } }
+
+        vm.refreshPermissions()
+        assertEquals(1, fakeScheduler.rescheduleCalls.value)
+    }
 }

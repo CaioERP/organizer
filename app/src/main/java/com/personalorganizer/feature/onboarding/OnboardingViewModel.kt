@@ -11,7 +11,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.LocalTime
 
@@ -57,10 +59,14 @@ class OnboardingViewModel(
     fun finish(onDone: () -> Unit) {
         val current = _state.value
         viewModelScope.launch {
-            categories.activateFromCatalog(current.selected)
-            settings.setReminder(current.reminderTime, current.reminderDays)
-            settings.completeOnboarding(logicalDay.today())
-            scheduler.rescheduleAll()
+            // completeOnboarding swaps the nav graph, which clears this ViewModel: the setup and
+            // the alarm scheduling must finish anyway.
+            withContext(NonCancellable) {
+                categories.activateFromCatalog(current.selected)
+                settings.setReminder(current.reminderTime, current.reminderDays)
+                settings.completeOnboarding(logicalDay.today())
+                scheduler.rescheduleAll()
+            }
             onDone()
         }
     }

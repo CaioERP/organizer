@@ -76,6 +76,8 @@ fun SettingsScreen(
     updatesSection: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    // The ViewModel outlives the Activity (rotation): give it only the application context.
+    val appContext = context.applicationContext
     val vm: SettingsViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -84,7 +86,7 @@ fun SettingsScreen(
                     settingsRepo = container.settings,
                     categories = container.categories,
                     scheduler = container.reminders,
-                    notificationsAllowed = { NotificationHelper.hasNotificationPermission(context) },
+                    notificationsAllowed = { NotificationHelper.hasNotificationPermission(appContext) },
                 ) as T
             }
         },
@@ -378,7 +380,11 @@ fun SettingsContent(
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = stringResource(R.string.settings_active_categories_count, state.activeCategoryCount),
+                        text = if (state.activeCategoryCount == 1) {
+                            stringResource(R.string.settings_active_categories_count_one)
+                        } else {
+                            stringResource(R.string.settings_active_categories_count, state.activeCategoryCount)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

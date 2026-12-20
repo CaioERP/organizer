@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.CopyOnWriteArrayList
 
 interface ReminderScheduling {
     suspend fun rescheduleAll()
@@ -28,7 +29,7 @@ class ReminderScheduler(
     private val alarmManager: AlarmManager =
         appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-    private val extraSchedulers = mutableListOf<suspend () -> Unit>()
+    private val extraSchedulers = CopyOnWriteArrayList<suspend () -> Unit>()
 
     override fun registerExtraScheduler(block: suspend () -> Unit) {
         extraSchedulers.add(block)
@@ -62,14 +63,14 @@ class ReminderScheduler(
             time = current.reminderTime,
             days = current.reminderDays,
         )
-        scheduleOrCancel(ACTION_DAILY_REMINDER, REQ_DAILY, dailyAt)
+        scheduleOrCancel(ACTION_DAILY_REMINDER, REQ_DAILY, dailyAt, currentZone)
 
         val rescueAt = ReminderPlanner.nextRescueTrigger(
             now = now,
             zone = currentZone,
             settings = current,
         )
-        scheduleOrCancel(ACTION_RESCUE_REMINDER, REQ_RESCUE, rescueAt)
+        scheduleOrCancel(ACTION_RESCUE_REMINDER, REQ_RESCUE, rescueAt, currentZone)
     }
 
     fun scheduleExactOrInexact(triggerAt: Instant, pendingIntent: PendingIntent) {
@@ -102,18 +103,20 @@ class ReminderScheduler(
         alarmManager.cancel(receiverPendingIntent(ACTION_RESCUE_REMINDER, REQ_RESCUE))
     }
 
-    private fun scheduleOrCancel(action: String, requestCode: Int, triggerAt: Instant?) {
-        val pi = receiverPendingIntent(action, requestCode)
+    private fun scheduleOrCancel(action: String, requestCode: Int, triggerAt: Instant?, zone: ZoneId) {
         if (triggerAt == null) {
-            alarmManager.cancel(pi)
+            alarmManager.cancel(receiverPendingIntent(action, requestCode))
         } else {
-            scheduleExactOrInexact(triggerAt, pi)
+            val targetDay = ReminderPlanner.logicalDayOfTrigger(triggerAt, zone).toEpochDay()
+            scheduleExactOrInexact(triggerAt, receiverPendingIntent(action, requestCode, targetDay))
         }
     }
 
-    private fun receiverPendingIntent(action: String, requestCode: Int): PendingIntent {
+    private fun receiverPendingIntent(action: String, requestCode: Int, targetEpochDay: Long? = null): PendingIntent {
         val intent = Intent(appContext, ReminderReceiver::class.java).apply {
             this.action = action
+            // Extras do not take part in PendingIntent matching, so cancel() still finds this alarm.
+            if (targetEpochDay != null) putExtra(EXTRA_TARGET_EPOCH_DAY, targetEpochDay)
         }
         return PendingIntent.getBroadcast(
             appContext,
@@ -129,5 +132,7 @@ class ReminderScheduler(
 
         const val REQ_DAILY = 1001
         const val REQ_RESCUE = 1002
+
+        const val EXTRA_TARGET_EPOCH_DAY = "target_epoch_day"
     }
 }

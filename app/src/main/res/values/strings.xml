@@ -120,7 +120,9 @@
     <string name="notif_channel_checkin_desc">Lembrete diário e lembrete de resgate do check-in</string>
     <string name="notif_daily_title">Hora do check-in</string>
     <string name="notif_daily_body">Leva 1 minuto.</string>
+    <string name="notif_daily_body_streak_one">Leva 1 minuto. Sua sequência está em 1 dia.</string>
     <string name="notif_daily_body_streak">Leva 1 minuto. Sua sequência está em %1$d dias.</string>
+    <string name="notif_rescue_title_one">Sua sequência de 1 dia está em risco</string>
     <string name="notif_rescue_title">Sua sequência de %1$d dias está em risco</string>
     <string name="notif_rescue_body">Ainda dá tempo de preencher o dia.</string>
 
@@ -142,6 +144,7 @@
     <string name="settings_notif_permission_action">Abrir configurações</string>
     <string name="settings_section_categories">Categorias</string>
     <string name="settings_manage_categories">Gerenciar categorias</string>
+    <string name="settings_active_categories_count_one">1 ativa</string>
     <string name="settings_active_categories_count">%1$d ativas</string>
     <string name="settings_section_appearance">Aparência</string>
     <string name="settings_theme_system">Seguir o sistema</string>

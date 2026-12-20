@@ -33,15 +33,18 @@ object NotificationHelper {
         manager.createNotificationChannel(checkInChannel)
     }
 
+    /** True only when check-in notifications can actually appear (permission, app switch and channel). */
     fun hasNotificationPermission(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
         }
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channel = manager.getNotificationChannel(CHANNEL_CHECKIN) ?: return true
+        return channel.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     @SuppressLint("MissingPermission")
@@ -49,7 +52,11 @@ object NotificationHelper {
         if (!hasNotificationPermission(context)) return
         ensureChannels(context)
         val body = if (currentStreak > 0) {
-            context.getString(R.string.notif_daily_body_streak, currentStreak)
+            if (currentStreak == 1) {
+                context.getString(R.string.notif_daily_body_streak_one)
+            } else {
+                context.getString(R.string.notif_daily_body_streak, currentStreak)
+            }
         } else {
             context.getString(R.string.notif_daily_body)
         }
@@ -68,7 +75,11 @@ object NotificationHelper {
     fun showRescue(context: Context, epochDay: Long, currentStreak: Int) {
         if (!hasNotificationPermission(context)) return
         ensureChannels(context)
-        val title = context.getString(R.string.notif_rescue_title, currentStreak)
+        val title = if (currentStreak == 1) {
+            context.getString(R.string.notif_rescue_title_one)
+        } else {
+            context.getString(R.string.notif_rescue_title, currentStreak)
+        }
         val body = context.getString(R.string.notif_rescue_body)
         val notification = NotificationCompat.Builder(context, CHANNEL_CHECKIN)
             .setSmallIcon(R.drawable.ic_notification)

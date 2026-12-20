@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        deepLinkFlow.value = AppDeepLink.fromIntent(intent)
+        deepLinkFlow.value = AppDeepLink.fromLaunch(intent, restored = savedInstanceState != null)
         val container = (application as App).container
         setContent {
             val settings by container.settings.settings.collectAsState(initial = Settings())
@@ -28,7 +28,10 @@ class MainActivity : ComponentActivity() {
                 AppNav(
                     container = container,
                     pendingDeepLink = pendingDeepLink,
-                    onConsumeDeepLink = { deepLinkFlow.value = null },
+                    onConsumeDeepLink = {
+                        deepLinkFlow.value = null
+                        AppDeepLink.strip(intent)
+                    },
                 )
             }
         }

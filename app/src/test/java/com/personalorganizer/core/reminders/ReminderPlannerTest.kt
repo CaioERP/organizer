@@ -188,4 +188,35 @@ class ReminderPlannerTest {
             ),
         )
     }
+
+    // 2026-12-19 is a Saturday.
+    private val saturday = LocalDate.of(2026, 12, 19)
+
+    @Test
+    fun dailyAppliesTo_respectsReminderDays() {
+        assertTrue(ReminderPlanner.dailyAppliesTo(Settings(reminderDays = setOf(DayOfWeek.SATURDAY)), saturday))
+        assertFalse(ReminderPlanner.dailyAppliesTo(Settings(reminderDays = setOf(DayOfWeek.MONDAY)), saturday))
+        assertFalse(ReminderPlanner.dailyAppliesTo(Settings(reminderDays = emptySet()), saturday))
+    }
+
+    @Test
+    fun rescueAppliesTo_respectsEnabledDaysAndSuppression() {
+        assertFalse(ReminderPlanner.rescueAppliesTo(Settings(rescueEnabled = false), saturday))
+        assertTrue(ReminderPlanner.rescueAppliesTo(Settings(reminderDays = emptySet()), saturday))
+        assertFalse(ReminderPlanner.rescueAppliesTo(Settings(reminderDays = setOf(DayOfWeek.MONDAY)), saturday))
+        assertTrue(ReminderPlanner.rescueAppliesTo(Settings(reminderDays = setOf(DayOfWeek.SATURDAY)), saturday))
+        val suppressed = Settings(
+            reminderDays = setOf(DayOfWeek.SATURDAY),
+            reminderTime = LocalTime.of(23, 0),
+            rescueTime = LocalTime.of(22, 30),
+        )
+        assertFalse(ReminderPlanner.rescueAppliesTo(suppressed, saturday))
+    }
+
+    @Test
+    fun logicalDayOfTrigger_afterMidnightBelongsToPreviousDay() {
+        assertEquals(saturday, ReminderPlanner.logicalDayOfTrigger(instant("2026-12-20T03:50"), sp))
+        assertEquals(saturday, ReminderPlanner.logicalDayOfTrigger(instant("2026-12-19T21:30"), sp))
+        assertEquals(saturday.plusDays(1), ReminderPlanner.logicalDayOfTrigger(instant("2026-12-20T04:05"), sp))
+    }
 }

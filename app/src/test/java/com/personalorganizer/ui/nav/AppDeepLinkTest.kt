@@ -23,4 +23,30 @@ class AppDeepLinkTest {
         assertNull(AppDeepLink.fromIntent(Intent()))
         assertNull(AppDeepLink.fromIntent(null))
     }
+
+    @Test
+    fun fromIntent_outOfRangeEpochDay_isNull() {
+        val intent = Intent()
+            .putExtra(AppDeepLink.EXTRA_TYPE, AppDeepLink.TYPE_CHECKIN)
+            .putExtra(AppDeepLink.EXTRA_EPOCH_DAY, Long.MAX_VALUE)
+        assertNull(AppDeepLink.fromIntent(intent))
+    }
+
+    @Test
+    fun fromLaunch_ignoresRestoredOrHistoryLaunches() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val intent = AppDeepLink.toIntent(ctx, AppDeepLink.CheckIn(20441L))
+        assertEquals(AppDeepLink.CheckIn(20441L), AppDeepLink.fromLaunch(intent, restored = false))
+        assertNull(AppDeepLink.fromLaunch(intent, restored = true))
+        val fromRecents = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        assertNull(AppDeepLink.fromLaunch(fromRecents, restored = false))
+    }
+
+    @Test
+    fun strip_removesDeepLinkExtras() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val intent = AppDeepLink.toIntent(ctx, AppDeepLink.CheckIn(20441L))
+        AppDeepLink.strip(intent)
+        assertNull(AppDeepLink.fromIntent(intent))
+    }
 }

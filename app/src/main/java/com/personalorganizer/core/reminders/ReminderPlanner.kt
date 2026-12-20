@@ -66,6 +66,22 @@ object ReminderPlanner {
         return nextDailyTrigger(now, zone, settings.rescueTime, activeDays)
     }
 
+    fun dailyAppliesTo(settings: Settings, logicalDay: LocalDate): Boolean =
+        logicalDay.dayOfWeek in settings.reminderDays
+
+    /** Mirrors [nextRescueTrigger]: rescue follows the daily days, or every day when none are set. */
+    fun rescueAppliesTo(settings: Settings, logicalDay: LocalDate): Boolean {
+        if (!settings.rescueEnabled) return false
+        val hasDaily = settings.reminderDays.isNotEmpty()
+        if (hasDaily && isRescueSuppressed(settings.reminderTime, settings.rescueTime)) return false
+        return !hasDaily || logicalDay.dayOfWeek in settings.reminderDays
+    }
+
+    fun logicalDayOfTrigger(trigger: Instant, zone: ZoneId): LocalDate {
+        val local = trigger.atZone(zone)
+        return logicalDayForWallClock(local.toLocalDate(), local.toLocalTime())
+    }
+
     fun shouldNotifyDaily(
         dayCompleted: Boolean,
         dayPaused: Boolean,

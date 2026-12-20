@@ -187,4 +187,74 @@ class ReminderReceiverTest {
         assertEquals(1, notifications.size)
         assertEquals("Leva 1 minuto.", notifications.first().extras.getString(Notification.EXTRA_TEXT))
     }
+
+    @Test
+    fun rescueReceiver_silentWhenRescueDisabled() = runBlocking {
+        container.settings.completeOnboarding(today.minusDays(2))
+        container.categories.activateFromCatalog(setOf("humor"))
+        container.checkIns.complete(today.minusDays(2))
+        container.checkIns.complete(today.minusDays(1))
+        container.settings.setRescue(false, java.time.LocalTime.of(22, 30))
+
+        ReminderReceiver.handleAction(context, container, ReminderScheduler.ACTION_RESCUE_REMINDER)
+
+        assertTrue(shadowNotificationManager.allNotifications.isEmpty())
+    }
+
+    @Test
+    fun dailyReceiver_silentWhenTodayNotAReminderDay() = runBlocking {
+        container.settings.completeOnboarding(today)
+        container.categories.activateFromCatalog(setOf("humor"))
+        // today (2026-12-19) is a Saturday
+        container.settings.setReminder(java.time.LocalTime.of(21, 0), setOf(java.time.DayOfWeek.MONDAY))
+
+        ReminderReceiver.handleAction(context, container, ReminderScheduler.ACTION_DAILY_REMINDER)
+
+        assertTrue(shadowNotificationManager.allNotifications.isEmpty())
+    }
+
+    @Test
+    fun receiver_silentForStaleTargetDay_butStillReschedules() = runBlocking {
+        container.settings.completeOnboarding(today)
+        container.categories.activateFromCatalog(setOf("humor"))
+
+        ReminderReceiver.handleAction(
+            context,
+            container,
+            ReminderScheduler.ACTION_DAILY_REMINDER,
+            targetEpochDay = today.minusDays(1).toEpochDay(),
+        )
+
+        assertTrue(shadowNotificationManager.allNotifications.isEmpty())
+        assertEquals(1, fakeScheduler.rescheduleCalls)
+    }
+
+    @Test
+    fun receiver_notifiesWhenTargetDayMatches() = runBlocking {
+        container.settings.completeOnboarding(today)
+        container.categories.activateFromCatalog(setOf("humor"))
+
+        ReminderReceiver.handleAction(
+            context,
+            container,
+            ReminderScheduler.ACTION_DAILY_REMINDER,
+            targetEpochDay = today.toEpochDay(),
+        )
+
+        assertEquals(1, shadowNotificationManager.allNotifications.size)
+    }
+
+    @Test
+    fun dailyText_oneDayStreak_isSingular() = runBlocking {
+        container.settings.completeOnboarding(today.minusDays(1))
+        container.categories.activateFromCatalog(setOf("humor"))
+        container.checkIns.complete(today.minusDays(1))
+
+        ReminderReceiver.handleAction(context, container, ReminderScheduler.ACTION_DAILY_REMINDER)
+
+        assertEquals(
+            "Leva 1 minuto. Sua sequência está em 1 dia.",
+            shadowNotificationManager.allNotifications.first().extras.getString(Notification.EXTRA_TEXT),
+        )
+    }
 }
