@@ -1,0 +1,477 @@
+package com.personalorganizer.screenshots
+
+import android.content.Context
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.personalorganizer.AppContainer
+import com.personalorganizer.core.reminders.ReminderScheduling
+import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.db.DayEntity
+import com.personalorganizer.data.db.EntryEntity
+import com.personalorganizer.data.net.LinkTitleFetcher
+import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.domain.debts.DebtDirection
+import com.personalorganizer.domain.model.AnswerValue
+import com.personalorganizer.domain.model.appJson
+import com.personalorganizer.domain.reminders.Repeat
+import com.personalorganizer.domain.watch.WatchKind
+import com.personalorganizer.domain.watch.WatchStatus
+import com.personalorganizer.feature.brain.BrainDaySections
+import com.personalorganizer.feature.brain.BrainScreen
+import com.personalorganizer.feature.checkin.CheckInScreen
+import com.personalorganizer.feature.days.DayPageScreen
+import com.personalorganizer.feature.days.DayPageViewModel
+import com.personalorganizer.feature.days.DaysScreen
+import com.personalorganizer.feature.progress.ProgressScreen
+import com.personalorganizer.feature.settings.SettingsScreen
+import com.personalorganizer.feature.today.TodayScreen
+import com.personalorganizer.ui.theme.OrganizerTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class ReadmeScreenshots {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private val sp = ZoneId.of("America/Sao_Paulo")
+    private val today = LocalDate.of(2026, 12, 20)
+    private val fixedClock = Clock.fixed(
+        ZonedDateTime.of(2026, 12, 20, 10, 0, 0, 0, sp).toInstant(),
+        sp,
+    )
+
+    private lateinit var bgScope: CoroutineScope
+    private lateinit var db: AppDatabase
+    private lateinit var container: AppContainer
+
+    @Before
+    fun setUp() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val dataStore = PreferenceDataStoreFactory.create(scope = bgScope) {
+            tempFolder.newFile("settings.preferences_pb")
+        }
+        container = object : AppContainer(
+            context = context,
+            clock = fixedClock,
+            zone = { sp },
+            db = db,
+            dataStore = dataStore,
+            linkTitleFetcher = object : LinkTitleFetcher {
+                override suspend fun fetch(url: String): String? = null
+            },
+            appScope = bgScope,
+        ) {
+            override val reminders: ReminderScheduling = object : ReminderScheduling {
+                override suspend fun rescheduleAll() {}
+                override fun canScheduleExact(): Boolean = true
+                override fun registerExtraScheduler(block: suspend () -> Unit) {}
+            }
+        }
+        seedSampleData()
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        bgScope.cancel()
+    }
+
+    private suspend fun seedSampleData() {
+        val startDay = LocalDate.of(2026, 12, 1)
+        container.settings.completeOnboarding(startDay)
+        container.settings.setReminder(LocalTime.of(21, 0), java.time.DayOfWeek.entries.toSet())
+
+        // Activate categories from catalog
+        container.categories.activateFromCatalog(
+            listOf("agua", "exercicio", "sono", "alimentacao", "humor"),
+        )
+        val categories = container.categories.observeAll().first()
+        // Adjust createdEpochDay to startDay so past days apply
+        val existingEntities = db.categories().getAll()
+        for (entity in existingEntities) {
+            db.categories().update(entity.copy(createdEpochDay = startDay.toEpochDay()))
+        }
+
+        val byKey = categories.associateBy { it.catalogKey }
+        val agua = byKey.getValue("agua")
+        val exercicio = byKey.getValue("exercicio")
+        val sono = byKey.getValue("sono")
+        val alimentacao = byKey.getValue("alimentacao")
+        val humor = byKey.getValue("humor")
+
+        // Seed Dec 3..Dec 19 with check-ins, mood levels, and streaks
+        for (offset in 2L..18L) {
+            val day = startDay.plusDays(offset)
+            val epoch = day.toEpochDay()
+            if (offset == 5L) {
+                db.days().upsert(DayEntity(epochDay = epoch, checkInCompletedAt = null, paused = true))
+                continue
+            }
+            val moodLevel = when ((offset % 4).toInt()) {
+                0 -> 5
+                1 -> 4
+                2 -> 3
+                else -> 4
+            }
+            val answers = listOf(
+                agua to AnswerValue.Number(if (offset % 3L == 0L) 1750.0 else 2250.0),
+                exercicio to AnswerValue.YesDetail(
+                    yes = offset % 2L == 0L,
+                    option = if (offset % 2L == 0L) "Corrida" else null,
+                    number = if (offset % 2L == 0L) 35 else null,
+                ),
+                sono to AnswerValue.Number(7.5),
+                alimentacao to AnswerValue.YesNo(true),
+                humor to AnswerValue.Scale(moodLevel),
+            )
+            for ((cat, value) in answers) {
+                db.entries().upsert(
+                    EntryEntity(
+                        epochDay = epoch,
+                        categoryId = cat.id,
+                        valueJson = appJson.encodeToString<AnswerValue>(value),
+                        skipped = false,
+                        ruleJson = appJson.encodeToString(cat.rule()),
+                        updatedAt = fixedClock.millis(),
+                    ),
+                )
+            }
+            db.days().upsert(
+                DayEntity(
+                    epochDay = epoch,
+                    checkInCompletedAt = fixedClock.millis() - offset * 86_400_000L,
+                    paused = false,
+                ),
+            )
+        }
+
+        // Seed today (2026-12-20) partially checked
+        container.checkIns.answer(today, agua.id, AnswerValue.Number(1500.0))
+        container.checkIns.answer(
+            today,
+            exercicio.id,
+            AnswerValue.YesDetail(yes = true, option = "Caminhada", number = 40),
+        )
+        container.checkIns.answer(today, humor.id, AnswerValue.Scale(4))
+
+        // Notes, links, tasks
+        container.notes.save(
+            id = null,
+            day = today,
+            title = "Ideias para o fim de semana",
+            body = "Organizar a estante de livros e preparar café gelado para o almoço de domingo.",
+            tags = listOf("casa", "rotina"),
+        )
+        container.notes.save(
+            id = null,
+            day = today.minusDays(1),
+            title = "Resumo da leitura",
+            body = "Anotações sobre hábitos atômicos: tornar o próximo passo óbvio e fácil.",
+            tags = listOf("leitura"),
+        )
+        container.links.save(
+            id = null,
+            day = today,
+            url = "https://developer.android.com/jetpack/compose",
+            title = "Jetpack Compose — Documentação",
+            description = "Referência para animações e layouts",
+            tags = listOf("android"),
+        )
+
+        val task1 = container.tasks.save(
+            id = null,
+            title = "Comprar café em grãos",
+            note = "Torra média",
+            important = true,
+            tags = listOf("mercado"),
+        )
+        val task2 = container.tasks.save(
+            id = null,
+            title = "Trocar filtro de água",
+            note = null,
+            important = false,
+            tags = listOf("casa"),
+        )
+        container.tasks.complete(task2)
+        // Keep task1 pending
+        check(task1 > 0)
+
+        // Reminders & Important dates
+        container.brainReminders.saveReminder(
+            id = null,
+            title = "Regar as plantas",
+            note = "Varanda e sala",
+            repeat = Repeat.WEEKLY,
+            anchor = today,
+            time = LocalTime.of(9, 0),
+        )
+        container.brainReminders.saveReminder(
+            id = null,
+            title = "Pagar conta de internet",
+            note = null,
+            repeat = Repeat.MONTHLY,
+            anchor = today.plusDays(2),
+            time = null,
+        )
+        container.brainReminders.saveDate(
+            id = null,
+            title = "Aniversário da mãe",
+            month = 12,
+            day = 24,
+            year = 1968,
+            note = "Comprar flores",
+            alertDaysBefore = setOf(0, 3, 7),
+        )
+        container.brainReminders.saveDate(
+            id = null,
+            title = "Natal",
+            month = 12,
+            day = 25,
+            year = null,
+            note = null,
+            alertDaysBefore = setOf(0, 3),
+        )
+
+        // Lists
+        val mercadoId = container.lists.saveList(null, "Mercado", "🛒", null, pinned = true)
+        container.lists.addItem(mercadoId, "Café")
+        container.lists.addItem(mercadoId, "Aveia")
+
+        // Watch items
+        container.watchItems.save(null, "Duna", WatchKind.BOOK, "Parte 2", listOf("sci-fi"))
+        val watch2 = container.watchItems.save(null, "O Urso", WatchKind.SERIES, null, listOf("drama"))
+        container.watchItems.setStatus(watch2, WatchStatus.IN_PROGRESS)
+
+        // Debts
+        container.debts.save(null, DebtDirection.OWED_TO_ME, "Ana", 5000L, "Almoço", today)
+        container.debts.save(null, DebtDirection.I_OWE, "Pedro", 3000L, "Cinema", today.minusDays(1))
+    }
+
+    private fun capture(name: String) {
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            filePath = "../docs/screenshots/$name.png",
+        )
+    }
+
+    @Test
+    fun capture01_hoje() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayScreen(
+                    container = container,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                )
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Check-in do dia").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("01-hoje")
+    }
+
+    @Test
+    fun capture02_hojeEscuro() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.DARK) {
+                TodayScreen(
+                    container = container,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                )
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Check-in do dia").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("02-hoje-escuro")
+    }
+
+    @Test
+    fun capture03_checkin() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                CheckInScreen(
+                    day = today,
+                    container = container,
+                    onClose = {},
+                )
+            }
+        }
+        capture("03-checkin")
+    }
+
+    @Test
+    fun capture04_dias() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                DaysScreen(
+                    container = container,
+                    onOpenDay = {},
+                )
+            }
+        }
+        capture("04-dias")
+    }
+
+    @Test
+    fun capture05_paginaDoDia() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                val vm: DayPageViewModel = viewModel(
+                    factory = object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                            return DayPageViewModel(
+                                day = today,
+                                logicalDay = container.logicalDay,
+                                checkIns = container.checkIns,
+                                categories = container.categories,
+                            ) as T
+                        }
+                    },
+                )
+                DayPageScreen(
+                    viewModel = vm,
+                    onEditCheckIn = {},
+                    onNavigateDay = {},
+                    extraSections = { sectionDay ->
+                        BrainDaySections(
+                            day = sectionDay,
+                            container = container,
+                            onOpenNote = {},
+                            onOpenLink = {},
+                            onOpenPhoto = {},
+                            onAddNote = {},
+                            onAddLink = {},
+                            onEditLink = {},
+                            onAddReminder = {},
+                        )
+                    },
+                )
+            }
+        }
+        capture("05-pagina-do-dia")
+    }
+
+    @Test
+    fun capture06_progresso() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ProgressScreen(container = container)
+            }
+        }
+        capture("06-progresso")
+    }
+
+    @Test
+    fun capture07_cerebro() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                BrainScreen(
+                    container = container,
+                    onNewNote = {},
+                    onOpenNote = {},
+                    onNewLink = {},
+                    onEditLink = {},
+                )
+            }
+        }
+        capture("07-cerebro")
+    }
+
+    @Test
+    fun capture08_lembretes() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                BrainScreen(
+                    container = container,
+                    onNewNote = {},
+                    onOpenNote = {},
+                    onNewLink = {},
+                    onEditLink = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Lembretes").performClick()
+        capture("08-lembretes")
+    }
+
+    @Test
+    fun capture09_acertos() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                BrainScreen(
+                    container = container,
+                    onNewNote = {},
+                    onOpenNote = {},
+                    onNewLink = {},
+                    onEditLink = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Acertos").performScrollTo().performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("A receber").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("09-acertos")
+    }
+
+    @Test
+    fun capture10_configuracoes() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SettingsScreen(
+                    container = container,
+                    onBack = {},
+                    onOpenCategories = {},
+                )
+            }
+        }
+        capture("10-configuracoes")
+    }
+}

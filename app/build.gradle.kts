@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.androidx.room)
+    alias(libs.plugins.roborazzi)
 }
 
 val semverRegex = Regex("""^\d+\.\d+\.\d+$""")
@@ -88,7 +89,16 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            all {
+                if (!project.hasProperty("screenshots")) {
+                    it.exclude("com/personalorganizer/screenshots/**")
+                }
+            }
         }
+    }
+
+    roborazzi {
+        outputDir.set(rootProject.layout.projectDirectory.dir("docs/screenshots"))
     }
 }
 
@@ -134,6 +144,9 @@ dependencies {
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.junit.rule)
     testImplementation(libs.androidx.test.core.ktx)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
