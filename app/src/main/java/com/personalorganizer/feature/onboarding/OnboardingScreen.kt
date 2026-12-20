@@ -68,6 +68,7 @@ fun OnboardingScreen(
                     categories = container.categories,
                     settings = container.settings,
                     logicalDay = container.logicalDay,
+                    scheduler = container.reminders,
                 ) as T
             }
         },

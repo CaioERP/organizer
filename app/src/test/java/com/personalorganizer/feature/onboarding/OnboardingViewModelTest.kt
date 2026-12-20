@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.catalog.Catalog
 import com.personalorganizer.data.db.AppDatabase
@@ -49,6 +50,18 @@ class OnboardingViewModelTest {
     private lateinit var logicalDay: LogicalDay
     private lateinit var categories: CategoryRepository
 
+    private class FakeScheduler(
+        private val onReschedule: suspend () -> Unit = {},
+    ) : ReminderScheduling {
+        var calls: Int = 0
+        override suspend fun rescheduleAll() {
+            calls++
+            onReschedule()
+        }
+        override fun canScheduleExact(): Boolean = true
+        override fun registerExtraScheduler(block: suspend () -> Unit) {}
+    }
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -77,13 +90,13 @@ class OnboardingViewModelTest {
 
     @Test
     fun startsWithDefaultSelection() = runTest(testDispatcher) {
-        val vm = OnboardingViewModel(categories, makeSettings(backgroundScope), logicalDay)
+        val vm = OnboardingViewModel(categories, makeSettings(backgroundScope), logicalDay, FakeScheduler())
         assertEquals(Catalog.defaultSelection, vm.state.value.selected)
     }
 
     @Test
     fun toggleRemovesAndAdds() = runTest(testDispatcher) {
-        val vm = OnboardingViewModel(categories, makeSettings(backgroundScope), logicalDay)
+        val vm = OnboardingViewModel(categories, makeSettings(backgroundScope), logicalDay, FakeScheduler())
         vm.toggle("agua")
         assertFalse("agua" in vm.state.value.selected)
         vm.toggle("agua")
@@ -99,7 +112,7 @@ class OnboardingViewModelTest {
             produceFile = { File(tempFolder.newFolder(), "onboarding_finish.preferences_pb") },
         )
         val settings = SettingsRepository(ds)
-        val vm = OnboardingViewModel(categories, settings, logicalDay)
+        val vm = OnboardingViewModel(categories, settings, logicalDay, FakeScheduler())
         vm.setReminder(LocalTime.of(20, 45), setOf(DayOfWeek.MONDAY, DayOfWeek.FRIDAY))
 
         val done = CompletableDeferred<Unit>()
@@ -114,5 +127,28 @@ class OnboardingViewModelTest {
         assertEquals(LocalDate.of(2026, 12, 19), savedSettings.firstDay)
         assertEquals(LocalTime.of(20, 45), savedSettings.reminderTime)
         assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), savedSettings.reminderDays)
+    }
+
+    @Test
+    fun finish_schedulesReminders() = runBlocking {
+        val ds = PreferenceDataStoreFactory.create(
+            scope = this,
+            produceFile = { File(tempFolder.newFolder(), "onboarding_schedule.preferences_pb") },
+        )
+        val settings = SettingsRepository(ds)
+        var onboardingDoneAtScheduleTime = false
+        val fakeScheduler = FakeScheduler(
+            onReschedule = {
+                onboardingDoneAtScheduleTime = settings.settings.first().onboardingDone
+            },
+        )
+        val vm = OnboardingViewModel(categories, settings, logicalDay, fakeScheduler)
+
+        val done = CompletableDeferred<Unit>()
+        vm.finish { done.complete(Unit) }
+        withTimeout(5_000) { done.await() }
+
+        assertEquals(1, fakeScheduler.calls)
+        assertTrue(onboardingDoneAtScheduleTime)
     }
 }

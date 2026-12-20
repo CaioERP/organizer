@@ -2,6 +2,7 @@ package com.personalorganizer.feature.onboarding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.catalog.Catalog
 import com.personalorganizer.data.repo.CategoryRepository
@@ -25,6 +26,7 @@ class OnboardingViewModel(
     private val categories: CategoryRepository,
     private val settings: SettingsRepository,
     private val logicalDay: LogicalDay,
+    private val scheduler: ReminderScheduling,
 ) : ViewModel() {
     private val _state = MutableStateFlow(OnboardingState())
     val state: StateFlow<OnboardingState> = _state.asStateFlow()
@@ -58,6 +60,7 @@ class OnboardingViewModel(
             categories.activateFromCatalog(current.selected)
             settings.setReminder(current.reminderTime, current.reminderDays)
             settings.completeOnboarding(logicalDay.today())
+            scheduler.rescheduleAll()
             onDone()
         }
     }
