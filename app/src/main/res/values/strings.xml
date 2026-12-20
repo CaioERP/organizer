@@ -411,4 +411,34 @@
         <item quantity="one">faz %d ano</item>
         <item quantity="other">faz %d anos</item>
     </plurals>
+
+    <!-- Widgets -->
+    <string name="widget_checkin_name">Check-in do dia</string>
+    <string name="widget_checkin_desc">Status do check-in de hoje e sequência atual</string>
+    <string name="widget_counter_name">Contador de hábito</string>
+    <string name="widget_counter_desc">Soma passos rápidos para um hábito numérico</string>
+    <string name="widget_yesno_name">Hábito sim ou não</string>
+    <string name="widget_yesno_desc">Marca ou desmarca um hábito de hoje</string>
+    <string name="widget_capture_name">Captura rápida</string>
+    <string name="widget_capture_desc">Atalho para criar nota ou salvar link hoje</string>
+    <string name="widget_needs_onboarding">Abra o app para começar</string>
+    <string name="widget_category_archived">Categoria arquivada</string>
+    <string name="widget_reconfigure">Reconfigurar</string>
+    <string name="widget_checkin_title">Check-in de hoje</string>
+    <string name="widget_checkin_pending">Pendente</string>
+    <string name="widget_checkin_done">Feito ✓</string>
+    <string name="widget_checkin_paused">Pausa</string>
+    <string name="widget_checkin_fill">Preencher</string>
+    <string name="widget_checkin_edit">Editar</string>
+    <plurals name="widget_streak_days">
+        <item quantity="one">%d dia</item>
+        <item quantity="other">%d dias</item>
+    </plurals>
+    <string name="widget_capture_title">Salvar no cérebro</string>
+    <string name="widget_capture_note">Nota</string>
+    <string name="widget_capture_link">Link</string>
+    <string name="widget_config_title">Escolha a categoria</string>
+    <string name="widget_config_empty_number">Nenhuma categoria de número ativa</string>
+    <string name="widget_config_empty_yesno">Nenhuma categoria de sim ou não ativa</string>
+    <string name="widget_config_open_app">Abrir o app</string>
 </resources>

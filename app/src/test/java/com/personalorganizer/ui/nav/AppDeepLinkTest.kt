@@ -76,4 +76,24 @@ class AppDeepLinkTest {
         AppDeepLink.strip(sendIntent)
         assertNull(AppDeepLink.fromIntent(sendIntent))
     }
+
+    @Test
+    fun roundTrip_newNoteAndNewLink() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+
+        val noteIntent = AppDeepLink.toIntent(ctx, AppDeepLink.NewNote)
+        assertEquals(AppDeepLink.NewNote, AppDeepLink.fromIntent(noteIntent))
+        AppDeepLink.strip(noteIntent)
+        assertNull(AppDeepLink.fromIntent(noteIntent))
+
+        val linkIntent = AppDeepLink.toIntent(ctx, AppDeepLink.NewLink)
+        assertEquals(AppDeepLink.NewLink, AppDeepLink.fromIntent(linkIntent))
+        AppDeepLink.strip(linkIntent)
+        assertNull(AppDeepLink.fromIntent(linkIntent))
+
+        val todayIntent = AppDeepLink.toIntent(ctx, AppDeepLink.Today)
+        assertEquals(AppDeepLink.Today, AppDeepLink.fromIntent(todayIntent))
+        AppDeepLink.strip(todayIntent)
+        assertNull(AppDeepLink.fromIntent(todayIntent))
+    }
 }

@@ -191,6 +191,38 @@ fun AppNav(
                     navController.navigate(LinkEditorRoute(prefillText = link.text))
                 }
             }
+            AppDeepLink.NewNote -> {
+                withContext(Dispatchers.Main.immediate) {
+                    navController.navigate(TodayRoute) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            inclusive = false
+                        }
+                        launchSingleTop = true
+                    }
+                    navController.navigate(NoteEditorRoute())
+                }
+            }
+            AppDeepLink.NewLink -> {
+                withContext(Dispatchers.Main.immediate) {
+                    navController.navigate(TodayRoute) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            inclusive = false
+                        }
+                        launchSingleTop = true
+                    }
+                    navController.navigate(LinkEditorRoute())
+                }
+            }
+            AppDeepLink.Today -> {
+                withContext(Dispatchers.Main.immediate) {
+                    navController.navigate(TodayRoute) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            inclusive = false
+                        }
+                        launchSingleTop = true
+                    }
+                }
+            }
         }
         withContext(Dispatchers.Main.immediate) {
             onConsumeDeepLink()

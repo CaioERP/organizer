@@ -8,6 +8,9 @@ import java.time.LocalDate
 sealed interface AppDeepLink {
     data class CheckIn(val epochDay: Long) : AppDeepLink
     data class SaveLink(val text: String) : AppDeepLink
+    data object NewNote : AppDeepLink
+    data object NewLink : AppDeepLink
+    data object Today : AppDeepLink
 
     companion object {
         const val EXTRA_TYPE = "deeplink_type"
@@ -15,6 +18,9 @@ sealed interface AppDeepLink {
         const val EXTRA_TEXT = "deeplink_text"
         const val TYPE_CHECKIN = "checkin"
         const val TYPE_SAVE_LINK = "save_link"
+        const val TYPE_NEW_NOTE = "new_note"
+        const val TYPE_NEW_LINK = "new_link"
+        const val TYPE_TODAY = "today"
 
         fun fromIntent(intent: Intent?): AppDeepLink? {
             if (intent == null) return null
@@ -33,6 +39,9 @@ sealed interface AppDeepLink {
                 TYPE_SAVE_LINK -> {
                     intent.getStringExtra(EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let(::SaveLink)
                 }
+                TYPE_NEW_NOTE -> NewNote
+                TYPE_NEW_LINK -> NewLink
+                TYPE_TODAY -> Today
                 else -> null
             }
         }
@@ -71,6 +80,9 @@ sealed interface AppDeepLink {
                         putExtra(EXTRA_TYPE, TYPE_SAVE_LINK)
                         putExtra(EXTRA_TEXT, link.text)
                     }
+                    NewNote -> putExtra(EXTRA_TYPE, TYPE_NEW_NOTE)
+                    NewLink -> putExtra(EXTRA_TYPE, TYPE_NEW_LINK)
+                    Today -> putExtra(EXTRA_TYPE, TYPE_TODAY)
                 }
             }
         }
