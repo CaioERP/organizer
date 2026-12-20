@@ -17,6 +17,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -83,7 +84,11 @@ private enum class BottomTab(val route: Any, val labelRes: Int) {
 }
 
 @Composable
-fun AppNav(container: AppContainer) {
+fun AppNav(
+    container: AppContainer,
+    pendingDeepLink: AppDeepLink? = null,
+    onConsumeDeepLink: () -> Unit = {},
+) {
     val settings by container.settings.settings.collectAsState(initial = null)
     val loadedSettings = settings
     if (loadedSettings == null) {
@@ -103,6 +108,32 @@ fun AppNav(container: AppContainer) {
             destination.hasRoute<BrainRoute>() ||
             destination.hasRoute<ProgressRoute>()
         )
+
+    LaunchedEffect(pendingDeepLink, loadedSettings.onboardingDone) {
+        val link = pendingDeepLink ?: return@LaunchedEffect
+        if (!loadedSettings.onboardingDone) {
+            onConsumeDeepLink()
+            return@LaunchedEffect
+        }
+        when (link) {
+            is AppDeepLink.CheckIn -> {
+                val targetDay = LocalDate.ofEpochDay(link.epochDay)
+                val canOpen = container.checkIns.canEditAnswers(targetDay)
+                navController.navigate(TodayRoute) {
+                    popUpTo(navController.graph.findStartDestination().id) {
+                        inclusive = false
+                    }
+                    launchSingleTop = true
+                }
+                if (canOpen) {
+                    navController.navigate(CheckInRoute(link.epochDay)) {
+                        launchSingleTop = true
+                    }
+                }
+            }
+        }
+        onConsumeDeepLink()
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

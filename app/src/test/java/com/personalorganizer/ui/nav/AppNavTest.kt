@@ -110,4 +110,69 @@ class AppNavTest {
         composeRule.onAllNodesWithText("Hoje").onFirst().assertIsDisplayed()
         composeRule.onNodeWithText("Vamos montar seu dia").assertDoesNotExist()
     }
+
+    @Test
+    fun appNav_checkInLink_opensCheckIn() {
+        val today = LocalDate.of(2026, 12, 19)
+        runBlocking {
+            container.settings.completeOnboarding(today)
+            container.categories.activateFromCatalog(setOf("humor"))
+        }
+        var consumed = false
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(
+                    container = container,
+                    pendingDeepLink = AppDeepLink.CheckIn(today.toEpochDay()),
+                    onConsumeDeepLink = { consumed = true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        kotlin.test.assertTrue(consumed)
+        composeRule.onNodeWithText("Concluir o dia").assertIsDisplayed()
+    }
+
+    @Test
+    fun appNav_linkBeforeOnboarding_isIgnored() {
+        val today = LocalDate.of(2026, 12, 19)
+        var consumed = false
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(
+                    container = container,
+                    pendingDeepLink = AppDeepLink.CheckIn(today.toEpochDay()),
+                    onConsumeDeepLink = { consumed = true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        kotlin.test.assertTrue(consumed)
+        composeRule.onNodeWithText("Vamos montar seu dia").assertIsDisplayed()
+        composeRule.onNodeWithText("Concluir o dia").assertDoesNotExist()
+    }
+
+    @Test
+    fun appNav_linkOutsideWindow_opensToday() {
+        val today = LocalDate.of(2026, 12, 19)
+        val oldDay = today.minusDays(5)
+        runBlocking {
+            container.settings.completeOnboarding(oldDay)
+            container.categories.activateFromCatalog(setOf("humor"))
+        }
+        var consumed = false
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(
+                    container = container,
+                    pendingDeepLink = AppDeepLink.CheckIn(oldDay.toEpochDay()),
+                    onConsumeDeepLink = { consumed = true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        kotlin.test.assertTrue(consumed)
+        composeRule.onAllNodesWithText("Hoje").onFirst().assertIsDisplayed()
+        composeRule.onNodeWithText("Concluir o dia").assertDoesNotExist()
+    }
 }

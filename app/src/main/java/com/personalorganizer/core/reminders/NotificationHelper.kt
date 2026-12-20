@@ -12,8 +12,8 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.personalorganizer.MainActivity
 import com.personalorganizer.R
+import com.personalorganizer.ui.nav.AppDeepLink
 
 object NotificationHelper {
     const val CHANNEL_CHECKIN = "checkin_reminders"
@@ -82,11 +82,7 @@ object NotificationHelper {
     }
 
     private fun checkInPendingIntent(context: Context, epochDay: Long, reqCode: Int): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("deeplink_type", "checkin")
-            putExtra("deeplink_epoch_day", epochDay)
-        }
+        val intent = AppDeepLink.toIntent(context, AppDeepLink.CheckIn(epochDay))
         return PendingIntent.getActivity(
             context,
             reqCode,
