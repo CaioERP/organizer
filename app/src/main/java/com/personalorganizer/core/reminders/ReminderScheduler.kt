@@ -5,8 +5,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.settings.Settings
 import com.personalorganizer.data.settings.SettingsRepository
+import com.personalorganizer.widget.RolloverReceiver
 import kotlinx.coroutines.flow.first
 import java.time.Clock
 import java.time.DayOfWeek
@@ -59,7 +61,29 @@ class ReminderScheduler(
         } else {
             cancelAll()
         }
+        scheduleRollover()
         extraSchedulers.forEach { it() }
+    }
+
+    fun scheduleRollover() {
+        val triggerAt = LogicalDay(clock, zone).nextRollover()
+        alarmManager.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            triggerAt.toEpochMilli(),
+            rolloverPendingIntent(),
+        )
+    }
+
+    private fun rolloverPendingIntent(): PendingIntent {
+        val intent = Intent(appContext, RolloverReceiver::class.java).apply {
+            action = ACTION_ROLLOVER
+        }
+        return PendingIntent.getBroadcast(
+            appContext,
+            REQ_ROLLOVER,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     fun scheduleFor(current: Settings, includeAllDaysForBrain: Boolean = false) {
@@ -139,9 +163,11 @@ class ReminderScheduler(
     companion object {
         const val ACTION_DAILY_REMINDER = "com.personalorganizer.ACTION_DAILY_REMINDER"
         const val ACTION_RESCUE_REMINDER = "com.personalorganizer.ACTION_RESCUE_REMINDER"
+        const val ACTION_ROLLOVER = "com.personalorganizer.ACTION_ROLLOVER"
 
         const val REQ_DAILY = 1001
         const val REQ_RESCUE = 1002
+        const val REQ_ROLLOVER = 1003
 
         const val EXTRA_TARGET_EPOCH_DAY = "target_epoch_day"
     }

@@ -1,0 +1,191 @@
+package com.personalorganizer.widget
+
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
+import com.personalorganizer.App
+import com.personalorganizer.AppContainer
+import com.personalorganizer.core.reminders.ReminderScheduler
+import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.repo.CategoryDraft
+import com.personalorganizer.domain.model.AnswerValue
+import com.personalorganizer.domain.model.CategoryConfig
+import com.personalorganizer.domain.model.Frequency
+import com.personalorganizer.domain.model.GoalDirection
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import java.io.File
+import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class WidgetUpdaterTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private val sp = ZoneId.of("America/Sao_Paulo")
+    private var currentLocal = LocalDateTime.of(2026, 12, 20, 14, 0)
+    private lateinit var context: Context
+    private lateinit var db: AppDatabase
+    private lateinit var container: AppContainer
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .setQueryExecutor { it.run() }
+            .setTransactionExecutor { it.run() }
+            .build()
+        val ds = PreferenceDataStoreFactory.create(
+            produceFile = { File(tempFolder.newFolder(), "settings.preferences_pb") },
+        )
+        val clock = object : Clock() {
+            override fun getZone(): ZoneId = sp
+            override fun withZone(zone: ZoneId): Clock = this
+            override fun instant() = currentLocal.atZone(sp).toInstant()
+        }
+        container = AppContainer(
+            context = context,
+            clock = clock,
+            zone = { sp },
+            db = db,
+            dataStore = ds,
+        )
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    @Test
+    fun triggers_ignoreInitial() = runTest {
+        var count = 0
+        val job = backgroundScope.launch {
+            widgetRefreshTriggers(container).collect { count++ }
+        }
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(0, count)
+        job.cancel()
+    }
+
+    @Test
+    fun triggers_debounceBursts() = runTest {
+        container.categories.activateFromCatalog(listOf("agua"))
+        val agua = container.categories.observeAll().first().single()
+
+        var count = 0
+        val job = backgroundScope.launch {
+            widgetRefreshTriggers(container).collect { count++ }
+        }
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(0, count)
+
+        repeat(5) {
+            container.checkIns.addToNumber(agua.id, 100.0)
+            advanceTimeBy(20)
+        }
+        runCurrent()
+        assertEquals(0, count)
+
+        advanceTimeBy(550)
+        runCurrent()
+        assertEquals(1, count)
+        job.cancel()
+    }
+
+    @Test
+    fun goalChange_triggersUpdate() = runTest {
+        container.categories.activateFromCatalog(listOf("agua"))
+        val agua = container.categories.observeAll().first().single()
+
+        var count = 0
+        val job = backgroundScope.launch {
+            widgetRefreshTriggers(container).collect { count++ }
+        }
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(0, count)
+
+        container.categories.update(
+            agua.id,
+            CategoryDraft(
+                name = agua.name,
+                emoji = agua.emoji,
+                colorIndex = agua.colorIndex,
+                prompt = agua.prompt,
+                config = CategoryConfig.Number("ml", 3000.0, GoalDirection.AT_LEAST, listOf(250.0)),
+                frequency = Frequency.Daily,
+            ),
+        )
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(1, count)
+        job.cancel()
+    }
+
+    @Test
+    fun rollover_scheduledAtNextFourAm() = runTest {
+        currentLocal = LocalDateTime.of(2026, 12, 20, 14, 0)
+        container.reminders.rescheduleAll()
+
+        val shadowAlarms = shadowOf(context.getSystemService(Context.ALARM_SERVICE) as AlarmManager)
+        val rolloverAlarm = shadowAlarms.scheduledAlarms.firstOrNull { scheduled ->
+            val intent = shadowOf(scheduled.operation).savedIntent
+            intent.action == ReminderScheduler.ACTION_ROLLOVER
+        }
+        assertNotNull(rolloverAlarm)
+        val expectedMillis = LocalDateTime.of(2026, 12, 21, 4, 0).atZone(sp).toInstant().toEpochMilli()
+        assertEquals(expectedMillis, rolloverAlarm.triggerAtTime)
+    }
+
+    @Test
+    fun rollover_reschedulesItself() = runTest {
+        val app = ApplicationProvider.getApplicationContext<App>()
+        val shadowAlarms = shadowOf(app.getSystemService(Context.ALARM_SERVICE) as AlarmManager)
+        shadowAlarms.scheduledAlarms.clear()
+
+        val receiver = RolloverReceiver()
+        receiver.onReceive(app, Intent(ReminderScheduler.ACTION_ROLLOVER))
+
+        // Wait briefly for goAsync coroutine to reschedule
+        val deadline = System.currentTimeMillis() + 3_000
+        while (System.currentTimeMillis() < deadline) {
+            val found = shadowAlarms.scheduledAlarms.any {
+                shadowOf(it.operation).savedIntent.action == ReminderScheduler.ACTION_ROLLOVER
+            }
+            if (found) break
+            Thread.sleep(25)
+        }
+
+        val rolloverAlarm = shadowAlarms.scheduledAlarms.firstOrNull {
+            shadowOf(it.operation).savedIntent.action == ReminderScheduler.ACTION_ROLLOVER
+        }
+        assertNotNull(rolloverAlarm)
+    }
+}

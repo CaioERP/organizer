@@ -34,6 +34,10 @@
             android:name=".core.reminders.ReminderReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".widget.RolloverReceiver"
+            android:exported="false" />
+
         <activity
             android:name=".widget.WidgetConfigActivity"
             android:exported="true">
