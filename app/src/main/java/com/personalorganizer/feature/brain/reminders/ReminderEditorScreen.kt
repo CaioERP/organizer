@@ -54,6 +54,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.personalorganizer.ui.theme.Space
 
 private val EDITOR_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("pt-BR"))
 private val EDITOR_TIME_FMT = DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("pt-BR"))
@@ -120,7 +121,7 @@ fun ReminderEditorScreen(
                 Button(
                     onClick = { vm.save(onClose) },
                     enabled = state.canSave,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
@@ -138,7 +139,7 @@ fun ReminderEditorScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.m),
         ) {
             OutlinedTextField(
                 value = state.title,
@@ -156,7 +157,7 @@ fun ReminderEditorScreen(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
                 OutlinedButton(
                     onClick = {
@@ -209,14 +210,14 @@ fun ReminderEditorScreen(
                 Repeat.entries.forEach { option ->
                     val selected = state.repeat == option
                     Surface(
-                        shape = RoundedCornerShape(999.dp),
+                        shape = MaterialTheme.shapes.large,
                         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                         border = BorderStroke(
                             1.5.dp,
                             if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                         ),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(MaterialTheme.shapes.large)
                             .clickable { vm.setRepeat(option) },
                     ) {
                         Text(
@@ -225,7 +226,7 @@ fun ReminderEditorScreen(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             ),
                             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
                         )
                     }
                 }

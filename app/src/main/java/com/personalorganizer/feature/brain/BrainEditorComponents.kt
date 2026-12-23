@@ -52,6 +52,7 @@ import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import com.personalorganizer.ui.theme.Space
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -89,20 +90,20 @@ fun TagSelector(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+            verticalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             allDisplayTags.forEach { tag ->
                 val selected = normalizeKey(tag) in selectedKeys
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = MaterialTheme.shapes.large,
                     color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                     border = BorderStroke(
                         1.5.dp,
                         if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                     ),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(MaterialTheme.shapes.large)
                         .clickable { onToggleTag(tag) },
                 ) {
                     Text(
@@ -115,16 +116,16 @@ fun TagSelector(
                         } else {
                             MaterialTheme.colorScheme.onBackground
                         },
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = Space.s),
                     )
                 }
             }
             Surface(
-                shape = RoundedCornerShape(999.dp),
+                shape = MaterialTheme.shapes.large,
                 color = Color.Transparent,
                 border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(MaterialTheme.shapes.large)
                     .clickable {
                         newTagText = ""
                         showNewTagDialog = true
@@ -134,7 +135,7 @@ fun TagSelector(
                     text = stringResource(R.string.brain_tag_new),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = Space.s),
                 )
             }
         }
@@ -196,7 +197,7 @@ fun DaySelectorRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable { showPicker = true }
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -280,7 +281,7 @@ fun LocalPhotoThumbnail(
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

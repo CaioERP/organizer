@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.personalorganizer.ui.theme.contentColorOn
 import com.personalorganizer.ui.theme.organizerColors
 
 @Composable
@@ -22,7 +23,7 @@ fun MoodFace(
     val clamped = level.coerceIn(1, 5)
     val colors = MaterialTheme.organizerColors
     val bgColor = colors.mood[clamped - 1]
-    val faceColor = colors.onMood
+    val faceColor = contentColorOn(bgColor)
     val curves = floatArrayOf(-5f, -2.5f, 0f, 3f, 5.5f)
     val curve = curves[clamped - 1]
 

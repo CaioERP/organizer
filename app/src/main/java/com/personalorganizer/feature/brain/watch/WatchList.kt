@@ -38,6 +38,7 @@ import com.personalorganizer.R
 import com.personalorganizer.data.db.WatchItemEntity
 import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.domain.watch.WatchStatus
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun WatchList(
@@ -165,14 +166,14 @@ private fun StatusChip(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = MaterialTheme.shapes.large,
         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
         border = BorderStroke(
             1.5.dp,
             if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
         ),
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),
     ) {
         Text(
@@ -181,7 +182,7 @@ private fun StatusChip(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             ),
             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
         )
     }
 }
@@ -198,8 +199,8 @@ private fun WatchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(vertical = Space.s),
+        horizontalArrangement = Arrangement.spacedBy(Space.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

@@ -31,6 +31,7 @@ import com.personalorganizer.ui.nav.AppDeepLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import com.personalorganizer.ui.theme.Space
 
 class CheckInWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(
@@ -134,7 +135,7 @@ fun CheckInWidgetContent(
                     modifier = GlanceModifier
                         .background(colors.ink)
                         .cornerRadius(12.dp)
-                        .padding(horizontal = 13.dp, vertical = 9.dp)
+                        .padding(horizontal = Space.m, vertical = Space.s)
                         .clickable(actionStartActivity(checkInIntent)),
                     contentAlignment = Alignment.Center,
                 ) {

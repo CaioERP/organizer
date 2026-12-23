@@ -33,6 +33,7 @@ import com.personalorganizer.data.db.DebtEntity
 import com.personalorganizer.data.repo.DebtSummary
 import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.theme.organizerColors
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun DebtsScreen(
@@ -51,18 +52,18 @@ fun DebtsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             SummaryCard(
                 label = stringResource(R.string.debts_to_receive),
                 amount = formatMoney(summary.toReceiveCents),
-                accent = MaterialTheme.organizerColors.move,
+                accent = MaterialTheme.organizerColors.positive,
                 modifier = Modifier.weight(1f),
             )
             SummaryCard(
                 label = stringResource(R.string.debts_to_pay),
                 amount = formatMoney(summary.toPayCents),
-                accent = MaterialTheme.organizerColors.flame,
+                accent = MaterialTheme.organizerColors.alert,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -120,7 +121,7 @@ fun DebtsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .clickable { paidExpanded = !paidExpanded }
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = Space.s),
             )
             if (paidExpanded) {
                 paidDebts.forEachIndexed { idx, debt ->
@@ -147,7 +148,7 @@ private fun SummaryCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier,

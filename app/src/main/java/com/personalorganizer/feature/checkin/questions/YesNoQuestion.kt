@@ -32,6 +32,7 @@ import com.personalorganizer.R
 import com.personalorganizer.data.catalog.YES_NO_NOTE_MAX_CHARS
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.ui.theme.contentColorOn
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun YesNoQuestion(
@@ -52,7 +53,7 @@ fun YesNoQuestion(
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             val yesSelected = currentValue?.yes == true
             val noSelected = currentValue?.yes == false
@@ -62,7 +63,7 @@ fun YesNoQuestion(
                     .weight(1f)
                     .heightIn(min = 112.dp)
                     .clickable { onAnswer(AnswerValue.YesNo(true, note.ifBlank { null })) },
-                shape = RoundedCornerShape(22.dp),
+                shape = MaterialTheme.shapes.large,
                 color = if (yesSelected) accentColor else Color.Transparent,
                 border = BorderStroke(
                     width = 1.5.dp,
@@ -88,7 +89,7 @@ fun YesNoQuestion(
                     .weight(1f)
                     .heightIn(min = 112.dp)
                     .clickable { onAnswer(AnswerValue.YesNo(false, note.ifBlank { null })) },
-                shape = RoundedCornerShape(22.dp),
+                shape = MaterialTheme.shapes.large,
                 color = if (noSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
                 border = BorderStroke(
                     width = 1.5.dp,

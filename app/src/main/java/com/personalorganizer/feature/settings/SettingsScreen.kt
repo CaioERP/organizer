@@ -213,7 +213,7 @@ fun SettingsContent(
         Spacer(modifier = Modifier.height(8.dp))
 
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -227,7 +227,7 @@ fun SettingsContent(
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = onOpenNotificationSettings,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(stringResource(R.string.settings_notif_permission_action))
                     }
@@ -392,7 +392,7 @@ fun SettingsContent(
         SectionLabel(stringResource(R.string.settings_section_categories))
         Spacer(modifier = Modifier.height(8.dp))
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier
                 .fillMaxWidth()
@@ -467,7 +467,7 @@ fun SettingsContent(
             updatesSection()
         } else {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -486,7 +486,7 @@ fun SettingsContent(
         SectionLabel(stringResource(R.string.settings_section_about))
         Spacer(modifier = Modifier.height(8.dp))
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -557,7 +557,7 @@ private fun ThemeOption(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
         border = BorderStroke(
             width = 1.5.dp,

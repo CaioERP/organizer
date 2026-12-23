@@ -50,6 +50,7 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.feature.brain.DaySelectorRow
 import com.personalorganizer.feature.brain.TagSelector
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun LinkEditorScreen(
@@ -88,7 +89,7 @@ fun LinkEditorScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = Space.l),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -102,7 +103,7 @@ fun LinkEditorScreen(
                 modifier = Modifier
                     .semantics { contentDescription = closeCd }
                     .clickable(onClick = onClose)
-                    .padding(6.dp),
+                    .padding(Space.s),
             )
             Text(
                 text = stringResource(if (state.isEditing) R.string.link_edit_title else R.string.link_new_title),
@@ -144,9 +145,9 @@ fun LinkEditorScreen(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.m),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 Text(
                     text = stringResource(R.string.link_url_label),
                     style = MaterialTheme.typography.labelMedium,
@@ -158,12 +159,12 @@ fun LinkEditorScreen(
                     placeholder = { Text(stringResource(R.string.link_url_placeholder)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 Text(
                     text = stringResource(R.string.link_why_label),
                     style = MaterialTheme.typography.labelLarge,
@@ -173,14 +174,14 @@ fun LinkEditorScreen(
                     value = state.description,
                     onValueChange = vm::setDescription,
                     placeholder = { Text(stringResource(R.string.link_why_placeholder)) },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 104.dp),
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 Text(
                     text = stringResource(R.string.link_title_label),
                     style = MaterialTheme.typography.labelMedium,
@@ -191,7 +192,7 @@ fun LinkEditorScreen(
                     onValueChange = vm::setTitle,
                     placeholder = { Text(stringResource(R.string.link_title_placeholder)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

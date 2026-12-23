@@ -47,6 +47,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import com.personalorganizer.ui.theme.Space
 
 enum class RemindersSubTab { REMINDERS, DATES }
 
@@ -146,14 +147,14 @@ private fun SubTabChip(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = MaterialTheme.shapes.large,
         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
         border = BorderStroke(
             1.5.dp,
             if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
         ),
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),
     ) {
         Text(
@@ -162,7 +163,7 @@ private fun SubTabChip(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             ),
             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
         )
     }
 }
@@ -196,7 +197,7 @@ private fun ReminderRow(
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
                 Text(
                     text = reminder.title,
@@ -210,11 +211,11 @@ private fun ReminderRow(
                     Text(
                         text = stringResource(R.string.reminder_overdue_days, overdueDays),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.organizerColors.flame,
+                        color = MaterialTheme.organizerColors.alert,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MaterialTheme.organizerColors.flame.copy(alpha = 0.14f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.organizerColors.alert.copy(alpha = 0.12f))
+                            .padding(horizontal = Space.s, vertical = 2.dp),
                     )
                 }
             }
@@ -263,7 +264,7 @@ private fun ImportantDateRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = Space.s),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -286,7 +287,7 @@ private fun ImportantDateRow(
             Text(
                 text = subtitleParts.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
-                color = if (date.daysUntil == 0) MaterialTheme.organizerColors.flame else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (date.daysUntil == 0) MaterialTheme.organizerColors.alert else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

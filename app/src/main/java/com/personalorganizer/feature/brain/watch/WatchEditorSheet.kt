@@ -39,6 +39,7 @@ import com.personalorganizer.R
 import com.personalorganizer.data.db.WatchItemEntity
 import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.feature.brain.TagSelector
+import com.personalorganizer.ui.theme.Space
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -104,14 +105,14 @@ fun WatchEditorSheet(
                 WatchKind.entries.forEach { option ->
                     val selected = kind == option
                     Surface(
-                        shape = RoundedCornerShape(999.dp),
+                        shape = MaterialTheme.shapes.large,
                         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                         border = BorderStroke(
                             1.5.dp,
                             if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                         ),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(MaterialTheme.shapes.large)
                             .clickable { kind = option },
                     ) {
                         Text(
@@ -120,7 +121,7 @@ fun WatchEditorSheet(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             ),
                             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
                         )
                     }
                 }
@@ -153,7 +154,7 @@ fun WatchEditorSheet(
                     onSave(editingItem?.id, title, kind, note.takeIf { it.isNotBlank() }, selectedTags)
                 },
                 enabled = title.isNotBlank(),
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),

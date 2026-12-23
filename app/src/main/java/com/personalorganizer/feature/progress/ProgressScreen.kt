@@ -42,6 +42,7 @@ import com.personalorganizer.domain.streak.StreakUnit
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.numericText
 import com.personalorganizer.ui.theme.organizerColors
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun ProgressScreen(container: AppContainer) {
@@ -84,7 +85,7 @@ fun ProgressContent(state: ProgressUiState) {
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             HeroStatCard(
                 value = "🔥 ${state.checkIn.current}",
@@ -120,7 +121,7 @@ fun ProgressContent(state: ProgressUiState) {
                         modifier = Modifier
                             .weight(1f)
                             .height(18.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .background(bg),
                     )
                 }
@@ -162,11 +163,11 @@ private fun HeroStatCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = modifier,
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(Space.l)) {
             Text(
                 text = value,
                 style = MaterialTheme.typography.headlineLarge.merge(OrganizerTextStyles.numeric),
@@ -238,7 +239,7 @@ private fun HabitProgressRow(row: HabitRow) {
             horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             row.last14.forEach { mark ->
-                val shape = RoundedCornerShape(4.dp)
+                val shape = MaterialTheme.shapes.small
                 val boxModifier = when (mark) {
                     DayMark.DONE -> Modifier
                         .weight(1f)

@@ -70,6 +70,7 @@ import com.personalorganizer.feature.today.formatLongDate
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun BrainScreen(
@@ -317,7 +318,7 @@ fun BrainContent(
                 onValueChange = onQueryChange,
                 placeholder = { Text(stringResource(R.string.brain_search_placeholder)) },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = OutlinedTextFieldDefaults.colors(
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -352,14 +353,14 @@ fun BrainContent(
                 BrainFilter.entries.forEach { filter ->
                     val selected = !isSearching && state.filter == filter
                     Surface(
-                        shape = RoundedCornerShape(999.dp),
+                        shape = MaterialTheme.shapes.large,
                         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                         border = BorderStroke(
                             1.5.dp,
                             if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                         ),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(MaterialTheme.shapes.large)
                             .clickable { onSelectFilter(filter) },
                     ) {
                         Text(
@@ -372,7 +373,7 @@ fun BrainContent(
                             } else {
                                 MaterialTheme.colorScheme.onBackground
                             },
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
                         )
                     }
                 }
@@ -493,7 +494,7 @@ fun BrainContent(
                                 text = formatBrainDayHeader(day, state.today),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(top = Space.l, bottom = Space.xs),
                             )
                         }
                         itemsIndexed(
@@ -522,7 +523,7 @@ fun BrainContent(
             onClick = onQuickAdd,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 18.dp),
+                .padding(end = 20.dp, bottom = Space.l),
         )
     }
 }
@@ -535,7 +536,7 @@ private fun LinkStatusSubfilter(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(3.dp),
     ) {
@@ -544,10 +545,10 @@ private fun LinkStatusSubfilter(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(MaterialTheme.shapes.small)
                     .background(if (isSelected) MaterialTheme.colorScheme.background else Color.Transparent)
                     .clickable { onSelect(option) }
-                    .padding(vertical = 7.dp),
+                    .padding(vertical = Space.s),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

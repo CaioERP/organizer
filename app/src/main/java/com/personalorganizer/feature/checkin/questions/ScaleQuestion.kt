@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun ScaleQuestion(
@@ -48,7 +49,7 @@ fun ScaleQuestion(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onAnswer(AnswerValue.Scale(level)) },
-                shape = RoundedCornerShape(18.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                 border = BorderStroke(
                     width = 1.5.dp,
@@ -60,7 +61,7 @@ fun ScaleQuestion(
                         .fillMaxWidth()
                         .padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.m),
                 ) {
                     MoodFace(level = level, size = 40.dp)
                     Text(

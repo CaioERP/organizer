@@ -41,6 +41,7 @@ import com.personalorganizer.ui.nav.AppDeepLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import com.personalorganizer.ui.theme.Space
 
 class CounterWidget : GlanceAppWidget() {
     override val stateDefinition = PreferencesGlanceStateDefinition
@@ -171,7 +172,7 @@ fun CounterWidgetContent(
                                 .defaultWeight()
                                 .background(colors.waterBg)
                                 .cornerRadius(11.dp)
-                                .padding(vertical = 7.dp)
+                                .padding(vertical = Space.s)
                                 .clickable(
                                     actionRunCallback<AddToCounterAction>(
                                         actionParametersOf(

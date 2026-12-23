@@ -38,7 +38,7 @@ class ThemeTest {
     @Test
     fun darkText_hasContrastAtLeast4_5() {
         assertTrue(wcagContrast(DarkOrganizerColors.ink, DarkOrganizerColors.paper) >= 4.5)
-        assertTrue(wcagContrast(DarkOrganizerColors.ink, DarkOrganizerColors.wash) >= 4.5)
+        assertTrue(wcagContrast(DarkOrganizerColors.ink, DarkOrganizerColors.surfaceHigh) >= 4.5)
         assertTrue(wcagContrast(DarkOrganizerColors.soft, DarkOrganizerColors.paper) >= 4.5)
         assertTrue(wcagContrast(DarkOrganizerColors.noteBadgeText, DarkOrganizerColors.selectedBg) >= 4.5)
     }
@@ -83,10 +83,10 @@ class ThemeTest {
 
     @Test
     fun contentColorOn_picksContrastingContentForLightAndDarkAccents() {
-        assertEquals(Color(0xFF17152B), contentColorOn(Color(0xFFF2C94C)))
-        assertEquals(Color(0xFF17152B), contentColorOn(Color(0xFFFFA94D)))
+        assertEquals(Color(0xFF1C2033), contentColorOn(Color(0xFFF2C94C)))
+        assertEquals(Color(0xFF1C2033), contentColorOn(Color(0xFFFFA94D)))
         assertEquals(Color.White, contentColorOn(Color(0xFF5B6194)))
-        assertEquals(Color.White, contentColorOn(Color(0xFF17152B)))
+        assertEquals(Color.White, contentColorOn(Color(0xFF1C2033)))
 
         (LightOrganizerColors.category + DarkOrganizerColors.category).forEach { accent ->
             val fg = contentColorOn(accent)

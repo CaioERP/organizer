@@ -51,6 +51,7 @@ import com.personalorganizer.R
 import com.personalorganizer.domain.model.AnswerType
 import com.personalorganizer.domain.model.GoalDirection
 import com.personalorganizer.ui.theme.organizerColors
+import com.personalorganizer.ui.theme.Space
 
 private val fixedEmojis = listOf(
     "⭐", "🎸", "🎹", "🎨", "✍", "📚",
@@ -154,7 +155,7 @@ fun CategoryEditorContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = Space.l, vertical = Space.s),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -189,11 +190,11 @@ fun CategoryEditorContent(
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.m),
         ) {
             if (state.errors.isNotEmpty()) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -229,7 +230,7 @@ fun CategoryEditorContent(
             // 8 color swatches
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MaterialTheme.organizerColors.category.forEachIndexed { index, color ->
@@ -253,19 +254,19 @@ fun CategoryEditorContent(
 
             // 24 emoji grid (+ current)
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
+                verticalArrangement = Arrangement.spacedBy(Space.s),
             ) {
                 emojiOptions.forEach { emoji ->
                     val selected = state.emoji == emoji
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .then(
                                 if (selected) {
-                                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
+                                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small)
                                 } else {
                                     Modifier
                                 },
@@ -279,7 +280,7 @@ fun CategoryEditorContent(
             }
 
             // Type selector (6 cards, 2x3)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 FieldLabel(stringResource(R.string.category_type_label))
                 if (state.typeLocked) {
                     Text(
@@ -304,7 +305,7 @@ fun CategoryEditorContent(
                         pair.forEach { (type, titleRes, descRes) ->
                             val selected = state.type == type
                             Surface(
-                                shape = RoundedCornerShape(13.dp),
+                                shape = MaterialTheme.shapes.medium,
                                 color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                                 border = BorderStroke(
                                     width = 1.5.dp,
@@ -315,7 +316,7 @@ fun CategoryEditorContent(
                                     .alpha(if (state.typeLocked && !selected) 0.45f else 1f)
                                     .clickable(enabled = !state.typeLocked) { onTypeChange(type) },
                             ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
+                                Column(modifier = Modifier.padding(Space.s)) {
                                     Text(
                                         text = stringResource(titleRes),
                                         style = MaterialTheme.typography.bodyMedium.copy(
@@ -379,7 +380,7 @@ fun CategoryEditorContent(
                     }
                 }
                 AnswerType.SCALE -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                         FieldLabel(stringResource(R.string.category_scale_labels_label))
                         state.scaleLabels.forEachIndexed { idx, label ->
                             EditorField(
@@ -492,7 +493,7 @@ fun CategoryEditorContent(
                 }
 
                 if (state.frequencyMode == FrequencyMode.TIMES_PER_WEEK) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                         (1..7).forEach { count ->
                             SelectableChip(
                                 label = "${count}x",
@@ -567,7 +568,7 @@ private fun EditorField(
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -585,7 +586,7 @@ private fun SelectableChip(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = MaterialTheme.shapes.large,
         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
         border = BorderStroke(
             width = 1.5.dp,
@@ -599,7 +600,7 @@ private fun SelectableChip(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             ),
             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
         )
     }
 }

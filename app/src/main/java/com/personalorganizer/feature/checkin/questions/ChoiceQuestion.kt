@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.ui.theme.contentColorOn
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun ChoiceQuestion(
@@ -50,7 +51,7 @@ fun ChoiceQuestion(
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                     ),
                     color = if (selected) contentColorOn(accentColor) else MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    modifier = Modifier.padding(horizontal = Space.l, vertical = Space.l),
                 )
             }
         }

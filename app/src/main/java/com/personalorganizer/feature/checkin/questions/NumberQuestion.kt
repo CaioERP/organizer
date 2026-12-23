@@ -37,6 +37,7 @@ import com.personalorganizer.domain.model.GoalDirection
 import com.personalorganizer.feature.checkin.formatNumber
 import com.personalorganizer.feature.checkin.parseDecimalPtBr
 import com.personalorganizer.ui.theme.OrganizerTextStyles
+import com.personalorganizer.ui.theme.Space
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -84,7 +85,7 @@ fun NumberQuestion(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             OutlinedTextField(
                 value = text,
@@ -130,7 +131,7 @@ fun NumberQuestion(
             ) {
                 config.quickSteps.forEach { step ->
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = accentColor.copy(alpha = 0.14f),
                         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.3f)),
                         modifier = Modifier.clickable {
@@ -144,7 +145,7 @@ fun NumberQuestion(
                             text = "+${formatNumber(step)}",
                             style = MaterialTheme.typography.labelLarge.merge(OrganizerTextStyles.numeric),
                             color = accentColor,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = Space.l, vertical = Space.s),
                         )
                     }
                 }

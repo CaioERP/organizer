@@ -9,56 +9,69 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.personalorganizer.data.settings.ThemeMode
 
 private val LightColors = lightColorScheme(
-    primary = LightOrganizerColors.ink,
-    onPrimary = Color.White,
+    primary = LightOrganizerColors.action,
+    onPrimary = LightOrganizerColors.onAction,
     primaryContainer = LightOrganizerColors.selectedBg,
     onPrimaryContainer = LightOrganizerColors.ink,
-    secondary = LightOrganizerColors.move,
-    onSecondary = Color.White,
-    secondaryContainer = LightOrganizerColors.moveBg,
+    secondary = LightOrganizerColors.positive,
+    onSecondary = LightOrganizerColors.onAction,
+    secondaryContainer = LightOrganizerColors.selectedBg,
     onSecondaryContainer = LightOrganizerColors.ink,
-    tertiary = LightOrganizerColors.water,
-    onTertiary = Color.White,
-    tertiaryContainer = LightOrganizerColors.waterBg,
+    tertiary = LightOrganizerColors.action,
+    onTertiary = LightOrganizerColors.onAction,
+    tertiaryContainer = LightOrganizerColors.surfaceHigh,
     onTertiaryContainer = LightOrganizerColors.ink,
+    error = LightOrganizerColors.alert,
+    onError = LightOrganizerColors.onAction,
     background = LightOrganizerColors.paper,
     onBackground = LightOrganizerColors.ink,
-    surface = LightOrganizerColors.paper,
+    surface = LightOrganizerColors.surface,
     onSurface = LightOrganizerColors.ink,
-    surfaceVariant = LightOrganizerColors.wash,
+    surfaceVariant = LightOrganizerColors.surfaceHigh,
     onSurfaceVariant = LightOrganizerColors.soft,
     outline = LightOrganizerColors.line,
     outlineVariant = LightOrganizerColors.line,
+    surfaceContainerLowest = LightOrganizerColors.surface,
+    surfaceContainerLow = LightOrganizerColors.surface,
+    surfaceContainer = LightOrganizerColors.surface,
+    surfaceContainerHigh = LightOrganizerColors.surfaceHigh,
+    surfaceContainerHighest = LightOrganizerColors.surfaceHigh,
 )
 
 private val DarkColors = darkColorScheme(
-    primary = DarkOrganizerColors.ink,
-    onPrimary = DarkOrganizerColors.paper,
+    primary = DarkOrganizerColors.action,
+    onPrimary = DarkOrganizerColors.onAction,
     primaryContainer = DarkOrganizerColors.selectedBg,
     onPrimaryContainer = DarkOrganizerColors.ink,
-    secondary = DarkOrganizerColors.move,
-    onSecondary = DarkOrganizerColors.paper,
-    secondaryContainer = DarkOrganizerColors.moveBg,
+    secondary = DarkOrganizerColors.positive,
+    onSecondary = DarkOrganizerColors.onAction,
+    secondaryContainer = DarkOrganizerColors.selectedBg,
     onSecondaryContainer = DarkOrganizerColors.ink,
-    tertiary = DarkOrganizerColors.water,
-    onTertiary = DarkOrganizerColors.paper,
-    tertiaryContainer = DarkOrganizerColors.waterBg,
+    tertiary = DarkOrganizerColors.action,
+    onTertiary = DarkOrganizerColors.onAction,
+    tertiaryContainer = DarkOrganizerColors.surfaceHigh,
     onTertiaryContainer = DarkOrganizerColors.ink,
+    error = DarkOrganizerColors.alert,
+    onError = DarkOrganizerColors.onAction,
     background = DarkOrganizerColors.paper,
     onBackground = DarkOrganizerColors.ink,
-    surface = DarkOrganizerColors.wash,
+    surface = DarkOrganizerColors.surface,
     onSurface = DarkOrganizerColors.ink,
-    surfaceVariant = DarkOrganizerColors.wash,
+    surfaceVariant = DarkOrganizerColors.surfaceHigh,
     onSurfaceVariant = DarkOrganizerColors.soft,
     outline = DarkOrganizerColors.line,
     outlineVariant = DarkOrganizerColors.line,
+    surfaceContainerLowest = DarkOrganizerColors.surface,
+    surfaceContainerLow = DarkOrganizerColors.surface,
+    surfaceContainer = DarkOrganizerColors.surface,
+    surfaceContainerHigh = DarkOrganizerColors.surfaceHigh,
+    surfaceContainerHighest = DarkOrganizerColors.surfaceHigh,
 )
 
 fun organizerColorsFor(mode: ThemeMode, systemDark: Boolean): OrganizerColors = when (mode) {
@@ -105,6 +118,7 @@ fun OrganizerTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = OrganizerTypography,
+            shapes = OrganizerShapes,
             content = content,
         )
     }

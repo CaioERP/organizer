@@ -1,0 +1,64 @@
+package com.personalorganizer.ui.theme
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import org.junit.Test
+import kotlin.test.assertTrue
+
+class ColorContrastTest {
+    private fun contrast(a: Color, b: Color): Double {
+        val l1 = a.luminance().toDouble()
+        val l2 = b.luminance().toDouble()
+        return (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
+    }
+
+    private val schemes = listOf("light" to LightOrganizerColors, "dark" to DarkOrganizerColors)
+
+    private fun assertAtLeast(min: Double, fg: Color, bg: Color, what: String) {
+        val c = contrast(fg, bg)
+        assertTrue(c >= min, "$what: contrast $c < $min")
+    }
+
+    @Test
+    fun softTextIsReadableOnEverySurface() {
+        schemes.forEach { (name, c) ->
+            assertAtLeast(4.5, c.soft, c.paper, "$name soft/paper")
+            assertAtLeast(4.5, c.soft, c.surface, "$name soft/surface")
+            assertAtLeast(4.5, c.soft, c.surfaceHigh, "$name soft/surfaceHigh")
+        }
+    }
+
+    @Test
+    fun alertAndPositiveTextAreReadable() {
+        schemes.forEach { (name, c) ->
+            assertAtLeast(4.5, c.alert, c.paper, "$name alert/paper")
+            assertAtLeast(4.5, c.alert, c.surface, "$name alert/surface")
+            assertAtLeast(4.5, c.positive, c.paper, "$name positive/paper")
+            assertAtLeast(4.5, c.positive, c.surface, "$name positive/surface")
+        }
+    }
+
+    @Test
+    fun actionColorsAreReadable() {
+        schemes.forEach { (name, c) ->
+            assertAtLeast(4.5, c.onAction, c.action, "$name onAction/action")
+            assertAtLeast(4.5, c.action, c.paper, "$name action/paper")
+            assertAtLeast(4.5, c.action, c.surface, "$name action/surface")
+        }
+    }
+
+    @Test
+    fun contentOnHighlightAndMoodIsReadable() {
+        schemes.forEach { (name, c) ->
+            assertAtLeast(4.5, contentColorOn(c.highlight), c.highlight, "$name highlight")
+            c.mood.forEachIndexed { i, mood ->
+                assertAtLeast(4.5, contentColorOn(mood), mood, "$name mood[$i]")
+            }
+        }
+    }
+
+    @Test
+    fun inkOnPaperIsAtLeast7() {
+        schemes.forEach { (name, c) -> assertAtLeast(7.0, c.ink, c.paper, "$name ink/paper") }
+    }
+}

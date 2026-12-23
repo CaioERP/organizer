@@ -73,6 +73,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
+import com.personalorganizer.ui.theme.Space
 
 @Serializable
 object TodayRoute
@@ -516,7 +517,7 @@ private fun OrganizerBottomBar(
                     Column(
                         modifier = Modifier
                             .clickable { onSelect(tab) }
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                            .padding(horizontal = Space.s, vertical = Space.xs),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {

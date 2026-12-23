@@ -48,6 +48,7 @@ import com.personalorganizer.domain.model.Category
 import com.personalorganizer.feature.today.formatLongDate
 import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun DayPageScreen(
@@ -96,7 +97,7 @@ fun DayPageContent(
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = Space.l),
     ) {
         Text(
             text = "←",
@@ -105,7 +106,7 @@ fun DayPageContent(
             modifier = Modifier
                 .semantics { contentDescription = backCd }
                 .clickable(onClick = onBack)
-                .padding(end = 12.dp, bottom = 6.dp),
+                .padding(end = Space.m, bottom = Space.s),
         )
 
         Row(
@@ -120,7 +121,7 @@ fun DayPageContent(
                 modifier = Modifier
                     .semantics { contentDescription = prevDayCd }
                     .clickable { onNavigateDay(state.day.minusDays(1)) }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .padding(horizontal = Space.s, vertical = Space.xs),
             )
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
@@ -143,7 +144,7 @@ fun DayPageContent(
                 modifier = Modifier
                     .semantics { contentDescription = nextDayCd }
                     .clickable { onNavigateDay(state.day.plusDays(1)) }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .padding(horizontal = Space.s, vertical = Space.xs),
             )
         }
 
@@ -177,17 +178,17 @@ fun DayPageContent(
 
             if (state.paused) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp, bottom = 10.dp),
+                        .padding(top = Space.s, bottom = Space.s),
                 ) {
                     Text(
                         text = stringResource(R.string.day_page_paused_label),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = Space.l, vertical = Space.s),
                     )
                 }
             }
@@ -247,7 +248,7 @@ fun DayPageContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),
-                    shape = RoundedCornerShape(13.dp),
+                    shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
                 ) {
                     Text(
@@ -275,11 +276,11 @@ private fun AnswerTile(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = modifier,
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s)) {
             Text(
                 text = category.name,
                 style = MaterialTheme.typography.labelMedium,
@@ -317,7 +318,7 @@ private fun SummaryQuote(text: String) {
             modifier = Modifier
                 .width(3.dp)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(2.dp))
+                .clip(MaterialTheme.shapes.small)
                 .background(MaterialTheme.organizerColors.mood[3]),
         )
         Spacer(modifier = Modifier.width(10.dp))

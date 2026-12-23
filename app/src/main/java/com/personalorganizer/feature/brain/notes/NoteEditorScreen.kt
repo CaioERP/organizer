@@ -61,6 +61,7 @@ import com.personalorganizer.R
 import com.personalorganizer.feature.brain.DaySelectorRow
 import com.personalorganizer.feature.brain.LocalPhotoThumbnail
 import com.personalorganizer.feature.brain.TagSelector
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun NoteEditorScreen(
@@ -121,7 +122,7 @@ fun NoteEditorScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = Space.l),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -135,7 +136,7 @@ fun NoteEditorScreen(
                 modifier = Modifier
                     .semantics { contentDescription = closeCd }
                     .clickable(onClick = onClose)
-                    .padding(6.dp),
+                    .padding(Space.s),
             )
             Text(
                 text = stringResource(if (state.isEditing) R.string.note_edit_title else R.string.note_new_title),
@@ -177,14 +178,14 @@ fun NoteEditorScreen(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.m),
         ) {
             OutlinedTextField(
                 value = state.title,
                 onValueChange = vm::setTitle,
                 placeholder = { Text(stringResource(R.string.note_title_placeholder)) },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -192,7 +193,7 @@ fun NoteEditorScreen(
                 value = state.body,
                 onValueChange = vm::setBody,
                 placeholder = { Text(stringResource(R.string.note_body_placeholder)) },
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 140.dp),
@@ -251,7 +252,7 @@ fun NoteEditorScreen(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                             )
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier.weight(1f),
                     ) {
@@ -271,7 +272,7 @@ fun NoteEditorScreen(
                             )
                             cameraLauncher.launch(uri)
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier.weight(1f),
                     ) {

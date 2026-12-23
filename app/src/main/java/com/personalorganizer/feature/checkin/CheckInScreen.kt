@@ -47,6 +47,7 @@ import com.personalorganizer.feature.checkin.questions.YesDetailQuestion
 import com.personalorganizer.feature.checkin.questions.YesNoQuestion
 import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun CheckInScreen(
@@ -129,7 +130,7 @@ fun CheckInContent(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(5.dp)
-                                .clip(RoundedCornerShape(3.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .background(
                                     if (i <= state.index) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.outline,
@@ -214,7 +215,7 @@ fun CheckInContent(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(

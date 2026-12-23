@@ -46,6 +46,7 @@ import com.personalorganizer.domain.debts.DebtDirection
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.personalorganizer.ui.theme.Space
 
 private val DEBT_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("pt-BR"))
 
@@ -142,20 +143,20 @@ fun DebtEditorSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
                     knownPeople.distinct().forEach { suggestion ->
                         Surface(
-                            shape = RoundedCornerShape(999.dp),
+                            shape = MaterialTheme.shapes.large,
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(MaterialTheme.shapes.large)
                                 .clickable { person = suggestion },
                         ) {
                             Text(
                                 text = suggestion,
                                 style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(horizontal = Space.s, vertical = 5.dp),
                             )
                         }
                     }
@@ -206,7 +207,7 @@ fun DebtEditorSheet(
                     )
                 },
                 enabled = canSave,
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
@@ -246,14 +247,14 @@ private fun DirectionChip(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = MaterialTheme.shapes.large,
         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
         border = BorderStroke(
             1.5.dp,
             if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
         ),
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),
     ) {
         Text(
@@ -262,7 +263,7 @@ private fun DirectionChip(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             ),
             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
         )
     }
 }

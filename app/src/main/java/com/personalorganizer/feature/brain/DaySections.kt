@@ -59,6 +59,7 @@ import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.theme.organizerColors
 import java.io.File
 import java.time.LocalDate
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun BrainDaySections(
@@ -180,7 +181,7 @@ fun BrainDaySectionsContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -209,7 +210,7 @@ fun BrainDaySectionsContent(
                     text = "$prefix$title",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(vertical = 6.dp),
+                    modifier = Modifier.padding(vertical = Space.s),
                 )
             }
             scheduledReminders.forEach { rem ->
@@ -217,7 +218,7 @@ fun BrainDaySectionsContent(
                     text = "⏰ ${rem.title}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(vertical = 6.dp),
+                    modifier = Modifier.padding(vertical = Space.s),
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))
@@ -234,7 +235,7 @@ fun BrainDaySectionsContent(
                     text = "★ ${d.title}$suffix",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(vertical = 6.dp),
+                    modifier = Modifier.padding(vertical = Space.s),
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))
@@ -250,7 +251,7 @@ fun BrainDaySectionsContent(
                     text = stringResource(R.string.day_section_finished_item, w.title),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(vertical = 6.dp),
+                    modifier = Modifier.padding(vertical = Space.s),
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))
@@ -284,7 +285,7 @@ fun BrainDaySectionsContent(
                     text = text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(vertical = 6.dp),
+                    modifier = Modifier.padding(vertical = Space.s),
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))
@@ -292,7 +293,7 @@ fun BrainDaySectionsContent(
 
         OutlinedButton(
             onClick = { showAddDialog = true },
-            shape = RoundedCornerShape(13.dp),
+            shape = MaterialTheme.shapes.medium,
             border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
             modifier = Modifier
                 .fillMaxWidth()
@@ -313,18 +314,18 @@ fun BrainDaySectionsContent(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .clickable {
                                 showAddDialog = false
                                 onAddNote(day)
                             },
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = Space.l, vertical = Space.m),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -337,18 +338,18 @@ fun BrainDaySectionsContent(
                         }
                     }
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .clickable {
                                 showAddDialog = false
                                 onAddLink(day)
                             },
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = Space.l, vertical = Space.m),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -361,22 +362,22 @@ fun BrainDaySectionsContent(
                         }
                     }
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .clickable {
                                 showAddDialog = false
                                 onAddReminder(day)
                             },
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = Space.l, vertical = Space.m),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ItemBadge(text = "⏰", background = MaterialTheme.organizerColors.selectedBg, foreground = MaterialTheme.organizerColors.flame)
+                            ItemBadge(text = "⏰", background = MaterialTheme.organizerColors.selectedBg, foreground = MaterialTheme.organizerColors.alert)
                             Text(
                                 text = stringResource(R.string.quick_capture_reminder),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
@@ -445,11 +446,11 @@ private fun DayNoteRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpenNote)
-            .padding(vertical = 10.dp),
+            .padding(vertical = Space.s),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
             verticalAlignment = Alignment.Top,
         ) {
             ItemBadge(text = "N", background = MaterialTheme.organizerColors.selectedBg, foreground = MaterialTheme.organizerColors.noteBadgeText)
@@ -485,9 +486,9 @@ private fun DayNoteRow(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(MaterialTheme.shapes.small)
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                                    .padding(horizontal = Space.s, vertical = 2.dp),
                             )
                         }
                     }
@@ -531,8 +532,8 @@ private fun DayLinkRow(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onOpen, onLongClick = onLongClick)
-            .padding(vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(vertical = Space.s),
+        horizontalArrangement = Arrangement.spacedBy(Space.s),
         verticalAlignment = Alignment.Top,
     ) {
         ItemBadge(text = "L", background = MaterialTheme.organizerColors.waterBg, foreground = MaterialTheme.organizerColors.water)
@@ -566,9 +567,9 @@ private fun DayLinkRow(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                                .padding(horizontal = Space.s, vertical = 2.dp),
                         )
                     }
                 }

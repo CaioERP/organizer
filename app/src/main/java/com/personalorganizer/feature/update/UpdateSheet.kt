@@ -41,6 +41,7 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.BuildConfig
 import com.personalorganizer.R
 import com.personalorganizer.update.ReleaseInfo
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun UpdateAvailableBanner(
@@ -160,19 +161,19 @@ fun UpdateSheetContent(
             UpdateState.Idle -> {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
                     OutlinedButton(
                         onClick = onClose,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(stringResource(R.string.checkin_close))
                     }
                     Button(
                         onClick = onStart,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(stringResource(R.string.update_action_install))
                     }
@@ -198,7 +199,7 @@ fun UpdateSheetContent(
                 OutlinedButton(
                     onClick = onCancelDownload,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(stringResource(R.string.update_action_cancel))
                 }
@@ -213,19 +214,19 @@ fun UpdateSheetContent(
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
                     OutlinedButton(
                         onClick = onClose,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(stringResource(R.string.common_cancel))
                     }
                     Button(
                         onClick = onContinuePermission,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(stringResource(R.string.update_permission_continue))
                     }
@@ -241,7 +242,7 @@ fun UpdateSheetContent(
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
                     OutlinedButton(
                         onClick = {
@@ -249,14 +250,14 @@ fun UpdateSheetContent(
                             onClose()
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(stringResource(R.string.checkin_close))
                     }
                     Button(
                         onClick = onStart,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(stringResource(R.string.update_action_install))
                     }
@@ -284,13 +285,13 @@ fun UpdateSettingsSection(container: AppContainer) {
     var sheetRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             Text(
                 text = stringResource(R.string.settings_update_current_version, BuildConfig.VERSION_NAME),
@@ -301,7 +302,7 @@ fun UpdateSettingsSection(container: AppContainer) {
             OutlinedButton(
                 onClick = vm::checkNow,
                 enabled = !state.checking,
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -365,7 +366,7 @@ fun UpdateSettingsSection(container: AppContainer) {
                         tokenInput = ""
                     },
                     enabled = tokenInput.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(stringResource(R.string.settings_update_token_save))
@@ -376,7 +377,7 @@ fun UpdateSettingsSection(container: AppContainer) {
                             vm.clearToken()
                             tokenInput = ""
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(stringResource(R.string.settings_update_token_remove))

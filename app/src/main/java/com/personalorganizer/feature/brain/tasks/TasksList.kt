@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.personalorganizer.R
 import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.ui.theme.organizerColors
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun TasksList(
@@ -99,9 +100,9 @@ fun TasksList(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(MaterialTheme.shapes.small)
                     .clickable { completedExpanded = !completedExpanded }
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = Space.s),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -156,12 +157,12 @@ private fun TaskRow(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(top = 10.dp),
+                .padding(top = Space.s),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
                 Text(
                     text = task.title,
@@ -182,7 +183,7 @@ private fun TaskRow(
                     Text(
                         text = "★",
                         fontSize = 15.sp,
-                        color = MaterialTheme.organizerColors.flame,
+                        color = MaterialTheme.organizerColors.alert,
                     )
                 }
             }
@@ -206,9 +207,9 @@ private fun TaskRow(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                                .padding(horizontal = Space.s, vertical = 2.dp),
                         )
                     }
                 }

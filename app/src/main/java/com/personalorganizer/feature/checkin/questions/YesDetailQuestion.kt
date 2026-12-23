@@ -27,6 +27,7 @@ import com.personalorganizer.R
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.ui.theme.contentColorOn
+import com.personalorganizer.ui.theme.Space
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -43,7 +44,7 @@ fun YesDetailQuestion(
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             Surface(
                 modifier = Modifier
@@ -58,7 +59,7 @@ fun YesDetailQuestion(
                             ),
                         )
                     },
-                shape = RoundedCornerShape(22.dp),
+                shape = MaterialTheme.shapes.large,
                 color = if (yesSelected) accentColor else Color.Transparent,
                 border = BorderStroke(
                     width = 1.5.dp,
@@ -85,7 +86,7 @@ fun YesDetailQuestion(
                     .clickable {
                         onAnswer(AnswerValue.YesDetail(yes = false, option = null, number = null))
                     },
-                shape = RoundedCornerShape(22.dp),
+                shape = MaterialTheme.shapes.large,
                 color = if (noSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
                 border = BorderStroke(
                     width = 1.5.dp,
@@ -187,7 +188,7 @@ private fun DetailChip(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = MaterialTheme.shapes.large,
         color = if (selected) accentColor else Color.Transparent,
         border = BorderStroke(
             width = 1.5.dp,
@@ -201,7 +202,7 @@ private fun DetailChip(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             ),
             color = if (selected) contentColorOn(accentColor) else MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = Space.l, vertical = Space.s),
         )
     }
 }

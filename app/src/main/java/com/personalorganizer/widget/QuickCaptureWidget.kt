@@ -33,6 +33,7 @@ import com.personalorganizer.ui.nav.AppDeepLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import com.personalorganizer.ui.theme.Space
 
 class QuickCaptureWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(
@@ -81,7 +82,7 @@ fun QuickCaptureWidgetContent(
                     .defaultWeight()
                     .background(colors.noteBg)
                     .cornerRadius(11.dp)
-                    .padding(vertical = 9.dp)
+                    .padding(vertical = Space.s)
                     .clickable(actionStartActivity(AppDeepLink.toIntent(context, AppDeepLink.NewNote))),
                 contentAlignment = Alignment.Center,
             ) {
@@ -101,7 +102,7 @@ fun QuickCaptureWidgetContent(
                     .defaultWeight()
                     .background(colors.waterBg)
                     .cornerRadius(11.dp)
-                    .padding(vertical = 9.dp)
+                    .padding(vertical = Space.s)
                     .clickable(actionStartActivity(AppDeepLink.toIntent(context, AppDeepLink.NewLink))),
                 contentAlignment = Alignment.Center,
             ) {

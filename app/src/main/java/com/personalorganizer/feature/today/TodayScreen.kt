@@ -81,6 +81,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.Locale
+import com.personalorganizer.ui.theme.Space
 
 private val ptBr: Locale = Locale.forLanguageTag("pt-BR")
 
@@ -373,7 +374,7 @@ fun TodayContent(
                 onClick = onQuickAdd,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = 18.dp),
+                    .padding(end = 20.dp, bottom = Space.l),
             )
         }
     }
@@ -391,7 +392,7 @@ private fun ForTodaySection(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = Space.l, vertical = Space.m)) {
             Text(
                 text = stringResource(R.string.today_for_today),
                 style = MaterialTheme.typography.titleMedium,
@@ -403,7 +404,7 @@ private fun ForTodaySection(
                         .fillMaxWidth()
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
                     Checkbox(
                         checked = false,
@@ -419,11 +420,11 @@ private fun ForTodaySection(
                         Text(
                             text = stringResource(R.string.reminder_overdue_days, rem.overdueDays),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.organizerColors.flame,
+                            color = MaterialTheme.organizerColors.alert,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.organizerColors.flame.copy(alpha = 0.14f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                .clip(MaterialTheme.shapes.small)
+                                .background(MaterialTheme.organizerColors.alert.copy(alpha = 0.12f))
+                                .padding(horizontal = Space.s, vertical = 2.dp),
                         )
                     }
                 }
@@ -441,7 +442,7 @@ private fun ForTodaySection(
                 Text(
                     text = parts.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (date.daysUntil == 0) MaterialTheme.organizerColors.flame else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (date.daysUntil == 0) MaterialTheme.organizerColors.alert else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 4.dp),
                 )
             }
@@ -452,11 +453,11 @@ private fun ForTodaySection(
 @Composable
 private fun NoCategoriesCard(onChooseCategories: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(Space.l)) {
             Text(
                 text = stringResource(R.string.today_no_categories),
                 style = MaterialTheme.typography.titleMedium,
@@ -468,7 +469,7 @@ private fun NoCategoriesCard(onChooseCategories: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp),
-                shape = RoundedCornerShape(13.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -486,11 +487,11 @@ private fun NoCategoriesCard(onChooseCategories: () -> Unit) {
 @Composable
 private fun PausedCard(onUnpause: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(Space.l)) {
             Text(
                 text = stringResource(R.string.today_paused_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -502,7 +503,7 @@ private fun PausedCard(onUnpause: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp),
-                shape = RoundedCornerShape(13.dp),
+                shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
             ) {
                 Text(
@@ -526,7 +527,7 @@ private fun PendingCheckInCard(
     val menuCd = stringResource(R.string.today_menu_cd)
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -587,7 +588,7 @@ private fun PendingCheckInCard(
                         modifier = Modifier
                             .weight(1f)
                             .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .background(
                                 if (i < answeredCount) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f),
                             ),
@@ -602,7 +603,7 @@ private fun PendingCheckInCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp),
-                shape = RoundedCornerShape(13.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.onPrimary,
                     contentColor = MaterialTheme.colorScheme.primary,
@@ -632,7 +633,7 @@ private fun CompletedCheckInCard(
     val menuCd = stringResource(R.string.today_menu_cd)
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -687,7 +688,7 @@ private fun CompletedCheckInCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(42.dp),
-                shape = RoundedCornerShape(13.dp),
+                shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
             ) {
                 Text(
@@ -714,7 +715,7 @@ private fun MissedDayCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = Space.l, vertical = Space.s),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -779,7 +780,7 @@ private fun StreakChipsRow(
 @Composable
 private fun StreakChip(text: AnnotatedString) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = Color.Transparent,
         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
     ) {
@@ -805,14 +806,14 @@ private fun OnThisDayCard(
     val countsLine = formatExtraCounts(onThisDay.extraCounts)
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(Space.l)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -833,7 +834,7 @@ private fun OnThisDayCard(
                 if (onThisDay.moodLevel != null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Space.s),
                     ) {
                         MoodFace(level = onThisDay.moodLevel, size = 24.dp)
                         val label = onThisDay.moodLabel

@@ -36,6 +36,7 @@ import com.personalorganizer.R
 import com.personalorganizer.core.text.normalizeKey
 import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.feature.brain.TagSelector
+import com.personalorganizer.ui.theme.Space
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,7 +66,7 @@ fun TaskEditorSheet(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.m),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -94,7 +95,7 @@ fun TaskEditorSheet(
                 onValueChange = { title = it },
                 placeholder = { Text(stringResource(R.string.task_title_placeholder)) },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -102,7 +103,7 @@ fun TaskEditorSheet(
                 value = note,
                 onValueChange = { note = it },
                 placeholder = { Text(stringResource(R.string.task_note_placeholder)) },
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             )
 

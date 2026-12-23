@@ -54,6 +54,7 @@ import com.personalorganizer.ui.theme.organizerColors
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.Locale
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun OnboardingScreen(
@@ -175,7 +176,7 @@ private fun OnboardingProgressTopBar(
                     modifier = Modifier
                         .weight(1f)
                         .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .background(
                             if (index <= step) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.outline,
@@ -262,7 +263,7 @@ private fun CategoriesStep(
                     text = group.label,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
+                    modifier = Modifier.padding(top = Space.m, bottom = Space.s),
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -271,7 +272,7 @@ private fun CategoriesStep(
                     Catalog.all.filter { it.group == group }.forEach { template ->
                         val isSelected = template.key in selected
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = MaterialTheme.shapes.medium,
                             color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                             border = BorderStroke(
                                 width = 1.5.dp,
@@ -285,7 +286,7 @@ private fun CategoriesStep(
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                 ),
                                 color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = Space.s, vertical = Space.s),
                             )
                         }
                     }
@@ -296,7 +297,7 @@ private fun CategoriesStep(
         Spacer(modifier = Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             OutlinedButton(
                 onClick = onCreateCustom,
@@ -449,13 +450,13 @@ private fun ReminderStep(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = MaterialTheme.shapes.medium,
             color = Color(0xFF2C2945),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
                 modifier = Modifier.padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
                 verticalAlignment = Alignment.Top,
             ) {
                 Box(

@@ -51,6 +51,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.YearMonth
+import com.personalorganizer.ui.theme.Space
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -152,7 +153,7 @@ fun ImportantDateEditorScreen(
                         }
                     },
                     enabled = canSave,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
@@ -170,7 +171,7 @@ fun ImportantDateEditorScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.m),
         ) {
             OutlinedTextField(
                 value = title,
@@ -181,7 +182,7 @@ fun ImportantDateEditorScreen(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
                 OutlinedTextField(
                     value = dayText,
@@ -234,14 +235,14 @@ fun ImportantDateEditorScreen(
                 options.forEach { (daysBefore, label) ->
                     val selected = daysBefore in alerts
                     Surface(
-                        shape = RoundedCornerShape(999.dp),
+                        shape = MaterialTheme.shapes.large,
                         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                         border = BorderStroke(
                             1.5.dp,
                             if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                         ),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(MaterialTheme.shapes.large)
                             .clickable {
                                 alerts = if (selected) alerts - daysBefore else alerts + daysBefore
                             },
@@ -252,7 +253,7 @@ fun ImportantDateEditorScreen(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             ),
                             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
                         )
                     }
                 }

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.personalorganizer.data.repo.CalendarDay
 import com.personalorganizer.ui.theme.LightOrganizerColors
 import com.personalorganizer.ui.theme.OrganizerTextStyles
+import com.personalorganizer.ui.theme.contentColorOn
 import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
 import java.time.Month
@@ -151,10 +152,9 @@ internal enum class DayBorderKind {
 internal fun dayIndicatorColor(
     moodLevel: Int?,
     onBackground: Color,
-    onMood: Color = LightOrganizerColors.onMood,
+    moodColors: List<Color> = LightOrganizerColors.mood,
 ): Color = when {
-    moodLevel == 1 -> Color.White
-    moodLevel != null -> onMood
+    moodLevel != null -> contentColorOn(moodColors[(moodLevel - 1).coerceIn(0, moodColors.lastIndex)])
     else -> onBackground
 }
 
@@ -193,8 +193,7 @@ private fun CalendarDayCell(
     }
 
     val textColor = when {
-        moodLevel == 1 -> Color.White
-        moodLevel != null -> colors.onMood.copy(alpha = 0.85f)
+        moodLevel != null -> contentColorOn(fillColor)
         isFuture -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
         else -> MaterialTheme.colorScheme.onBackground
     }
@@ -202,7 +201,7 @@ private fun CalendarDayCell(
     val outlineColor = MaterialTheme.colorScheme.outline
     val pausedStrokeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val todayStrokeColor = MaterialTheme.colorScheme.onBackground
-    val indicatorColor = dayIndicatorColor(moodLevel, MaterialTheme.colorScheme.onBackground, colors.onMood)
+    val indicatorColor = dayIndicatorColor(moodLevel, MaterialTheme.colorScheme.onBackground, colors.mood)
     val flameColor = colors.flame
     val borderKind = dayBorderKind(
         isToday = isToday,
@@ -212,7 +211,7 @@ private fun CalendarDayCell(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(MaterialTheme.shapes.small)
             .clickable(onClick = onClick),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {

@@ -48,6 +48,7 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun DaysScreen(
@@ -109,7 +110,7 @@ fun DaysContent(
                 modifier = Modifier
                     .semantics { contentDescription = prevCd }
                     .clickable(onClick = onPreviousMonth)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .padding(horizontal = Space.s, vertical = Space.xs),
             )
             Text(
                 text = formatMonthYear(state.month),
@@ -123,7 +124,7 @@ fun DaysContent(
                 modifier = Modifier
                     .semantics { contentDescription = nextCd }
                     .clickable(onClick = onNextMonth)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .padding(horizontal = Space.s, vertical = Space.xs),
             )
         }
 
@@ -140,7 +141,7 @@ fun DaysContent(
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.m),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             LegendSwatch(color = MaterialTheme.organizerColors.mood[0], label = stringResource(R.string.days_legend_terrible))
@@ -161,7 +162,7 @@ private fun LegendSwatch(color: Color, label: String) {
         Box(
             modifier = Modifier
                 .size(10.dp)
-                .clip(RoundedCornerShape(3.dp))
+                .clip(MaterialTheme.shapes.small)
                 .background(color),
         )
         Text(

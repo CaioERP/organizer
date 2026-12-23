@@ -53,6 +53,7 @@ import com.personalorganizer.R
 import com.personalorganizer.data.catalog.CategoryTemplate
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.ui.theme.organizerColors
+import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun CategoriesScreen(
@@ -97,7 +98,7 @@ fun CategoriesScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp, vertical = Space.l),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -121,7 +122,7 @@ fun CategoriesScreen(
             }
             Button(
                 onClick = onCreateNew,
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -223,7 +224,7 @@ private fun ActiveCategoryRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onEdit)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = Space.m, vertical = Space.s),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -268,7 +269,7 @@ private fun ActiveCategoryRow(
                     modifier = Modifier
                         .semantics { contentDescription = moveUpCd }
                         .clickable(onClick = onMoveUp)
-                        .padding(6.dp),
+                        .padding(Space.s),
                 )
             }
             if (canMoveDown) {
@@ -278,7 +279,7 @@ private fun ActiveCategoryRow(
                     modifier = Modifier
                         .semantics { contentDescription = moveDownCd }
                         .clickable(onClick = onMoveDown)
-                        .padding(6.dp),
+                        .padding(Space.s),
                 )
             }
             TextButton(onClick = onArchive) {
@@ -305,7 +306,7 @@ private fun CatalogTemplateRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = Space.l, vertical = Space.s),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -340,7 +341,7 @@ private fun ArchivedCategoryRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = Space.l, vertical = Space.s),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
