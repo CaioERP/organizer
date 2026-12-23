@@ -5,7 +5,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.center
+import androidx.compose.ui.test.down
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -22,6 +27,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
@@ -164,5 +171,63 @@ class BrainScreenTest {
         field.assertHeightIsAtLeast(48.dp)
         val height = field.getUnclippedBoundsInRoot().height
         kotlin.test.assertTrue(height <= 56.dp, "campo de busca com ${height}")
+    }
+
+    private fun setContentWithFilter(filter: BrainFilter) {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                BrainContent(
+                    state = BrainUiState(today = today, filter = filter),
+                    onSelectFilter = {},
+                    onSelectLinkFilter = {},
+                    onQueryChange = {},
+                    onOpenNote = {},
+                    onOpenLink = {},
+                    onEditLink = {},
+                    onToggleLinkStatus = {},
+                    onToggleTaskComplete = {},
+                    onEditTask = {},
+                    onQuickAdd = {},
+                )
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun pressedChip_doesNotPaintOutsideThePill() {
+        setContentWithFilter(BrainFilter.ALL)
+        val isChip = hasText("Lembretes") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        val before = composeRule.onNode(isChip).captureToImage().asAndroidBitmap()
+
+        composeRule.onNode(isChip).performClick()
+        composeRule.waitForIdle()
+        val after = composeRule.onNode(isChip).captureToImage().asAndroidBitmap()
+
+        // Os cantos do retângulo do chip ficam fora da pílula arredondada: a indicação de toque
+        // (o "retângulo cinza" atrás do chip) não pode chegar neles.
+        for ((x, y) in listOf(1 to 1, after.width - 2 to 1, 1 to after.height - 2, after.width - 2 to after.height - 2)) {
+            kotlin.test.assertEquals(
+                Integer.toHexString(before.getPixel(x, y)),
+                Integer.toHexString(after.getPixel(x, y)),
+                "pixel (${x}, ${y}) fora da pílula",
+            )
+        }
+    }
+
+    @Test
+    fun chipRow_spansTheScreenSoScrollingKeepsTheMargin() {
+        setContentWithFilter(BrainFilter.ALL)
+        val row = composeRule.onNodeWithTag("brain_filter_row").getUnclippedBoundsInRoot()
+        val first = composeRule
+            .onNode(hasText("Tudo") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .getUnclippedBoundsInRoot()
+
+        // A faixa rola de borda a borda; a margem de 20 dp é folga interna, não um corte.
+        kotlin.test.assertEquals(0.dp, row.left)
+        // O chip fica centrado na área de toque de 48 dp, que começa na margem de 20 dp (chips estreitos sobram folga).
+        val touchSlack = ((48.dp - (first.right - first.left)) / 2).coerceAtLeast(0.dp)
+        kotlin.test.assertEquals(20.dp + touchSlack, first.left)
     }
 }

@@ -15,6 +15,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -364,12 +367,11 @@ fun BrainContent(
             .imePadding(),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
             Spacer(modifier = Modifier.height(14.dp))
             Text(
+                modifier = Modifier.padding(horizontal = Space.screen),
                 text = stringResource(R.string.brain_title),
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -378,6 +380,7 @@ fun BrainContent(
             Spacer(modifier = Modifier.height(12.dp))
 
             BrainSearchField(
+                modifier = Modifier.padding(horizontal = Space.screen),
                 query = state.query,
                 onQueryChange = onQueryChange,
                 clearContentDescription = clearSearchCd,
@@ -385,10 +388,13 @@ fun BrainContent(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            // A faixa rola de borda a borda; a margem fica dentro da rolagem para não cortar o primeiro e o último chip.
             Row(
                 modifier = Modifier
+                    .testTag("brain_filter_row")
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = Space.screen),
                 horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
                 BrainFilter.fixed.forEach { filter ->
@@ -408,6 +414,7 @@ fun BrainContent(
             if (!isSearching && state.filter == BrainFilter.LINKS) {
                 Spacer(modifier = Modifier.height(Space.s))
                 LinkStatusSubfilter(
+                    modifier = Modifier.padding(horizontal = Space.screen),
                     selected = state.linkFilter,
                     onSelect = onSelectLinkFilter,
                 )
@@ -418,7 +425,7 @@ fun BrainContent(
             if (!isSearching && state.filter == BrainFilter.TASKS) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 84.dp),
+                    contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
                     item {
                         TasksList(
@@ -444,7 +451,7 @@ fun BrainContent(
             } else if (!isSearching && state.filter == BrainFilter.REMINDERS) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 84.dp),
+                    contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
                     item {
                         RemindersList(
@@ -475,7 +482,7 @@ fun BrainContent(
             } else if (!isSearching && state.filter == BrainFilter.LISTS) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 84.dp),
+                    contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
                     item {
                         ListsOverview(
@@ -487,7 +494,7 @@ fun BrainContent(
             } else if (!isSearching && state.filter == BrainFilter.WATCH) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 84.dp),
+                    contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
                     item {
                         WatchList(
@@ -505,7 +512,7 @@ fun BrainContent(
             } else if (!isSearching && state.filter == BrainFilter.DEBTS) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 84.dp),
+                    contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
                     item {
                         DebtsScreen(
@@ -537,7 +544,8 @@ fun BrainContent(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .padding(horizontal = Space.screen),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -551,7 +559,7 @@ fun BrainContent(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 84.dp),
+                    contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
                     feed.forEach { (day, items) ->
                         item(key = "hdr_${day.toEpochDay()}") {
@@ -644,13 +652,16 @@ internal fun withoutHiddenDebts(
 private fun LinkStatusSubfilter(
     selected: LinkFilter,
     onSelect: (LinkFilter) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    SegmentedControl(
-        options = LinkFilter.entries,
-        selected = selected,
-        label = { it.label },
-        onSelect = onSelect,
-    )
+    Box(modifier = modifier) {
+        SegmentedControl(
+            options = LinkFilter.entries,
+            selected = selected,
+            label = { it.label },
+            onSelect = onSelect,
+        )
+    }
 }
 
 /** Campo de busca de 48 dp: ícone de lupa à esquerda, fundo `surface` e raio `shapes.medium`. */
@@ -722,10 +733,19 @@ private fun FilterPill(
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.organizerColors
+    // A indicação de toque vai no Row recortado (a pílula), não na caixa retangular de 48 dp:
+    // desenhada na caixa, ela aparecia como um retângulo cinza atrás do chip.
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+            .selectable(
+                selected = selected,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -733,6 +753,7 @@ private fun FilterPill(
                 .clip(MaterialTheme.shapes.large)
                 .background(if (selected) colors.action else Color.Transparent)
                 .border(1.5.dp, if (selected) colors.action else colors.line, MaterialTheme.shapes.large)
+                .indication(interactionSource, ripple())
                 .padding(horizontal = Space.m, vertical = Space.s),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
