@@ -46,13 +46,9 @@ data class WidgetColorPalette(
     val onInk: ColorProvider,
     val soft: ColorProvider,
     val wash: ColorProvider,
-    val water: ColorProvider,
-    val waterBg: ColorProvider,
-    val move: ColorProvider,
-    val moveBg: ColorProvider,
-    val flame: ColorProvider,
-    val noteBg: ColorProvider,
-    val noteInk: ColorProvider,
+    val action: ColorProvider,
+    val positive: ColorProvider,
+    val alert: ColorProvider,
     val white: ColorProvider,
 )
 
@@ -69,13 +65,9 @@ fun widgetColorsFor(mode: ThemeMode): WidgetColorPalette = WidgetColorPalette(
     onInk = widgetColorProvider(mode, Color.White, DarkOrganizerColors.paper),
     soft = widgetColorProvider(mode, LightOrganizerColors.soft, DarkOrganizerColors.soft),
     wash = widgetColorProvider(mode, LightOrganizerColors.surfaceHigh, DarkOrganizerColors.surfaceHigh),
-    water = widgetColorProvider(mode, LightOrganizerColors.water, DarkOrganizerColors.water),
-    waterBg = widgetColorProvider(mode, LightOrganizerColors.waterBg, DarkOrganizerColors.waterBg),
-    move = widgetColorProvider(mode, LightOrganizerColors.move, DarkOrganizerColors.move),
-    moveBg = widgetColorProvider(mode, LightOrganizerColors.moveBg, DarkOrganizerColors.moveBg),
-    flame = widgetColorProvider(mode, LightOrganizerColors.flame, DarkOrganizerColors.flame),
-    noteBg = widgetColorProvider(mode, LightOrganizerColors.selectedBg, DarkOrganizerColors.selectedBg),
-    noteInk = widgetColorProvider(mode, LightOrganizerColors.noteBadgeText, DarkOrganizerColors.noteBadgeText),
+    action = widgetColorProvider(mode, LightOrganizerColors.action, DarkOrganizerColors.action),
+    positive = widgetColorProvider(mode, LightOrganizerColors.positive, DarkOrganizerColors.positive),
+    alert = widgetColorProvider(mode, LightOrganizerColors.alert, DarkOrganizerColors.alert),
     white = ColorProvider(Color.White),
 )
 
@@ -153,7 +145,7 @@ fun ArchivedWidgetContent(
         Text(
             text = context.getString(R.string.widget_reconfigure),
             style = TextStyle(
-                color = WidgetColors.current.water,
+                color = WidgetColors.current.action,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
             ),

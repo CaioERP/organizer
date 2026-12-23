@@ -55,6 +55,8 @@ import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.Locale
 import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.common.OrganizerIconButton
 
 @Composable
 fun OnboardingScreen(
@@ -158,13 +160,10 @@ private fun OnboardingProgressTopBar(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (onBack != null) {
-            Text(
-                text = "←",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clickable(onClick = onBack)
-                    .padding(4.dp),
+            OrganizerIconButton(
+                icon = OrganizerIcons.Back,
+                contentDescription = stringResource(R.string.action_back),
+                onClick = onBack,
             )
         }
         Row(

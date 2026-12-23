@@ -48,6 +48,8 @@ import com.personalorganizer.feature.checkin.questions.YesNoQuestion
 import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
 import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.common.OrganizerIconButton
 
 @Composable
 fun CheckInScreen(
@@ -112,13 +114,10 @@ fun CheckInContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = if (state.index == 0) "✕" else "←",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clickable(onClick = if (state.index == 0) onClose else onBack)
-                    .padding(4.dp),
+            OrganizerIconButton(
+                icon = if (state.index == 0) OrganizerIcons.Close else OrganizerIcons.Back,
+                contentDescription = stringResource(if (state.index == 0) R.string.checkin_close else R.string.checkin_back),
+                onClick = if (state.index == 0) onClose else onBack,
             )
             if (total > 0) {
                 Row(

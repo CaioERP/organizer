@@ -2,6 +2,7 @@ package com.personalorganizer.feature.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -102,13 +103,13 @@ class SettingsScreenTest {
     @Test
     fun withoutOnBack_noBackArrow() {
         render(SettingsUiState(settings = Settings(onboardingDone = true)), onBack = null)
-        composeRule.onNodeWithText("←").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Voltar").assertDoesNotExist()
     }
 
     @Test
     fun withOnBack_showsBackArrow() {
         render(SettingsUiState(settings = Settings(onboardingDone = true)))
-        composeRule.onNodeWithText("←").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Voltar").assertIsDisplayed()
     }
 
     @Test

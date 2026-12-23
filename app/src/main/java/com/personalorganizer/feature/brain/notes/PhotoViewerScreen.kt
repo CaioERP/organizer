@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +40,8 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.common.OrganizerIconButton
 
 @Composable
 fun PhotoViewerScreen(
@@ -105,17 +108,18 @@ fun PhotoViewerScreen(
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
                 .padding(16.dp)
-                .size(40.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.55f))
                 .semantics { contentDescription = closeCd }
                 .clickable(onClick = onClose),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = "✕",
-                color = Color.White,
-                fontSize = 20.sp,
+            Icon(
+                imageVector = OrganizerIcons.Close,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
             )
         }
     }

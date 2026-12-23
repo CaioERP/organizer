@@ -1,7 +1,5 @@
 package com.personalorganizer.ui.nav
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -27,16 +24,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -74,6 +63,20 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import com.personalorganizer.ui.theme.Space
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.theme.contentColorOn
+import com.personalorganizer.ui.theme.organizerColors
 
 @Serializable
 object TodayRoute
@@ -127,12 +130,12 @@ data class ImportantDateEditorRoute(val id: Long? = null)
 @Serializable
 data class ListDetailRoute(val id: Long)
 
-private enum class BottomTab(val route: Any, val labelRes: Int) {
-    TODAY(TodayRoute, R.string.tab_today),
-    DAYS(DaysRoute, R.string.tab_days),
-    BRAIN(BrainRoute, R.string.tab_brain),
-    PROGRESS(ProgressRoute, R.string.tab_progress),
-    SETTINGS(SettingsRoute, R.string.tab_settings),
+private enum class BottomTab(val route: Any, val labelRes: Int, val icon: ImageVector) {
+    TODAY(TodayRoute, R.string.tab_today, OrganizerIcons.Today),
+    DAYS(DaysRoute, R.string.tab_days, OrganizerIcons.Days),
+    BRAIN(BrainRoute, R.string.tab_brain, OrganizerIcons.Brain),
+    PROGRESS(ProgressRoute, R.string.tab_progress, OrganizerIcons.Progress),
+    SETTINGS(SettingsRoute, R.string.tab_settings, OrganizerIcons.Settings),
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -497,94 +500,57 @@ private fun OrganizerBottomBar(
     selectedTab: BottomTab,
     onSelect: (BottomTab) -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.background) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BottomTab.entries.forEach { tab ->
-                    val selected = tab == selectedTab
-                    val tint = if (selected) {
-                        MaterialTheme.colorScheme.onBackground
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    Column(
+    val colors = MaterialTheme.organizerColors
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .selectableGroup(),
+        ) {
+            BottomTab.entries.forEach { tab ->
+                val selected = tab == selectedTab
+                val pillColor by animateColorAsState(
+                    targetValue = if (selected) colors.highlight else Color.Transparent,
+                    animationSpec = tween(durationMillis = 200),
+                    label = "tabPill",
+                )
+                val labelColor = if (selected) colors.ink else colors.soft
+                // O ícone fica sobre o marca-texto: no tema escuro a tinta clara não teria contraste.
+                val iconColor = if (selected) contentColorOn(colors.highlight) else colors.soft
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 64.dp)
+                        .selectable(
+                            selected = selected,
+                            onClick = { onSelect(tab) },
+                            role = Role.Tab,
+                        )
+                        .padding(vertical = Space.s),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically),
+                ) {
+                    Box(
                         modifier = Modifier
-                            .clickable { onSelect(tab) }
-                            .padding(horizontal = Space.s, vertical = Space.xs),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                            .size(width = 56.dp, height = 32.dp)
+                            .clip(CircleShape)
+                            .background(pillColor),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        TabIcon(tab = tab, tint = tint)
-                        Text(
-                            text = stringResource(tab.labelRes),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            ),
-                            color = tint,
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = null,
+                            tint = iconColor,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TabIcon(tab: BottomTab, tint: Color) {
-    Canvas(modifier = Modifier.size(20.dp)) {
-        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val w = size.width
-        val h = size.height
-        when (tab) {
-            BottomTab.TODAY -> {
-                drawCircle(color = tint, radius = w * 0.35f, center = Offset(w / 2f, h / 2f), style = stroke)
-                drawLine(tint, Offset(w / 2f, h * 0.32f), Offset(w / 2f, h / 2f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w / 2f, h / 2f), Offset(w * 0.64f, h * 0.60f), stroke.width, StrokeCap.Round)
-            }
-            BottomTab.DAYS -> {
-                drawRoundRect(
-                    color = tint,
-                    topLeft = Offset(w * 0.16f, h * 0.22f),
-                    size = Size(w * 0.68f, h * 0.62f),
-                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-                    style = stroke,
-                )
-                drawLine(tint, Offset(w * 0.16f, h * 0.42f), Offset(w * 0.84f, h * 0.42f), stroke.width)
-                drawLine(tint, Offset(w * 0.36f, h * 0.13f), Offset(w * 0.36f, h * 0.28f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.64f, h * 0.13f), Offset(w * 0.64f, h * 0.28f), stroke.width, StrokeCap.Round)
-            }
-            BottomTab.BRAIN -> {
-                val p = Path().apply {
-                    moveTo(w * 0.25f, h * 0.16f)
-                    lineTo(w * 0.62f, h * 0.16f)
-                    lineTo(w * 0.76f, h * 0.30f)
-                    lineTo(w * 0.76f, h * 0.84f)
-                    lineTo(w * 0.25f, h * 0.84f)
-                    close()
-                }
-                drawPath(p, color = tint, style = stroke)
-                drawLine(tint, Offset(w * 0.38f, h * 0.46f), Offset(w * 0.63f, h * 0.46f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.38f, h * 0.62f), Offset(w * 0.55f, h * 0.62f), stroke.width, StrokeCap.Round)
-            }
-            BottomTab.PROGRESS -> {
-                drawLine(tint, Offset(w * 0.18f, h * 0.80f), Offset(w * 0.18f, h * 0.46f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.43f, h * 0.80f), Offset(w * 0.43f, h * 0.22f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.68f, h * 0.80f), Offset(w * 0.68f, h * 0.54f), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.10f, h * 0.80f), Offset(w * 0.90f, h * 0.80f), stroke.width, StrokeCap.Round)
-            }
-            BottomTab.SETTINGS -> {
-                val ys = listOf(0.24f, 0.50f, 0.76f)
-                val xs = listOf(0.66f, 0.34f, 0.60f)
-                ys.forEachIndexed { i, y ->
-                    drawLine(tint, Offset(w * 0.12f, h * y), Offset(w * 0.88f, h * y), stroke.width, StrokeCap.Round)
-                    drawCircle(color = tint, radius = w * 0.10f, center = Offset(w * xs[i], h * y))
+                    Text(
+                        text = stringResource(tab.labelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = labelColor,
+                        maxLines = 1,
+                    )
                 }
             }
         }

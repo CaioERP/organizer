@@ -80,7 +80,7 @@ fun QuickCaptureWidgetContent(
             Box(
                 modifier = GlanceModifier
                     .defaultWeight()
-                    .background(colors.noteBg)
+                    .background(colors.wash)
                     .cornerRadius(11.dp)
                     .padding(vertical = Space.s)
                     .clickable(actionStartActivity(AppDeepLink.toIntent(context, AppDeepLink.NewNote))),
@@ -89,7 +89,7 @@ fun QuickCaptureWidgetContent(
                 Text(
                     text = context.getString(R.string.widget_capture_note),
                     style = TextStyle(
-                        color = colors.noteInk,
+                        color = colors.ink,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                     ),
@@ -100,7 +100,7 @@ fun QuickCaptureWidgetContent(
             Box(
                 modifier = GlanceModifier
                     .defaultWeight()
-                    .background(colors.waterBg)
+                    .background(colors.wash)
                     .cornerRadius(11.dp)
                     .padding(vertical = Space.s)
                     .clickable(actionStartActivity(AppDeepLink.toIntent(context, AppDeepLink.NewLink))),
@@ -109,7 +109,7 @@ fun QuickCaptureWidgetContent(
                 Text(
                     text = context.getString(R.string.widget_capture_link),
                     style = TextStyle(
-                        color = colors.water,
+                        color = colors.action,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                     ),

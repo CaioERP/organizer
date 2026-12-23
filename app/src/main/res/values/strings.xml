@@ -29,6 +29,13 @@
 
     <!-- Check-in -->
     <string name="checkin_skip">Pular</string>
+    <string name="action_back">Voltar</string>
+    <string name="action_close">Fechar</string>
+    <string name="action_previous">Anterior</string>
+    <string name="action_next">Próximo</string>
+    <string name="action_more">Mais opções</string>
+    <string name="action_remove">Remover</string>
+    <string name="action_add">Adicionar</string>
     <string name="checkin_next">Próximo</string>
     <string name="checkin_complete">Concluir o dia</string>
     <string name="checkin_yes">Sim</string>

@@ -22,13 +22,6 @@ object Palette {
 
     val selectedBg = Color(0xFFFFF1C7)
 
-    // Removidas junto com os ícones novos (Plano 9, Task 3).
-    val water = Color(0xFF2F8FD8)
-    val move = Color(0xFF2E9E6E)
-    val flame = Color(0xFFF2772E)
-    val waterBg = Color(0xFFE3F0FB)
-    val moveBg = Color(0xFFE2F4EB)
-
     val mood: List<Color> = listOf(
         Color(0xFF5E5A9E),
         Color(0xFF9C9AC9),
@@ -63,12 +56,6 @@ data class OrganizerColors(
     val positive: Color,
     val alert: Color,
     val selectedBg: Color,
-    val water: Color,
-    val move: Color,
-    val flame: Color,
-    val waterBg: Color,
-    val moveBg: Color,
-    val noteBadgeText: Color,
     val mood: List<Color>,
     val category: List<Color>,
 )
@@ -86,12 +73,6 @@ val LightOrganizerColors = OrganizerColors(
     positive = Palette.positive,
     alert = Palette.alert,
     selectedBg = Palette.selectedBg,
-    water = Palette.water,
-    move = Palette.move,
-    flame = Palette.flame,
-    waterBg = Palette.waterBg,
-    moveBg = Palette.moveBg,
-    noteBadgeText = Color(0xFFA46A00),
     mood = Palette.mood,
     category = Palette.category,
 )
@@ -109,12 +90,6 @@ val DarkOrganizerColors = OrganizerColors(
     positive = Color(0xFF5CC98F),
     alert = Color(0xFFFF8A5B),
     selectedBg = Color(0xFF3B3522),
-    water = Color(0xFF56AAE8),
-    move = Color(0xFF45BC89),
-    flame = Color(0xFFFF8F4D),
-    waterBg = Color(0xFF1D354D),
-    moveBg = Color(0xFF1B3A2E),
-    noteBadgeText = Color(0xFFFFCA58),
     mood = listOf(
         Color(0xFF706DB4),
         Color(0xFF9C9AC9),

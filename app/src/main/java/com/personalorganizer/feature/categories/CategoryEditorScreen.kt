@@ -52,6 +52,8 @@ import com.personalorganizer.domain.model.AnswerType
 import com.personalorganizer.domain.model.GoalDirection
 import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.common.OrganizerIconButton
 
 private val fixedEmojis = listOf(
     "⭐", "🎸", "🎹", "🎨", "✍", "📚",
@@ -159,13 +161,10 @@ fun CategoryEditorContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "✕",
-                fontSize = 20.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clickable(onClick = onClose)
-                    .padding(8.dp),
+            OrganizerIconButton(
+                icon = OrganizerIcons.Close,
+                contentDescription = stringResource(R.string.action_close),
+                onClick = onClose,
             )
             Text(
                 text = if (state.id == null) {

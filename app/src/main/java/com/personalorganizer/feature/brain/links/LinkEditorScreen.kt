@@ -51,6 +51,8 @@ import com.personalorganizer.R
 import com.personalorganizer.feature.brain.DaySelectorRow
 import com.personalorganizer.feature.brain.TagSelector
 import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.common.OrganizerIconButton
 
 @Composable
 fun LinkEditorScreen(
@@ -96,14 +98,10 @@ fun LinkEditorScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "✕",
-                fontSize = 20.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .semantics { contentDescription = closeCd }
-                    .clickable(onClick = onClose)
-                    .padding(Space.s),
+            OrganizerIconButton(
+                icon = OrganizerIcons.Close,
+                contentDescription = closeCd,
+                onClick = onClose,
             )
             Text(
                 text = stringResource(if (state.isEditing) R.string.link_edit_title else R.string.link_new_title),
@@ -112,14 +110,10 @@ fun LinkEditorScreen(
             )
             if (state.isEditing) {
                 Box {
-                    Text(
-                        text = "⋮",
-                        fontSize = 20.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .semantics { contentDescription = menuCd }
-                            .clickable { menuExpanded = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    OrganizerIconButton(
+                        icon = OrganizerIcons.More,
+                        contentDescription = menuCd,
+                        onClick = { menuExpanded = true },
                     )
                     DropdownMenu(
                         expanded = menuExpanded,
@@ -135,7 +129,7 @@ fun LinkEditorScreen(
                     }
                 }
             } else {
-                Spacer(modifier = Modifier.size(32.dp))
+                Spacer(modifier = Modifier.size(48.dp))
             }
         }
 

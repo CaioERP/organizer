@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -48,6 +49,9 @@ import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.common.ItemTypeBadge
+import androidx.compose.ui.graphics.vector.ImageVector
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,9 +85,7 @@ fun QuickCaptureSheet(
                 modifier = Modifier.padding(bottom = 4.dp),
             )
             QuickCaptureOption(
-                badge = "N",
-                badgeBg = MaterialTheme.organizerColors.selectedBg,
-                badgeFg = MaterialTheme.organizerColors.noteBadgeText,
+                icon = OrganizerIcons.Note,
                 title = stringResource(R.string.quick_capture_note),
                 subtitle = stringResource(R.string.quick_capture_note_desc),
                 onClick = {
@@ -92,9 +94,7 @@ fun QuickCaptureSheet(
                 },
             )
             QuickCaptureOption(
-                badge = "L",
-                badgeBg = MaterialTheme.organizerColors.waterBg,
-                badgeFg = MaterialTheme.organizerColors.water,
+                icon = OrganizerIcons.Link,
                 title = stringResource(R.string.quick_capture_link),
                 subtitle = stringResource(R.string.quick_capture_link_desc),
                 onClick = {
@@ -103,9 +103,7 @@ fun QuickCaptureSheet(
                 },
             )
             QuickCaptureOption(
-                badge = "✓",
-                badgeBg = MaterialTheme.organizerColors.moveBg,
-                badgeFg = MaterialTheme.organizerColors.positive,
+                icon = OrganizerIcons.Task,
                 title = stringResource(R.string.quick_capture_task),
                 subtitle = stringResource(R.string.quick_capture_task_desc),
                 onClick = {
@@ -114,9 +112,7 @@ fun QuickCaptureSheet(
                 },
             )
             QuickCaptureOption(
-                badge = "⏰",
-                badgeBg = MaterialTheme.organizerColors.selectedBg,
-                badgeFg = MaterialTheme.organizerColors.alert,
+                icon = OrganizerIcons.Reminder,
                 title = stringResource(R.string.quick_capture_reminder),
                 subtitle = stringResource(R.string.quick_capture_reminder_desc),
                 onClick = {
@@ -125,9 +121,7 @@ fun QuickCaptureSheet(
                 },
             )
             QuickCaptureOption(
-                badge = "★",
-                badgeBg = MaterialTheme.organizerColors.selectedBg,
-                badgeFg = MaterialTheme.organizerColors.noteBadgeText,
+                icon = OrganizerIcons.Date,
                 title = stringResource(R.string.quick_capture_date),
                 subtitle = stringResource(R.string.quick_capture_date_desc),
                 onClick = {
@@ -136,9 +130,7 @@ fun QuickCaptureSheet(
                 },
             )
             QuickCaptureOption(
-                badge = "☰",
-                badgeBg = MaterialTheme.organizerColors.waterBg,
-                badgeFg = MaterialTheme.organizerColors.water,
+                icon = OrganizerIcons.List,
                 title = stringResource(R.string.quick_capture_list),
                 subtitle = stringResource(R.string.quick_capture_list_desc),
                 onClick = {
@@ -147,9 +139,7 @@ fun QuickCaptureSheet(
                 },
             )
             QuickCaptureOption(
-                badge = "▶",
-                badgeBg = MaterialTheme.organizerColors.moveBg,
-                badgeFg = MaterialTheme.organizerColors.positive,
+                icon = OrganizerIcons.Watch,
                 title = stringResource(R.string.quick_capture_watch),
                 subtitle = stringResource(R.string.quick_capture_watch_desc),
                 onClick = {
@@ -158,9 +148,7 @@ fun QuickCaptureSheet(
                 },
             )
             QuickCaptureOption(
-                badge = "R$",
-                badgeBg = MaterialTheme.organizerColors.selectedBg,
-                badgeFg = MaterialTheme.organizerColors.alert,
+                icon = OrganizerIcons.Debt,
                 title = stringResource(R.string.quick_capture_debt),
                 subtitle = stringResource(R.string.quick_capture_debt_desc),
                 onClick = {
@@ -175,9 +163,7 @@ fun QuickCaptureSheet(
 
 @Composable
 private fun QuickCaptureOption(
-    badge: String,
-    badgeBg: Color,
-    badgeFg: Color,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
@@ -195,7 +181,7 @@ private fun QuickCaptureOption(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ItemBadge(text = badge, background = badgeBg, foreground = badgeFg)
+            ItemTypeBadge(icon)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -229,35 +215,13 @@ fun QuickAddFab(
             .clickable(onClick = onClick),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = "+",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary,
+            Icon(
+                imageVector = OrganizerIcons.Add,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(28.dp),
             )
         }
-    }
-}
-
-@Composable
-fun ItemBadge(
-    text: String,
-    background: Color,
-    foreground: Color,
-) {
-    Box(
-        modifier = Modifier
-            .size(30.dp)
-            .clip(MaterialTheme.shapes.small)
-            .background(background),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            color = foreground,
-        )
     }
 }
 
@@ -292,30 +256,22 @@ fun BrainItemRow(
             onClick = onEditTask?.let { cb -> { cb(item.task) } },
         )
         is BrainItem.ReminderItem -> GenericBrainRow(
-            badge = "⏰",
-            badgeBg = MaterialTheme.organizerColors.selectedBg,
-            badgeFg = MaterialTheme.organizerColors.alert,
+            icon = OrganizerIcons.Reminder,
             title = item.title,
             subtitle = item.subtitle,
         )
         is BrainItem.DateItem -> GenericBrainRow(
-            badge = "★",
-            badgeBg = MaterialTheme.organizerColors.selectedBg,
-            badgeFg = MaterialTheme.organizerColors.noteBadgeText,
+            icon = OrganizerIcons.Date,
             title = item.title,
             subtitle = item.subtitle,
         )
         is BrainItem.ListItem -> GenericBrainRow(
-            badge = "☰",
-            badgeBg = MaterialTheme.organizerColors.waterBg,
-            badgeFg = MaterialTheme.organizerColors.water,
+            icon = OrganizerIcons.List,
             title = item.name,
             subtitle = item.subtitle,
         )
         is BrainItem.WatchItem -> GenericBrainRow(
-            badge = "▶",
-            badgeBg = MaterialTheme.organizerColors.moveBg,
-            badgeFg = MaterialTheme.organizerColors.positive,
+            icon = OrganizerIcons.Watch,
             title = item.item.title,
             subtitle = listOfNotNull(item.item.kind.label, item.item.status.label).joinToString(" · "),
         )
@@ -327,9 +283,7 @@ fun BrainItemRow(
                 "Você deve ${formatMoney(d.amountCents)} para ${d.person}"
             }
             GenericBrainRow(
-                badge = "R$",
-                badgeBg = MaterialTheme.organizerColors.selectedBg,
-                badgeFg = MaterialTheme.organizerColors.alert,
+                icon = OrganizerIcons.Debt,
                 title = label,
                 subtitle = d.description,
             )
@@ -339,9 +293,7 @@ fun BrainItemRow(
 
 @Composable
 private fun GenericBrainRow(
-    badge: String,
-    badgeBg: Color,
-    badgeFg: Color,
+    icon: ImageVector,
     title: String,
     subtitle: String?,
 ) {
@@ -352,7 +304,7 @@ private fun GenericBrainRow(
         horizontalArrangement = Arrangement.spacedBy(Space.s),
         verticalAlignment = Alignment.Top,
     ) {
-        ItemBadge(text = badge, background = badgeBg, foreground = badgeFg)
+        ItemTypeBadge(icon)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -399,7 +351,7 @@ private fun NoteRowContent(
         horizontalArrangement = Arrangement.spacedBy(Space.s),
         verticalAlignment = Alignment.Top,
     ) {
-        ItemBadge(text = "N", background = MaterialTheme.organizerColors.selectedBg, foreground = MaterialTheme.organizerColors.noteBadgeText)
+        ItemTypeBadge(OrganizerIcons.Note)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = displayTitle,
@@ -452,7 +404,7 @@ private fun LinkRowContent(
         horizontalArrangement = Arrangement.spacedBy(Space.s),
         verticalAlignment = Alignment.Top,
     ) {
-        ItemBadge(text = "L", background = MaterialTheme.organizerColors.waterBg, foreground = MaterialTheme.organizerColors.water)
+        ItemTypeBadge(OrganizerIcons.Link)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = displayTitle,
@@ -479,7 +431,7 @@ private fun LinkRowContent(
             val isRead = link.status == LinkStatus.READ
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = if (isRead) MaterialTheme.organizerColors.moveBg else MaterialTheme.colorScheme.surfaceVariant,
+                color = if (isRead) MaterialTheme.organizerColors.positive.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.small)
                     .clickable(onClick = onToggleStatus),
@@ -510,11 +462,7 @@ private fun TaskDoneRowContent(
         horizontalArrangement = Arrangement.spacedBy(Space.s),
         verticalAlignment = Alignment.Top,
     ) {
-        ItemBadge(
-            text = if (isCompleted) "✓" else "○",
-            background = if (isCompleted) MaterialTheme.organizerColors.moveBg else MaterialTheme.colorScheme.surfaceVariant,
-            foreground = if (isCompleted) MaterialTheme.organizerColors.positive else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        ItemTypeBadge(if (isCompleted) OrganizerIcons.Check else OrganizerIcons.Task)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = task.title,

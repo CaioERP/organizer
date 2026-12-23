@@ -82,6 +82,8 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.Locale
 import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.common.OrganizerIconButton
 
 private val ptBr: Locale = Locale.forLanguageTag("pt-BR")
 
@@ -552,14 +554,11 @@ private fun PendingCheckInCard(
                         color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
                     )
                     Box {
-                        Text(
-                            text = "⋮",
-                            fontSize = 18.sp,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
-                            modifier = Modifier
-                                .semantics { contentDescription = menuCd }
-                                .clickable { menuExpanded = true }
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        OrganizerIconButton(
+                            icon = OrganizerIcons.More,
+                            contentDescription = menuCd,
+                            onClick = { menuExpanded = true },
+                            tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
                         )
                         DropdownMenu(
                             expanded = menuExpanded,
@@ -658,14 +657,10 @@ private fun CompletedCheckInCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Box {
-                        Text(
-                            text = "⋮",
-                            fontSize = 18.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .semantics { contentDescription = menuCd }
-                                .clickable { menuExpanded = true }
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        OrganizerIconButton(
+                            icon = OrganizerIcons.More,
+                            contentDescription = menuCd,
+                            onClick = { menuExpanded = true },
                         )
                         DropdownMenu(
                             expanded = menuExpanded,

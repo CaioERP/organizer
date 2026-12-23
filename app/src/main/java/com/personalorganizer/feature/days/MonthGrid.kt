@@ -202,7 +202,6 @@ private fun CalendarDayCell(
     val pausedStrokeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val todayStrokeColor = MaterialTheme.colorScheme.onBackground
     val indicatorColor = dayIndicatorColor(moodLevel, MaterialTheme.colorScheme.onBackground, colors.mood)
-    val flameColor = colors.flame
     val borderKind = dayBorderKind(
         isToday = isToday,
         paused = paused,
@@ -301,7 +300,7 @@ private fun CalendarDayCell(
                             lineTo(0f, halfH)
                             close()
                         }
-                        drawPath(diamond, color = flameColor)
+                        drawPath(diamond, color = indicatorColor)
                     }
                 }
                 if (allHabitsDone) {

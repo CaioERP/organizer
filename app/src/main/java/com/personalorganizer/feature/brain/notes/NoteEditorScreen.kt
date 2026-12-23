@@ -31,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -62,6 +63,8 @@ import com.personalorganizer.feature.brain.DaySelectorRow
 import com.personalorganizer.feature.brain.LocalPhotoThumbnail
 import com.personalorganizer.feature.brain.TagSelector
 import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.common.OrganizerIconButton
 
 @Composable
 fun NoteEditorScreen(
@@ -129,14 +132,10 @@ fun NoteEditorScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "✕",
-                fontSize = 20.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .semantics { contentDescription = closeCd }
-                    .clickable(onClick = onClose)
-                    .padding(Space.s),
+            OrganizerIconButton(
+                icon = OrganizerIcons.Close,
+                contentDescription = closeCd,
+                onClick = onClose,
             )
             Text(
                 text = stringResource(if (state.isEditing) R.string.note_edit_title else R.string.note_new_title),
@@ -145,14 +144,10 @@ fun NoteEditorScreen(
             )
             if (state.isEditing) {
                 Box {
-                    Text(
-                        text = "⋮",
-                        fontSize = 20.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .semantics { contentDescription = menuCd }
-                            .clickable { menuExpanded = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    OrganizerIconButton(
+                        icon = OrganizerIcons.More,
+                        contentDescription = menuCd,
+                        onClick = { menuExpanded = true },
                     )
                     DropdownMenu(
                         expanded = menuExpanded,
@@ -231,10 +226,11 @@ fun NoteEditorScreen(
                                         .clickable { vm.removePhoto(photo.fileName) },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(
-                                        text = "×",
-                                        color = Color.White,
-                                        fontSize = 14.sp,
+                                    Icon(
+                                        imageVector = OrganizerIcons.Close,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp),
                                     )
                                 }
                             }

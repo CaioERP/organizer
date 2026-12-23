@@ -35,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.common.OrganizerIconButton
 import com.personalorganizer.data.db.ReminderEntity
 import com.personalorganizer.data.repo.UpcomingDate
 import com.personalorganizer.domain.reminders.DateCountdown
@@ -236,9 +238,11 @@ private fun ReminderRow(
             }
         }
         Box {
-            TextButton(onClick = { menuExpanded = true }) {
-                Text("⋯")
-            }
+            OrganizerIconButton(
+                icon = OrganizerIcons.More,
+                contentDescription = stringResource(R.string.action_more),
+                onClick = { menuExpanded = true },
+            )
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },

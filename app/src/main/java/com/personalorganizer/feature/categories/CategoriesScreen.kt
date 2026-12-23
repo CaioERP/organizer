@@ -54,6 +54,8 @@ import com.personalorganizer.data.catalog.CategoryTemplate
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.common.OrganizerIconButton
 
 @Composable
 fun CategoriesScreen(
@@ -106,13 +108,10 @@ fun CategoriesScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = "←",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clickable(onClick = onBack)
-                        .padding(4.dp),
+                OrganizerIconButton(
+                    icon = OrganizerIcons.Back,
+                    contentDescription = stringResource(R.string.action_back),
+                    onClick = onBack,
                 )
                 Text(
                     text = stringResource(R.string.categories_title),

@@ -45,6 +45,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.common.OrganizerIconButton
 import com.personalorganizer.data.db.ListItemEntity
 import com.personalorganizer.ui.theme.Space
 
@@ -228,8 +230,10 @@ private fun ListItemRow(
             color = if (item.checked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onDelete) {
-            Text("✕", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        OrganizerIconButton(
+            icon = OrganizerIcons.Close,
+            contentDescription = stringResource(R.string.action_remove),
+            onClick = onDelete,
+        )
     }
 }

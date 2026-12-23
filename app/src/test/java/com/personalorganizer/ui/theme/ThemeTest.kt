@@ -40,7 +40,6 @@ class ThemeTest {
         assertTrue(wcagContrast(DarkOrganizerColors.ink, DarkOrganizerColors.paper) >= 4.5)
         assertTrue(wcagContrast(DarkOrganizerColors.ink, DarkOrganizerColors.surfaceHigh) >= 4.5)
         assertTrue(wcagContrast(DarkOrganizerColors.soft, DarkOrganizerColors.paper) >= 4.5)
-        assertTrue(wcagContrast(DarkOrganizerColors.noteBadgeText, DarkOrganizerColors.selectedBg) >= 4.5)
     }
 
     @Test

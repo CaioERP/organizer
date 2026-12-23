@@ -71,6 +71,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.common.OrganizerIconButton
 
 @Composable
 fun BrainScreen(
@@ -327,13 +329,10 @@ fun BrainContent(
                 ),
                 trailingIcon = if (isSearching) {
                     {
-                        Text(
-                            text = "✕",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .semantics { contentDescription = clearSearchCd }
-                                .clickable { onQueryChange("") }
-                                .padding(8.dp),
+                        OrganizerIconButton(
+                            icon = OrganizerIcons.Close,
+                            contentDescription = clearSearchCd,
+                            onClick = { onQueryChange("") },
                         )
                     }
                 } else {

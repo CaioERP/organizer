@@ -49,6 +49,8 @@ import com.personalorganizer.feature.today.formatLongDate
 import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
 import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.common.OrganizerIconButton
 
 @Composable
 fun DayPageScreen(
@@ -99,14 +101,10 @@ fun DayPageContent(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = Space.l),
     ) {
-        Text(
-            text = "←",
-            fontSize = 22.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .semantics { contentDescription = backCd }
-                .clickable(onClick = onBack)
-                .padding(end = Space.m, bottom = Space.s),
+        OrganizerIconButton(
+            icon = OrganizerIcons.Back,
+            contentDescription = backCd,
+            onClick = onBack,
         )
 
         Row(
@@ -114,14 +112,10 @@ fun DayPageContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "‹",
-                fontSize = 28.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .semantics { contentDescription = prevDayCd }
-                    .clickable { onNavigateDay(state.day.minusDays(1)) }
-                    .padding(horizontal = Space.s, vertical = Space.xs),
+            OrganizerIconButton(
+                icon = OrganizerIcons.Previous,
+                contentDescription = prevDayCd,
+                onClick = { onNavigateDay(state.day.minusDays(1)) },
             )
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
@@ -137,14 +131,10 @@ fun DayPageContent(
                     )
                 }
             }
-            Text(
-                text = "›",
-                fontSize = 28.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .semantics { contentDescription = nextDayCd }
-                    .clickable { onNavigateDay(state.day.plusDays(1)) }
-                    .padding(horizontal = Space.s, vertical = Space.xs),
+            OrganizerIconButton(
+                icon = OrganizerIcons.Next,
+                contentDescription = nextDayCd,
+                onClick = { onNavigateDay(state.day.plusDays(1)) },
             )
         }
 

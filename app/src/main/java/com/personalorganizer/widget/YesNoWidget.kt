@@ -115,7 +115,7 @@ fun YesNoWidgetContent(
                         ),
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = colors.white,
-                            checkedTrackColor = colors.move,
+                            checkedTrackColor = colors.positive,
                             uncheckedThumbColor = colors.white,
                             uncheckedTrackColor = colors.soft,
                         ),

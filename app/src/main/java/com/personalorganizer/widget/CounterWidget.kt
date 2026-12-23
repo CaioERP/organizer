@@ -154,8 +154,8 @@ fun CounterWidgetContent(
                         LinearProgressIndicator(
                             progress = model.progress,
                             modifier = GlanceModifier.fillMaxWidth().height(6.dp),
-                            color = colors.water,
-                            backgroundColor = colors.waterBg,
+                            color = colors.action,
+                            backgroundColor = colors.wash,
                         )
                     }
                 }
@@ -170,7 +170,7 @@ fun CounterWidgetContent(
                         Box(
                             modifier = GlanceModifier
                                 .defaultWeight()
-                                .background(colors.waterBg)
+                                .background(colors.wash)
                                 .cornerRadius(11.dp)
                                 .padding(vertical = Space.s)
                                 .clickable(
@@ -186,7 +186,7 @@ fun CounterWidgetContent(
                             Text(
                                 text = label,
                                 style = TextStyle(
-                                    color = colors.water,
+                                    color = colors.action,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),

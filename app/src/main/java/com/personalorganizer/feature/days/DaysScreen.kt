@@ -49,6 +49,8 @@ import com.personalorganizer.R
 import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
 import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.common.OrganizerIconButton
 
 @Composable
 fun DaysScreen(
@@ -103,28 +105,20 @@ fun DaysContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "‹",
-                fontSize = 26.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .semantics { contentDescription = prevCd }
-                    .clickable(onClick = onPreviousMonth)
-                    .padding(horizontal = Space.s, vertical = Space.xs),
+            OrganizerIconButton(
+                icon = OrganizerIcons.Previous,
+                contentDescription = prevCd,
+                onClick = onPreviousMonth,
             )
             Text(
                 text = formatMonthYear(state.month),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
             )
-            Text(
-                text = "›",
-                fontSize = 26.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .semantics { contentDescription = nextCd }
-                    .clickable(onClick = onNextMonth)
-                    .padding(horizontal = Space.s, vertical = Space.xs),
+            OrganizerIconButton(
+                icon = OrganizerIcons.Next,
+                contentDescription = nextCd,
+                onClick = onNextMonth,
             )
         }
 

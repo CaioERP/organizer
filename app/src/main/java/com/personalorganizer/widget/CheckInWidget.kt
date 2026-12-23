@@ -112,7 +112,7 @@ fun CheckInWidgetContent(
                     Text(
                         text = "🔥 ${model.streak}",
                         style = TextStyle(
-                            color = colors.flame,
+                            color = colors.alert,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                         ),
