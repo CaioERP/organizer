@@ -1,7 +1,6 @@
 package com.personalorganizer.feature.checkin
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -29,8 +28,6 @@ class YesNoQuestionFontScaleTest {
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale = 1.3f)) {
                 OrganizerTheme(ThemeMode.LIGHT) {
                     YesNoQuestion(
-                        emoji = "💧",
-                        accentColor = Color(0xFF3B4CCA),
                         currentValue = null,
                         onAnswer = {},
                         noteLabel = null,

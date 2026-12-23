@@ -169,6 +169,32 @@ class CheckInViewModelTest {
     }
 
     @Test
+    fun complete_fillsDoneSummary() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("alimentacao", "agua"))
+
+        val vm = createVm(day)
+        waitUntilQuestionsLoaded(vm, 2)
+        vm.answer(AnswerValue.YesNo(true))
+        withTimeout(5_000) { vm.state.first { it.answers.isNotEmpty() } }
+        vm.complete()
+        val done = withTimeout(5_000) { vm.state.first { it.doneSummary != null } }
+        assertEquals(CheckInDoneSummary(answered = 1, total = 2, streakDays = 0), done.doneSummary)
+    }
+
+    @Test
+    fun recentNumbers_loadedForNumberQuestions() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("sono"))
+        val sono = categories.observeForDay(day).first().single()
+        checkIns.answer(day.minusDays(1), sono.id, AnswerValue.Number(7.5))
+
+        val vm = createVm(day)
+        val loaded = withTimeout(5_000) { vm.state.first { it.recentNumbers.isNotEmpty() } }
+        assertEquals(listOf(7.5), loaded.recentNumbers[sono.id])
+    }
+
+    @Test
     fun answersStayOnOpeningDay_afterRollover() = runBlocking {
         val openingDay = LocalDate.of(2026, 12, 19)
         categories.activateFromCatalog(listOf("alimentacao"))

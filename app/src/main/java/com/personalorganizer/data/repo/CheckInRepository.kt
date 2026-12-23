@@ -127,6 +127,19 @@ class CheckInRepository(
         }
     }
 
+    /** Valores numéricos de dias anteriores a [before], do mais recente ao mais antigo, sem pulados nem repetidos. */
+    suspend fun recentNumbers(categoryId: Long, before: LocalDate, limit: Int = 3): List<Double> {
+        val beforeEpoch = before.toEpochDay()
+        return db.entries().getForCategory(categoryId)
+            .filter { it.epochDay < beforeEpoch && !it.skipped && it.valueJson != null }
+            .sortedByDescending { it.epochDay }
+            .mapNotNull { entry ->
+                (appJson.decodeFromString<AnswerValue>(entry.valueJson!!) as? AnswerValue.Number)?.value
+            }
+            .distinct()
+            .take(limit)
+    }
+
     suspend fun complete(day: LocalDate) {
         if (!day.isInCheckInWindow(logicalDay.today())) throw OutsideCheckInWindow()
         db.days().upsert(

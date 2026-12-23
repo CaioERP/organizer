@@ -47,6 +47,13 @@
     <string name="checkin_text_placeholder">Escreva aqui…</string>
     <string name="checkin_number_placeholder">0</string>
     <string name="checkin_close">Fechar</string>
+    <string name="checkin_progress_cd">Pergunta %1$d de %2$d</string>
+    <string name="checkin_decrease">Diminuir</string>
+    <string name="checkin_increase">Aumentar</string>
+    <string name="checkin_done_title">Check-in feito</string>
+    <string name="checkin_done_answered">%1$d de %2$d respondidas</string>
+    <string name="checkin_done_add_note">Adicionar uma nota ao dia</string>
+    <string name="checkin_done_close">Concluir</string>
     <string name="checkin_back">Voltar</string>
 
     <!-- Today -->

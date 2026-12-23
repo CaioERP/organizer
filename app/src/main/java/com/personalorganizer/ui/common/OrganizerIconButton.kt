@@ -12,10 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.personalorganizer.ui.theme.organizerColors
 
-/** Botão de ícone com área de toque de 48 dp e ícone de 24 dp. */
+/** Botão de ícone com área de toque de 48 dp (ou [size], se maior) e ícone de 24 dp. */
 @Composable
 fun OrganizerIconButton(
     icon: ImageVector,
@@ -24,10 +25,11 @@ fun OrganizerIconButton(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     enabled: Boolean = true,
+    size: Dp = 48.dp,
 ) {
     IconButton(
         onClick = onClick,
-        modifier = modifier.size(48.dp),
+        modifier = modifier.size(size),
         enabled = enabled,
     ) {
         Icon(

@@ -1,21 +1,26 @@
 package com.personalorganizer.feature.checkin.questions
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,27 +32,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.personalorganizer.R
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.domain.model.GoalDirection
 import com.personalorganizer.feature.checkin.formatNumber
+import com.personalorganizer.feature.checkin.numberStepFor
 import com.personalorganizer.feature.checkin.parseDecimalPtBr
+import com.personalorganizer.feature.checkin.stepNumber
+import com.personalorganizer.ui.common.OrganizerIconButton
+import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.ui.theme.organizerColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NumberQuestion(
     categoryId: Long,
     config: CategoryConfig.Number,
-    accentColor: Color,
     currentValue: AnswerValue.Number?,
     onAnswer: (AnswerValue.Number) -> Unit,
     modifier: Modifier = Modifier,
+    recentValues: List<Double> = emptyList(),
 ) {
     var text by remember(categoryId) {
         mutableStateOf(currentValue?.let { formatNumber(it.value) } ?: "")
@@ -60,7 +74,18 @@ fun NumberQuestion(
         }
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    fun commit(value: Double) {
+        text = formatNumber(value)
+        onAnswer(AnswerValue.Number(value))
+    }
+
+    val step = numberStepFor(config)
+    val colors = MaterialTheme.organizerColors
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         if (config.goal != null) {
             val goalText = when (config.direction) {
                 GoalDirection.AT_LEAST -> stringResource(
@@ -77,79 +102,149 @@ fun NumberQuestion(
             Text(
                 text = goalText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.soft,
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(Space.l))
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.s),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { raw ->
-                    text = raw
-                    val parsed = parseDecimalPtBr(raw)
-                    if (parsed != null) {
-                        onAnswer(AnswerValue.Number(parsed))
-                    }
-                },
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.checkin_number_placeholder),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.merge(OrganizerTextStyles.numeric),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedBorderColor = accentColor,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                ),
-                modifier = Modifier.weight(1f),
+            StepButton(
+                icon = OrganizerIcons.Minus,
+                description = stringResource(R.string.checkin_decrease),
+                onClick = { commit(stepNumber(parseDecimalPtBr(text) ?: currentValue?.value, step, up = false)) },
             )
-            if (config.unit.isNotBlank()) {
-                Text(
-                    text = config.unit,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        if (config.quickSteps.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(14.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.Center,
             ) {
-                config.quickSteps.forEach { step ->
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = accentColor.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.3f)),
-                        modifier = Modifier.clickable {
-                            val base = parseDecimalPtBr(text) ?: currentValue?.value ?: 0.0
-                            val updated = base + step
-                            text = formatNumber(updated)
-                            onAnswer(AnswerValue.Number(updated))
-                        },
-                    ) {
-                        Text(
-                            text = "+${formatNumber(step)}",
-                            style = MaterialTheme.typography.labelLarge.merge(OrganizerTextStyles.numeric),
-                            color = accentColor,
-                            modifier = Modifier.padding(horizontal = Space.l, vertical = Space.s),
-                        )
-                    }
+                val numberStyle = OrganizerTextStyles.numericLarge.copy(
+                    fontSize = 56.sp,
+                    lineHeight = 60.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
+                )
+                BasicTextField(
+                    value = text,
+                    onValueChange = { raw ->
+                        text = raw
+                        val parsed = parseDecimalPtBr(raw)
+                        if (parsed != null) {
+                            onAnswer(AnswerValue.Number(parsed))
+                        }
+                    },
+                    singleLine = true,
+                    textStyle = numberStyle,
+                    cursorBrush = SolidColor(colors.action),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
+                        .width(IntrinsicSize.Min)
+                        .widthIn(min = 56.dp),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.Center) {
+                            if (text.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.checkin_number_placeholder),
+                                    style = numberStyle,
+                                    color = colors.line,
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+                if (config.unit.isNotBlank()) {
+                    Text(
+                        text = config.unit,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.soft,
+                        modifier = Modifier.padding(start = Space.s, bottom = Space.s),
+                    )
                 }
             }
+            StepButton(
+                icon = OrganizerIcons.Add,
+                description = stringResource(R.string.checkin_increase),
+                onClick = { commit(stepNumber(parseDecimalPtBr(text) ?: currentValue?.value, step, up = true)) },
+            )
+        }
+
+        if (recentValues.isNotEmpty() || config.quickSteps.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(Space.xl))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(Space.s),
+            ) {
+                recentValues.forEach { value ->
+                    NumberChip(
+                        label = withUnit(value, config.unit),
+                        filled = true,
+                        onClick = { commit(value) },
+                    )
+                }
+                config.quickSteps.forEach { quick ->
+                    NumberChip(
+                        label = "+${withUnit(quick, config.unit)}",
+                        filled = false,
+                        onClick = {
+                            commit((parseDecimalPtBr(text) ?: currentValue?.value ?: 0.0) + quick)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun withUnit(value: Double, unit: String): String =
+    if (unit.isBlank()) formatNumber(value) else "${formatNumber(value)} $unit"
+
+@Composable
+private fun StepButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+) {
+    OrganizerIconButton(
+        icon = icon,
+        contentDescription = description,
+        onClick = onClick,
+        size = 56.dp,
+        tint = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.border(
+            BorderStroke(1.5.dp, MaterialTheme.organizerColors.line),
+            CircleShape,
+        ),
+    )
+}
+
+@Composable
+private fun NumberChip(label: String, filled: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.organizerColors
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = if (filled) colors.surfaceHigh else Color.Transparent,
+        border = if (filled) null else BorderStroke(1.dp, colors.line),
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .padding(horizontal = Space.l),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.merge(OrganizerTextStyles.numeric),
+                color = MaterialTheme.colorScheme.onBackground,
+            )
         }
     }
 }

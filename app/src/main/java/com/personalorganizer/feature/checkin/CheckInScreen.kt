@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.checkin
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,22 +16,23 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -56,33 +58,33 @@ fun CheckInScreen(
     day: LocalDate,
     container: AppContainer,
     onClose: () -> Unit,
+    onAddNote: () -> Unit = onClose,
 ) {
     val vm: CheckInViewModel = viewModel(
         key = "checkin_${day.toEpochDay()}",
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return CheckInViewModel(day = day, repo = container.checkIns) as T
+                return CheckInViewModel(day = day, repo = container.checkIns, streaks = container.streaks) as T
             }
         },
     )
     val state by vm.state.collectAsState()
 
-    LaunchedEffect(state.finished) {
-        if (state.finished) {
-            onClose()
-        }
+    val summary = state.doneSummary
+    if (summary != null) {
+        CheckInDoneContent(summary = summary, onAddNote = onAddNote, onClose = onClose)
+    } else {
+        CheckInContent(
+            state = state,
+            onAnswer = vm::answer,
+            onSkip = vm::skip,
+            onNext = vm::next,
+            onBack = vm::back,
+            onClose = onClose,
+            onComplete = vm::complete,
+        )
     }
-
-    CheckInContent(
-        state = state,
-        onAnswer = vm::answer,
-        onSkip = vm::skip,
-        onNext = vm::next,
-        onBack = vm::back,
-        onClose = onClose,
-        onComplete = vm::complete,
-    )
 }
 
 @Composable
@@ -106,13 +108,13 @@ fun CheckInContent(
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = Space.screen, vertical = Space.l),
     ) {
-        // Top bar: ✕ on first question, ← on others, segmented progress bar, "N de M"
+        // Top bar: Close on first question, Back on others, segmented progress bar (N de M só na semântica)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.m),
         ) {
             OrganizerIconButton(
                 icon = if (state.index == 0) OrganizerIcons.Close else OrganizerIcons.Back,
@@ -120,28 +122,26 @@ fun CheckInContent(
                 onClick = if (state.index == 0) onClose else onBack,
             )
             if (total > 0) {
+                val progressDescription = stringResource(R.string.checkin_progress_cd, state.index + 1, total)
                 Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = progressDescription },
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
                 ) {
                     repeat(total) { i ->
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(5.dp)
+                                .height(Space.xs)
                                 .clip(MaterialTheme.shapes.small)
                                 .background(
-                                    if (i <= state.index) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outline,
+                                    if (i <= state.index) MaterialTheme.organizerColors.action
+                                    else MaterialTheme.organizerColors.line,
                                 ),
                         )
                     }
                 }
-                Text(
-                    text = stringResource(R.string.step_of, state.index + 1, total),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
 
@@ -150,19 +150,23 @@ fun CheckInContent(
             return@Column
         }
 
-        Spacer(modifier = Modifier.height(22.dp))
+        Spacer(modifier = Modifier.height(Space.xl))
 
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
         ) {
+            if (category.emoji.isNotBlank()) {
+                Text(text = category.emoji, fontSize = 32.sp)
+                Spacer(modifier = Modifier.height(Space.s))
+            }
             Text(
                 text = category.prompt,
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
             )
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(Space.xl))
 
             val accent = MaterialTheme.organizerColors.category[category.colorIndex.coerceIn(0, MaterialTheme.organizerColors.category.lastIndex)]
             val answer = state.answers[category.id]
@@ -170,8 +174,6 @@ fun CheckInContent(
 
             when (val config = category.config) {
                 CategoryConfig.YesNo -> YesNoQuestion(
-                    emoji = category.emoji,
-                    accentColor = accent,
                     currentValue = value as? AnswerValue.YesNo,
                     onAnswer = onAnswer,
                     categoryId = category.id,
@@ -180,9 +182,9 @@ fun CheckInContent(
                 is CategoryConfig.Number -> NumberQuestion(
                     categoryId = category.id,
                     config = config,
-                    accentColor = accent,
                     currentValue = value as? AnswerValue.Number,
                     onAnswer = onAnswer,
+                    recentValues = state.recentNumbers[category.id].orEmpty(),
                 )
                 is CategoryConfig.Scale -> ScaleQuestion(
                     config = config,
@@ -210,24 +212,25 @@ fun CheckInContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(Space.l))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Space.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(
+            OutlinedButton(
                 onClick = onSkip,
                 modifier = Modifier
                     .weight(1f)
-                    .height(50.dp),
-                shape = RoundedCornerShape(16.dp),
+                    .height(56.dp),
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.5.dp, MaterialTheme.organizerColors.line),
             ) {
                 Text(
                     text = stringResource(R.string.checkin_skip),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
             }
 
@@ -236,11 +239,11 @@ fun CheckInContent(
                     onClick = onComplete,
                     modifier = Modifier
                         .weight(2f)
-                        .height(50.dp),
-                    shape = RoundedCornerShape(16.dp),
+                        .height(56.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = MaterialTheme.organizerColors.action,
+                        contentColor = MaterialTheme.organizerColors.onAction,
                     ),
                 ) {
                     Text(
@@ -253,11 +256,11 @@ fun CheckInContent(
                     onClick = onNext,
                     modifier = Modifier
                         .weight(2f)
-                        .height(50.dp),
-                    shape = RoundedCornerShape(16.dp),
+                        .height(56.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = MaterialTheme.organizerColors.action,
+                        contentColor = MaterialTheme.organizerColors.onAction,
                     ),
                 ) {
                     Text(

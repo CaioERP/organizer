@@ -4,6 +4,9 @@ import com.personalorganizer.domain.model.Answer
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
 import com.personalorganizer.data.settings.ThemeMode
@@ -18,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class CheckInScreenTest {
@@ -97,20 +101,15 @@ class CheckInScreenTest {
         composeRule.onNodeWithText("140 / 140").assertIsDisplayed()
     }
 
-    @Test
-    fun progressShowsNdeM() {
-        val questions = (1L..4L).map {
-            sampleCategory(it, "Cat $it", "Pergunta $it", CategoryConfig.YesNo)
-        }
+    private fun setState(
+        state: CheckInUiState,
+        onAnswer: (AnswerValue) -> Unit = {},
+    ) {
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
                 CheckInContent(
-                    state = CheckInUiState(
-                        day = LocalDate.of(2026, 12, 19),
-                        questions = questions,
-                        index = 0,
-                    ),
-                    onAnswer = {},
+                    state = state,
+                    onAnswer = onAnswer,
                     onSkip = {},
                     onNext = {},
                     onBack = {},
@@ -119,9 +118,92 @@ class CheckInScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText("1 de 4").assertIsDisplayed()
     }
 
+    @Test
+    fun progressText_isOnlyInSemantics() {
+        val questions = (1L..3L).map {
+            sampleCategory(it, "Cat $it", "Pergunta $it", CategoryConfig.YesNo)
+        }
+        setState(CheckInUiState(day = LocalDate.of(2026, 12, 19), questions = questions, index = 0))
+        composeRule.onNodeWithText("1 de 3").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Pergunta 1 de 3").assertExists()
+    }
+
+    private fun sleepCategory() = sampleCategory(
+        1, "Sono", "Quanto você dormiu?", CategoryConfig.Number("h", 7.0),
+    )
+
+    @Test
+    fun numberQuestion_plusAndMinus_changeValueByStep() {
+        val captured = mutableListOf<AnswerValue>()
+        setState(
+            CheckInUiState(day = LocalDate.of(2026, 12, 19), questions = listOf(sleepCategory())),
+            onAnswer = { captured += it },
+        )
+        composeRule.onNodeWithContentDescription("Aumentar").performClick()
+        composeRule.onNodeWithContentDescription("Aumentar").performClick()
+        composeRule.onNodeWithText("1").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Diminuir").performClick()
+        composeRule.onNodeWithText("0,5").assertIsDisplayed()
+        assertEquals(AnswerValue.Number(0.5), captured.last())
+    }
+
+    @Test
+    fun numberQuestion_recentChips_answerOnTap() {
+        var captured: AnswerValue? = null
+        setState(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = listOf(sleepCategory()),
+                recentNumbers = mapOf(1L to listOf(8.0, 7.0)),
+            ),
+            onAnswer = { captured = it },
+        )
+        composeRule.onNodeWithText("8 h").assertIsDisplayed()
+        composeRule.onNodeWithText("7 h").performClick()
+        assertEquals(AnswerValue.Number(7.0), captured)
+    }
+
+    @Test
+    fun numberQuestion_withoutHistory_showsNoRecentChips() {
+        setState(CheckInUiState(day = LocalDate.of(2026, 12, 19), questions = listOf(sleepCategory())))
+        composeRule.onNodeWithText("8 h").assertDoesNotExist()
+    }
+
+    @Test
+    fun yesNo_hasNoEmojiOnButtons() {
+        setState(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = listOf(sampleCategory(1, "Água", "Bebeu água?", CategoryConfig.YesNo)),
+            ),
+        )
+        composeRule.onAllNodesWithText("🙂").assertCountEquals(1)
+        composeRule.onNodeWithText("Sim").assertIsDisplayed()
+    }
+
+    @Test
+    fun doneContent_showsSummaryAndStreak() {
+        var noted = false
+        var closed = false
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                CheckInDoneContent(
+                    summary = CheckInDoneSummary(answered = 4, total = 5, streakDays = 16),
+                    onAddNote = { noted = true },
+                    onClose = { closed = true },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Check-in feito").assertIsDisplayed()
+        composeRule.onNodeWithText("4 de 5 respondidas").assertIsDisplayed()
+        composeRule.onNodeWithText("16 dias seguidos").assertIsDisplayed()
+        composeRule.onNodeWithText("Adicionar uma nota ao dia").performClick()
+        composeRule.onNodeWithText("Concluir").performClick()
+        assertTrue(noted)
+        assertTrue(closed)
+    }
 
     private fun setYesNo(
         catalogKey: String,

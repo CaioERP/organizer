@@ -27,17 +27,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.personalorganizer.R
 import com.personalorganizer.data.catalog.YES_NO_NOTE_MAX_CHARS
 import com.personalorganizer.domain.model.AnswerValue
-import com.personalorganizer.ui.theme.contentColorOn
+import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.theme.Space
 
 @Composable
 fun YesNoQuestion(
-    emoji: String,
-    accentColor: Color,
     currentValue: AnswerValue.YesNo?,
     onAnswer: (AnswerValue.YesNo) -> Unit,
     modifier: Modifier = Modifier,
@@ -50,6 +47,7 @@ fun YesNoQuestion(
         if (remote != null && remote != note) note = remote
     }
 
+    val colors = MaterialTheme.organizerColors
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -64,10 +62,10 @@ fun YesNoQuestion(
                     .heightIn(min = 112.dp)
                     .clickable { onAnswer(AnswerValue.YesNo(true, note.ifBlank { null })) },
                 shape = MaterialTheme.shapes.large,
-                color = if (yesSelected) accentColor else Color.Transparent,
+                color = if (yesSelected) colors.action else Color.Transparent,
                 border = BorderStroke(
                     width = 1.5.dp,
-                    color = if (yesSelected) accentColor else MaterialTheme.colorScheme.outline,
+                    color = if (yesSelected) colors.action else colors.line,
                 ),
             ) {
                 Column(
@@ -75,11 +73,10 @@ fun YesNoQuestion(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(text = emoji, fontSize = 28.sp)
                     Text(
                         text = stringResource(R.string.checkin_yes),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (yesSelected) contentColorOn(accentColor) else MaterialTheme.colorScheme.onBackground,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = if (yesSelected) colors.onAction else MaterialTheme.colorScheme.onBackground,
                     )
                 }
             }
@@ -90,10 +87,10 @@ fun YesNoQuestion(
                     .heightIn(min = 112.dp)
                     .clickable { onAnswer(AnswerValue.YesNo(false, note.ifBlank { null })) },
                 shape = MaterialTheme.shapes.large,
-                color = if (noSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                color = if (noSelected) colors.action else Color.Transparent,
                 border = BorderStroke(
                     width = 1.5.dp,
-                    color = if (noSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    color = if (noSelected) colors.action else colors.line,
                 ),
             ) {
                 Column(
@@ -103,8 +100,8 @@ fun YesNoQuestion(
                 ) {
                     Text(
                         text = stringResource(R.string.checkin_no),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (noSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = if (noSelected) colors.onAction else MaterialTheme.colorScheme.onBackground,
                     )
                 }
             }
@@ -124,8 +121,8 @@ fun YesNoQuestion(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                    focusedBorderColor = colors.action,
+                    unfocusedBorderColor = colors.line,
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )

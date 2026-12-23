@@ -116,6 +116,7 @@ object OrganizerIcons {
         )
     }
     val Add by lazy { icon("Add", "M12 5 V19", "M5 12 H19") }
+    val Minus by lazy { icon("Minus", "M5 12 H19") }
     val Clock by lazy {
         icon("Clock", "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 Z", "M12 7 V12 L15 14")
     }
@@ -147,7 +148,7 @@ val OrganizerIcons.all: List<Pair<String, ImageVector>>
         "Skip" to Skip, "Note" to Note, "Link" to Link, "Task" to Task,
         "Reminder" to Reminder, "Date" to Date, "List" to List, "Watch" to Watch,
         "Debt" to Debt, "Flame" to Flame, "Photo" to Photo, "Edit" to Edit,
-        "Delete" to Delete, "Add" to Add, "Clock" to Clock, "Today" to Today,
+        "Delete" to Delete, "Add" to Add, "Minus" to Minus, "Clock" to Clock, "Today" to Today,
         "Days" to Days, "Brain" to Brain, "Progress" to Progress,
     )
 

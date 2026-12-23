@@ -443,6 +443,11 @@ fun AppNav(
                     day = LocalDate.ofEpochDay(route.epochDay),
                     container = container,
                     onClose = { navController.popBackStack() },
+                    onAddNote = {
+                        navController.navigate(NoteEditorRoute(epochDay = route.epochDay)) {
+                            popUpTo<CheckInRoute> { inclusive = true }
+                        }
+                    },
                 )
             }
             composable<NoteEditorRoute> { entry ->
