@@ -1,6 +1,7 @@
 package com.personalorganizer.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import org.junit.Test
 import kotlin.test.assertTrue
@@ -53,6 +54,16 @@ class ColorContrastTest {
             assertAtLeast(4.5, contentColorOn(c.highlight), c.highlight, "$name highlight")
             c.mood.forEachIndexed { i, mood ->
                 assertAtLeast(4.5, contentColorOn(mood), mood, "$name mood[$i]")
+            }
+        }
+    }
+
+    @Test
+    fun overdueBadgeTextIsReadableOnItsTranslucentBackground() {
+        schemes.forEach { (name, c) ->
+            listOf("paper" to c.paper, "surface" to c.surface, "surfaceHigh" to c.surfaceHigh).forEach { (base, color) ->
+                val badge = c.overdueBadgeBackground.compositeOver(color)
+                assertAtLeast(4.5, c.overdueBadgeText, badge, "$name overdue badge on $base")
             }
         }
     }

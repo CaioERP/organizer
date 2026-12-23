@@ -48,6 +48,8 @@ import com.personalorganizer.domain.reminders.ImportantDates
 import com.personalorganizer.domain.reminders.Repeat
 import com.personalorganizer.ui.theme.numericText
 import com.personalorganizer.ui.theme.organizerColors
+import com.personalorganizer.ui.theme.overdueBadgeBackground
+import com.personalorganizer.ui.theme.overdueBadgeText
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -197,10 +199,10 @@ private fun ReminderRow(
                     Text(
                         text = stringResource(R.string.reminder_overdue_days, overdueDays),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.organizerColors.alert,
+                        color = MaterialTheme.organizerColors.overdueBadgeText,
                         modifier = Modifier
                             .clip(MaterialTheme.shapes.small)
-                            .background(MaterialTheme.organizerColors.alert.copy(alpha = 0.12f))
+                            .background(MaterialTheme.organizerColors.overdueBadgeBackground)
                             .padding(horizontal = Space.s, vertical = 2.dp),
                     )
                 }

@@ -3,6 +3,7 @@ package com.personalorganizer.ui.theme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 
 /** Valores do tema claro. Fora de `ui/theme` use `MaterialTheme.organizerColors`. */
@@ -110,6 +111,17 @@ val DarkOrganizerColors = OrganizerColors(
 )
 
 val LocalOrganizerColors = staticCompositionLocalOf { LightOrganizerColors }
+
+/** Fundo translúcido do selo "atrasado". */
+val OrganizerColors.overdueBadgeBackground: Color
+    get() = alert.copy(alpha = 0.12f)
+
+/**
+ * Texto do selo "atrasado": o `alert` puxado para a tinta. O `alert` puro cai para 4,04:1 sobre o
+ * próprio fundo translúcido no tema claro; assim passa de 4,5:1 sobre paper, surface e surfaceHigh.
+ */
+val OrganizerColors.overdueBadgeText: Color
+    get() = lerp(alert, ink, 0.25f)
 
 /** Tinta escura para fundos claros; branco para fundos escuros. */
 fun contentColorOn(background: Color): Color =
