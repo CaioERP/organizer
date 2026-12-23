@@ -99,7 +99,7 @@ sealed interface CategoryConfig {
 sealed interface AnswerValue {
     @Serializable
     @SerialName("yes_no")
-    data class YesNo(val yes: Boolean) : AnswerValue
+    data class YesNo(val yes: Boolean, val note: String? = null) : AnswerValue
 
     @Serializable
     @SerialName("number")

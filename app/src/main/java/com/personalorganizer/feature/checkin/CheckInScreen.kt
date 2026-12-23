@@ -36,6 +36,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.data.catalog.Catalog
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.feature.checkin.questions.ChoiceQuestion
@@ -173,6 +174,8 @@ fun CheckInContent(
                     accentColor = accent,
                     currentValue = value as? AnswerValue.YesNo,
                     onAnswer = onAnswer,
+                    categoryId = category.id,
+                    noteLabel = Catalog.noteLabelFor(category.catalogKey),
                 )
                 is CategoryConfig.Number -> NumberQuestion(
                     categoryId = category.id,

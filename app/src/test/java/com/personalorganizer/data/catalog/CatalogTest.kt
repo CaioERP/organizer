@@ -1,5 +1,6 @@
 package com.personalorganizer.data.catalog
 
+import kotlin.test.assertNull
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.domain.model.GoalDirection
 import org.junit.Test
@@ -58,5 +59,15 @@ class CatalogTest {
         for (key in Catalog.defaultSelection) {
             assertTrue(Catalog.byKey(key) != null, "Missing key $key")
         }
+    }
+
+
+    @Test
+    fun noteLabelFor_returnsLabelsForThreeCategories() {
+        assertEquals("Cardápio do dia", Catalog.noteLabelFor("alimentacao"))
+        assertEquals("Com quem?", Catalog.noteLabelFor("social"))
+        assertEquals("Com o quê?", Catalog.noteLabelFor("gastos"))
+        assertNull(Catalog.noteLabelFor("agua"))
+        assertNull(Catalog.noteLabelFor(null))
     }
 }

@@ -19,7 +19,10 @@ data class CategoryTemplate(
     val prompt: String,
     val config: CategoryConfig,
     val frequency: Frequency = Frequency.Daily,
+    val noteLabel: String? = null,
 )
+
+const val YES_NO_NOTE_MAX_CHARS = 280
 
 object Catalog {
     val all: List<CategoryTemplate> = listOf(
@@ -64,6 +67,7 @@ object Catalog {
             colorIndex = 2,
             prompt = "Comeu bem hoje?",
             config = CategoryConfig.YesNo,
+            noteLabel = "Cardápio do dia",
         ),
         CategoryTemplate(
             key = "passos",
@@ -190,6 +194,7 @@ object Catalog {
             colorIndex = 5,
             prompt = "Encontrou ou falou com alguém?",
             config = CategoryConfig.YesNo,
+            noteLabel = "Com quem?",
         ),
         CategoryTemplate(
             key = "gastos",
@@ -199,6 +204,7 @@ object Catalog {
             colorIndex = 7,
             prompt = "Gastou só com o necessário?",
             config = CategoryConfig.YesNo,
+            noteLabel = "Com o quê?",
         ),
     )
 
@@ -207,4 +213,6 @@ object Catalog {
     private val byKeyMap: Map<String, CategoryTemplate> = all.associateBy { it.key }
 
     fun byKey(key: String): CategoryTemplate? = byKeyMap[key]
+
+    fun noteLabelFor(catalogKey: String?): String? = catalogKey?.let { byKeyMap[it]?.noteLabel }
 }

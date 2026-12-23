@@ -96,4 +96,17 @@ class AnswerFormatTest {
         assertEquals("—", formatAnswer(c, null))
         assertEquals("—", formatAnswer(c, Answer(value = null, skipped = false)))
     }
+
+
+    @Test
+    fun formatAnswerNote_trimsAndHandlesEmptyCases() {
+        assertEquals("salada", formatAnswerNote(Answer(AnswerValue.YesNo(true, "  salada  "), skipped = false)))
+        assertEquals(null, formatAnswerNote(Answer(AnswerValue.YesNo(true, "   "), skipped = false)))
+        assertEquals(null, formatAnswerNote(Answer(AnswerValue.YesNo(true, null), skipped = false)))
+        assertEquals(null, formatAnswerNote(Answer(AnswerValue.YesNo(true, "salada"), skipped = true)))
+        assertEquals(null, formatAnswerNote(null))
+        val c = cat(CategoryConfig.YesNo)
+        assertEquals("Sim", formatAnswer(c, Answer(AnswerValue.YesNo(true, "salada"), skipped = false)))
+        assertEquals("Não", formatAnswer(c, Answer(AnswerValue.YesNo(false, "salada"), skipped = false)))
+    }
 }

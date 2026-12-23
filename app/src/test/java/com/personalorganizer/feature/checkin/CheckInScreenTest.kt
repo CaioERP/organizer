@@ -1,5 +1,7 @@
 package com.personalorganizer.feature.checkin
 
+import com.personalorganizer.domain.model.Answer
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -118,5 +120,60 @@ class CheckInScreenTest {
             }
         }
         composeRule.onNodeWithText("1 de 4").assertIsDisplayed()
+    }
+
+
+    private fun setYesNo(
+        catalogKey: String,
+        answer: AnswerValue.YesNo?,
+        onAnswer: (AnswerValue) -> Unit = {},
+    ) {
+        val category = sampleCategory(1, "Cat", "Pergunta?", CategoryConfig.YesNo).copy(catalogKey = catalogKey)
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                CheckInContent(
+                    state = CheckInUiState(
+                        day = LocalDate.of(2026, 12, 19),
+                        questions = listOf(category),
+                        index = 0,
+                        answers = if (answer == null) emptyMap() else mapOf(1L to Answer(answer, skipped = false)),
+                    ),
+                    onAnswer = onAnswer,
+                    onSkip = {},
+                    onNext = {},
+                    onBack = {},
+                    onClose = {},
+                    onComplete = {},
+                )
+            }
+        }
+    }
+
+    @Test
+    fun yesNoNote_shownAfterAnswer_forFoodCategory() {
+        setYesNo("alimentacao", AnswerValue.YesNo(true, "salada"))
+        composeRule.onNodeWithText("Cardápio do dia").assertIsDisplayed()
+        composeRule.onNodeWithText("salada").assertIsDisplayed()
+    }
+
+    @Test
+    fun yesNoNote_hiddenWithoutAnswer() {
+        setYesNo("alimentacao", null)
+        composeRule.onNodeWithText("Cardápio do dia").assertDoesNotExist()
+    }
+
+    @Test
+    fun yesNoNote_hiddenForOtherCategories() {
+        setYesNo("sem_alcool", AnswerValue.YesNo(true))
+        composeRule.onNodeWithText("Cardápio do dia").assertDoesNotExist()
+    }
+
+    @Test
+    fun yesNoNote_keptWhenSwitchingToNo() {
+        var captured: AnswerValue? = null
+        setYesNo("alimentacao", AnswerValue.YesNo(true, "salada")) { captured = it }
+        composeRule.onNodeWithText("Não").performClick()
+        composeRule.waitForIdle()
+        assertEquals(AnswerValue.YesNo(false, "salada"), captured)
     }
 }

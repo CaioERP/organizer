@@ -113,11 +113,12 @@ class CheckInRepository(
             val today = logicalDay.today()
             val existing = db.entries().get(today.toEpochDay(), categoryId)
             val current = if (existing == null || existing.skipped || existing.valueJson == null) {
-                false
+                null
             } else {
-                (appJson.decodeFromString<AnswerValue>(existing.valueJson) as? AnswerValue.YesNo)?.yes ?: false
+                appJson.decodeFromString<AnswerValue>(existing.valueJson) as? AnswerValue.YesNo
             }
-            answer(today, categoryId, AnswerValue.YesNo(!current))
+            val next = current?.copy(yes = !current.yes) ?: AnswerValue.YesNo(true)
+            answer(today, categoryId, next)
             true
         }
     }

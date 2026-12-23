@@ -42,3 +42,9 @@ fun formatAnswer(category: Category, answer: Answer?): String {
         }
     }
 }
+
+fun formatAnswerNote(answer: Answer?): String? {
+    if (answer == null || answer.skipped) return null
+    val yesNo = answer.value as? AnswerValue.YesNo ?: return null
+    return yesNo.note?.trim()?.takeIf { it.isNotEmpty() }
+}

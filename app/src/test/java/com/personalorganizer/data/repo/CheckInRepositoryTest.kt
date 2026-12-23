@@ -210,4 +210,20 @@ class CheckInRepositoryTest {
         val missed = checkIns.observeMissedDays().first()
         assertEquals(listOf(LocalDate.of(2026, 12, 18)), missed)
     }
+
+
+    @Test
+    fun toggleYesNo_preservesNote() = runTest {
+        val settings = createSettings(backgroundScope)
+        val checkIns = CheckInRepository(db, logicalDay, categories, settings)
+        categories.activateFromCatalog(listOf("alimentacao"))
+        val cat = categories.observeAll().first().single()
+        val today = LocalDate.of(2026, 12, 19)
+        checkIns.answer(today, cat.id, AnswerValue.YesNo(true, "salada"))
+
+        assertTrue(checkIns.toggleYesNo(cat.id))
+
+        val state = checkIns.observeDay(today).first()
+        assertEquals(AnswerValue.YesNo(false, "salada"), state.answers[cat.id]?.value)
+    }
 }
