@@ -114,9 +114,9 @@ fun YesNoWidgetContent(
                             actionParametersOf(WidgetActionParams.CATEGORY_ID to model.categoryId),
                         ),
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = colors.white,
+                            checkedThumbColor = colors.onAction,
                             checkedTrackColor = colors.positive,
-                            uncheckedThumbColor = colors.white,
+                            uncheckedThumbColor = colors.onAction,
                             uncheckedTrackColor = colors.soft,
                         ),
                     )

@@ -1,6 +1,7 @@
 package com.personalorganizer.widget
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.personalorganizer.ui.theme.DarkOrganizerColors
@@ -112,6 +113,22 @@ class WidgetThemeTest {
             WidgetColorPalette::class.java.declaredFields.any { it.name == "surface" },
             "a paleta do widget usa o papel `surface`",
         )
+    }
+
+    @Test
+    fun yesNoSwitchThumbs_haveUiComponentContrastInBothThemes() {
+        fun contrast(a: Color, b: Color): Double {
+            val l1 = a.luminance().toDouble()
+            val l2 = b.luminance().toDouble()
+            return (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
+        }
+        for ((name, c) in listOf("claro" to LightOrganizerColors, "escuro" to DarkOrganizerColors)) {
+            assertTrue(contrast(c.onAction, c.positive) >= 3.0, "$name: thumb sobre positive")
+            assertTrue(contrast(c.onAction, c.soft) >= 3.0, "$name: thumb sobre soft")
+        }
+        val source = File(moduleDir(), "src/main/java/com/personalorganizer/widget/YesNoWidget.kt").readText()
+        assertTrue("checkedThumbColor = colors.onAction" in source, "thumb ligado usa onAction")
+        assertTrue("uncheckedThumbColor = colors.onAction" in source, "thumb desligado usa onAction")
     }
 
     @Test

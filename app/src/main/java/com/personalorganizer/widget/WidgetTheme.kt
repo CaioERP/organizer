@@ -53,7 +53,6 @@ data class WidgetColorPalette(
     val action: ColorProvider,
     val positive: ColorProvider,
     val alert: ColorProvider,
-    val white: ColorProvider,
 )
 
 private fun widgetColorProvider(mode: ThemeMode, day: Color, night: Color): ColorProvider =
@@ -72,7 +71,6 @@ fun widgetColorsFor(mode: ThemeMode): WidgetColorPalette = WidgetColorPalette(
     action = widgetColorProvider(mode, LightOrganizerColors.action, DarkOrganizerColors.action),
     positive = widgetColorProvider(mode, LightOrganizerColors.positive, DarkOrganizerColors.positive),
     alert = widgetColorProvider(mode, LightOrganizerColors.alert, DarkOrganizerColors.alert),
-    white = ColorProvider(Color.White),
 )
 
 val LocalWidgetColors = staticCompositionLocalOf { widgetColorsFor(ThemeMode.SYSTEM) }
