@@ -5,7 +5,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -129,6 +133,7 @@ private enum class BottomTab(val route: Any, val labelRes: Int) {
     PROGRESS(ProgressRoute, R.string.tab_progress),
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppNav(
     container: AppContainer,
@@ -229,10 +234,12 @@ fun AppNav(
         }
     }
 
+    val imeVisible = WindowInsets.isImeVisible
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (showBottomBar) {
+            if (showBottomBar && !imeVisible) {
                 OrganizerBottomBar(
                     selectedTab = when {
                         destination.hasRoute<DaysRoute>() -> BottomTab.DAYS
@@ -258,7 +265,8 @@ fun AppNav(
             startDestination = startDestination,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
         ) {
             composable<OnboardingRoute> {
                 OnboardingScreen(
