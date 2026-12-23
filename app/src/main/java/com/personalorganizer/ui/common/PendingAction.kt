@@ -1,5 +1,7 @@
 package com.personalorganizer.ui.common
 
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -14,16 +16,20 @@ import kotlinx.coroutines.withContext
 /** Tempo que o snackbar de Desfazer fica na tela. */
 const val UNDO_WINDOW_MS = 5_000L
 
+private const val TAG = "PendingAction"
+
 /**
  * Fila de uma única ação adiada, que sustenta o "Desfazer" dos gestos de deslizar.
  *
  * A UI esconde a linha na hora ([hidden]) e a ação só é gravada depois de [delayMs]. Se outra ação
  * chega antes, a anterior é gravada imediatamente e o Desfazer passa a valer só para a nova. A
  * gravação roda em [NonCancellable]: cancelar o temporizador (Desfazer) é a única forma de não gravar.
+ * Uma gravação que falha é registrada em [onError] e não derruba o app.
  */
 class PendingActionQueue(
     private val scope: CoroutineScope,
     private val delayMs: Long = UNDO_WINDOW_MS,
+    private val onError: (Throwable) -> Unit = { Log.e(TAG, "Falha ao gravar a ação pendente", it) },
 ) {
     private class Pending(val key: String, val commit: suspend () -> Unit) {
         var timer: Job? = null
@@ -95,6 +101,10 @@ class PendingActionQueue(
         withContext(NonCancellable) {
             try {
                 action.commit()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                onError(e)
             } finally {
                 synchronized(lock) {
                     hiddenKeys.remove(action.key)

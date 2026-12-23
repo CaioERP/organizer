@@ -80,4 +80,39 @@ class PendingActionTest {
         runCurrent()
         assertEquals(listOf("a"), committed)
     }
+
+    @Test
+    fun failingCommit_isReportedAndDoesNotBreakTheQueue() = runTest {
+        val errors = mutableListOf<Throwable>()
+        val queue = PendingActionQueue(this, delayMs = 5_000, onError = { errors += it })
+        val committed = mutableListOf<String>()
+
+        queue.submit("a") { error("disco cheio") }
+        advanceTimeBy(5_001)
+        runCurrent()
+
+        assertEquals(listOf("disco cheio"), errors.map { it.message })
+        assertTrue(queue.hidden.value.isEmpty())
+
+        // A fila segue funcionando, também pelo flush.
+        queue.submit("b") { throw java.io.IOException("falhou") }
+        queue.flush()
+        assertEquals(2, errors.size)
+        queue.submit("c") { committed += "c" }
+        queue.flush()
+        assertEquals(listOf("c"), committed)
+    }
+
+    @Test
+    fun cancelledCommit_isNotSwallowed() = runTest {
+        val errors = mutableListOf<Throwable>()
+        val queue = PendingActionQueue(this, delayMs = 5_000, onError = { errors += it })
+
+        queue.submit("a") { throw kotlinx.coroutines.CancellationException("cancelado") }
+        val failure = runCatching { queue.flush() }.exceptionOrNull()
+
+        assertTrue(failure is kotlinx.coroutines.CancellationException)
+        assertTrue(errors.isEmpty())
+        assertTrue(queue.hidden.value.isEmpty())
+    }
 }
