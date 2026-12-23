@@ -71,7 +71,7 @@ fun QuickCaptureWidgetContent(
     ) {
         Text(
             text = context.getString(R.string.widget_capture_title),
-            style = TextStyle(color = colors.soft, fontSize = 11.sp),
+            style = TextStyle(color = colors.soft, fontSize = 12.sp),
             maxLines = 1,
         )
         Spacer(modifier = GlanceModifier.height(8.dp))

@@ -40,6 +40,7 @@ import com.personalorganizer.data.repo.UpcomingDate
 import com.personalorganizer.domain.reminders.DateCountdown
 import com.personalorganizer.domain.reminders.ImportantDates
 import com.personalorganizer.domain.reminders.Repeat
+import com.personalorganizer.ui.theme.numericText
 import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
 import java.time.LocalTime
@@ -217,13 +218,9 @@ private fun ReminderRow(
                     )
                 }
             }
-            val metaParts = buildList {
-                add(dueDate.format(DATE_FMT))
-                if (timeText != null) add(timeText)
-                add(repeatLabel(reminder.repeat))
-            }
+            val whenText = listOfNotNull(dueDate.format(DATE_FMT), timeText).joinToString(" · ")
             Text(
-                text = metaParts.joinToString(" · "),
+                text = numericText("", whenText, " · ${repeatLabel(reminder.repeat)}"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -113,7 +113,7 @@ fun CounterWidgetContent(
             ) {
                 Text(
                     text = "${model.emoji} ${model.name}".trim(),
-                    style = TextStyle(color = colors.soft, fontSize = 11.sp),
+                    style = TextStyle(color = colors.soft, fontSize = 12.sp),
                     maxLines = 1,
                 )
 
@@ -138,13 +138,13 @@ fun CounterWidgetContent(
                     if (goalText != null) {
                         Text(
                             text = goalText,
-                            style = TextStyle(color = colors.soft, fontSize = 11.sp),
+                            style = TextStyle(color = colors.soft, fontSize = 12.sp),
                             maxLines = 1,
                         )
                     } else if (model.unit.isNotEmpty()) {
                         Text(
                             text = model.unit,
-                            style = TextStyle(color = colors.soft, fontSize = 11.sp),
+                            style = TextStyle(color = colors.soft, fontSize = 12.sp),
                             maxLines = 1,
                         )
                     }

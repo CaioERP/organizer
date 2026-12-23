@@ -58,6 +58,7 @@ import com.personalorganizer.R
 import com.personalorganizer.core.reminders.NotificationHelper
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.feature.update.UpdateSettingsSection
+import com.personalorganizer.ui.theme.OrganizerTextStyles
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.Locale
@@ -260,7 +261,7 @@ fun SettingsContent(
                     }
                     Text(
                         text = formatTime(state.settings.reminderTime),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.merge(OrganizerTextStyles.numeric),
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -355,7 +356,7 @@ fun SettingsContent(
                         )
                         Text(
                             text = formatTime(state.settings.rescueTime),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.merge(OrganizerTextStyles.numeric),
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }

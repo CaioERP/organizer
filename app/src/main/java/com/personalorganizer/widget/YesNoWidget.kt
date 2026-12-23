@@ -86,7 +86,7 @@ fun YesNoWidgetContent(
             ) {
                 Text(
                     text = "${model.emoji} ${model.name}".trim(),
-                    style = TextStyle(color = colors.soft, fontSize = 11.sp),
+                    style = TextStyle(color = colors.soft, fontSize = 12.sp),
                     maxLines = 1,
                 )
                 Spacer(modifier = GlanceModifier.height(6.dp))

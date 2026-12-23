@@ -91,7 +91,7 @@ fun CheckInWidgetContent(
                 Column(modifier = GlanceModifier.defaultWeight()) {
                     Text(
                         text = context.getString(R.string.widget_checkin_title),
-                        style = TextStyle(color = colors.soft, fontSize = 11.sp),
+                        style = TextStyle(color = colors.soft, fontSize = 12.sp),
                         maxLines = 1,
                     )
                     Text(
@@ -123,7 +123,7 @@ fun CheckInWidgetContent(
                             model.streak,
                             model.streak,
                         ),
-                        style = TextStyle(color = colors.soft, fontSize = 11.sp),
+                        style = TextStyle(color = colors.soft, fontSize = 12.sp),
                         maxLines = 1,
                     )
                 }

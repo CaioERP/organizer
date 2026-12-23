@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -59,7 +60,7 @@ fun YesNoQuestion(
             Surface(
                 modifier = Modifier
                     .weight(1f)
-                    .height(124.dp)
+                    .heightIn(min = 112.dp)
                     .clickable { onAnswer(AnswerValue.YesNo(true, note.ifBlank { null })) },
                 shape = RoundedCornerShape(22.dp),
                 color = if (yesSelected) accentColor else Color.Transparent,
@@ -85,7 +86,7 @@ fun YesNoQuestion(
             Surface(
                 modifier = Modifier
                     .weight(1f)
-                    .height(124.dp)
+                    .heightIn(min = 112.dp)
                     .clickable { onAnswer(AnswerValue.YesNo(false, note.ifBlank { null })) },
                 shape = RoundedCornerShape(22.dp),
                 color = if (noSelected) MaterialTheme.colorScheme.primary else Color.Transparent,

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.personalorganizer.data.repo.CalendarDay
 import com.personalorganizer.ui.theme.LightOrganizerColors
+import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
 import java.time.Month
@@ -274,8 +275,8 @@ private fun CalendarDayCell(
 
         Text(
             text = date.dayOfMonth.toString(),
-            fontSize = 11.sp,
-            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+            style = OrganizerTextStyles.numeric.copy(fontSize = 13.sp),
+            fontWeight = if (isToday) FontWeight.Bold else null,
             color = textColor,
             modifier = Modifier
                 .align(Alignment.TopStart)

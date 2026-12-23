@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -38,6 +39,8 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.domain.streak.DayMark
 import com.personalorganizer.domain.streak.StreakUnit
+import com.personalorganizer.ui.theme.OrganizerTextStyles
+import com.personalorganizer.ui.theme.numericText
 import com.personalorganizer.ui.theme.organizerColors
 
 @Composable
@@ -166,7 +169,7 @@ private fun HeroStatCard(
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineLarge.merge(OrganizerTextStyles.numeric),
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(modifier = Modifier.height(4.dp))
@@ -189,13 +192,15 @@ private fun HabitProgressRow(row: HabitRow) {
         weekTarget != null
 
     val rightText = when {
-        isWeekly -> stringResource(
-            R.string.progress_week_count,
-            weekDone,
-            weekTarget,
+        isWeekly -> AnnotatedString(
+            stringResource(
+                R.string.progress_week_count,
+                weekDone,
+                weekTarget,
+            ),
         )
-        row.streak.current > 0 -> "🔥 ${row.streak.current}"
-        else -> stringResource(R.string.progress_record, row.streak.best)
+        row.streak.current > 0 -> numericText("🔥 ", "${row.streak.current}")
+        else -> AnnotatedString(stringResource(R.string.progress_record, row.streak.best))
     }
 
     val rightColor = if (!isWeekly && row.streak.current > 0) {

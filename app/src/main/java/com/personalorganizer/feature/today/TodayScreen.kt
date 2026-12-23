@@ -42,6 +42,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,6 +74,7 @@ import com.personalorganizer.feature.brain.watch.WatchEditorSheet
 import com.personalorganizer.feature.checkin.questions.MoodFace
 import com.personalorganizer.feature.update.UpdateAvailableBanner
 import com.personalorganizer.feature.update.UpdateSheet
+import com.personalorganizer.ui.theme.numericText
 import com.personalorganizer.ui.theme.organizerColors
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -261,7 +263,7 @@ fun TodayContent(
             } else {
                 stringResource(R.string.today_title)
             },
-            style = MaterialTheme.typography.headlineLarge,
+            style = MaterialTheme.typography.displayMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )
 
@@ -409,7 +411,7 @@ private fun ForTodaySection(
                     )
                     Text(
                         text = rem.title,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.weight(1f),
                     )
@@ -749,7 +751,7 @@ private fun StreakChipsRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         StreakChip(
-            text = "🔥 $checkInCurrent ${stringResource(R.string.today_streak_checkin)}",
+            text = numericText("🔥 ", "$checkInCurrent", " ${stringResource(R.string.today_streak_checkin)}"),
         )
         visibleHabits.forEach { item ->
             val label = if (
@@ -757,11 +759,17 @@ private fun StreakChipsRow(
                 item.streak.weekDone != null &&
                 item.streak.weekTarget != null
             ) {
-                "${item.category.emoji} ${
-                    stringResource(R.string.today_streak_week, item.streak.weekDone, item.streak.weekTarget)
-                }"
+                numericText(
+                    "${item.category.emoji} ",
+                    stringResource(R.string.today_streak_week, item.streak.weekDone, item.streak.weekTarget),
+                    "",
+                )
             } else {
-                "${item.category.emoji} ${item.streak.current} ${item.category.name.lowercase(ptBr)}"
+                numericText(
+                    "${item.category.emoji} ",
+                    "${item.streak.current}",
+                    " ${item.category.name.lowercase(ptBr)}",
+                )
             }
             StreakChip(text = label)
         }
@@ -769,7 +777,7 @@ private fun StreakChipsRow(
 }
 
 @Composable
-private fun StreakChip(text: String) {
+private fun StreakChip(text: AnnotatedString) {
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,

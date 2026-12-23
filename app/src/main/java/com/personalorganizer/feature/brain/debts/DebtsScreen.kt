@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
 import com.personalorganizer.core.text.formatMoney
+import com.personalorganizer.ui.theme.OrganizerTextStyles
+import com.personalorganizer.ui.theme.numericText
 import com.personalorganizer.data.db.DebtEntity
 import com.personalorganizer.data.repo.DebtSummary
 import com.personalorganizer.domain.debts.DebtDirection
@@ -69,13 +71,13 @@ fun DebtsScreen(
             Spacer(modifier = Modifier.height(6.dp))
             summary.byPerson.forEach { balance ->
                 val text = if (balance.netCents > 0) {
-                    "${balance.person} te deve ${formatMoney(balance.netCents)}"
+                    numericText("${balance.person} te deve ", formatMoney(balance.netCents))
                 } else {
-                    "Você deve ${formatMoney(-balance.netCents)} para ${balance.person}"
+                    numericText("Você deve ", formatMoney(-balance.netCents), " para ${balance.person}")
                 }
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(vertical = 4.dp),
                 )
@@ -158,7 +160,7 @@ private fun SummaryCard(
             )
             Text(
                 text = amount,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleMedium.merge(OrganizerTextStyles.numeric),
                 color = accent,
             )
         }
@@ -173,9 +175,9 @@ private fun DebtRow(
     onClick: () -> Unit,
 ) {
     val label = if (debt.direction == DebtDirection.OWED_TO_ME) {
-        "${debt.person} te deve ${formatMoney(debt.amountCents)}"
+        numericText("${debt.person} te deve ", formatMoney(debt.amountCents))
     } else {
-        "Você deve ${formatMoney(debt.amountCents)} para ${debt.person}"
+        numericText("Você deve ", formatMoney(debt.amountCents), " para ${debt.person}")
     }
     Row(
         modifier = Modifier
