@@ -217,4 +217,50 @@ class SwipeUndoTest {
         assertEquals(listOf("Ana"), groups.map { it.person })
         assertEquals(2000L, groups.single().netCents)
     }
+
+    @Test
+    fun twoSwipesInARow_snackbarIsAlwaysTheLastGestures() {
+        setScreen(
+            BrainUiState(
+                today = today,
+                filter = BrainFilter.TASKS,
+                pendingTasks = listOf(task(1, "Pagar aluguel"), task(2, "Ligar para o banco")),
+            ),
+        )
+
+        swipeRowRight("Pagar aluguel")
+        composeRule.onNodeWithText("Tarefa concluída").assertIsDisplayed()
+
+        composeRule.onAllNodes(hasCustomActions and hasAnyDescendantText("Ligar para o banco"))[0]
+            .performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Tarefa apagada").assertIsDisplayed()
+        composeRule.onNodeWithText("Tarefa concluída").assertDoesNotExist()
+        // O Desfazer vale para o último gesto: a primeira já foi gravada e a segunda volta.
+        composeRule.onNodeWithText("Desfazer").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Ligar para o banco").assertIsDisplayed()
+        assertEquals(listOf("complete 1"), committed)
+    }
+
+    @Test
+    fun withoutHiddenDebts_totalsFollowNetBalancePerPerson() {
+        // Ana te deve 100 e você deve 40 a ela: saldo líquido 60 a receber, nada a pagar.
+        val owedToMe = debt(1, 10_000L, "Aluguel")
+        val iOwe = debt(2, 4_000L, "Mercado").copy(direction = DebtDirection.I_OWE)
+        val ana = PersonDebts("ana", "Ana", 6_000L, listOf(owedToMe, iOwe))
+        val summary = DebtSummary(6_000L, 0L, emptyList())
+
+        val (s, groups) = withoutHiddenDebts(summary, listOf(ana), setOf(debtKey(2)))
+
+        assertEquals(10_000L, s.toReceiveCents)
+        assertEquals(0L, s.toPayCents)
+        assertEquals(10_000L, groups.single().netCents)
+
+        // Esconder o de 100 inverte o saldo: sobra só o que você deve.
+        val (s2, _) = withoutHiddenDebts(summary, listOf(ana), setOf(debtKey(1)))
+        assertEquals(0L, s2.toReceiveCents)
+        assertEquals(4_000L, s2.toPayCents)
+    }
 }

@@ -88,6 +88,7 @@ import com.personalorganizer.data.repo.PersonDebts
 import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.common.UNDO_WINDOW_MS
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.rememberCoroutineScope
@@ -331,10 +332,14 @@ fun BrainContent(
     val scope = rememberCoroutineScope()
     val resources = LocalContext.current.resources
 
-    // Mostra o snackbar de 5 s com "Desfazer"; um novo gesto troca o anterior (a fila já gravou o primeiro).
+    // Só o snackbar do gesto mais recente vale: um novo gesto cancela o anterior (a fila já gravou o primeiro).
+    val announceJob = remember { arrayOfNulls<Job>(1) }
+
+    // Mostra o snackbar de 5 s com "Desfazer".
     fun announce(@StringRes message: Int) {
         val actions = swipe ?: return
-        scope.launch {
+        announceJob[0]?.cancel()
+        announceJob[0] = scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             val result = withTimeoutOrNull(UNDO_WINDOW_MS) {
                 snackbarHostState.showSnackbar(
@@ -629,10 +634,7 @@ internal fun withoutHiddenDebts(
     hidden: Set<String>,
 ): Pair<DebtSummary, List<PersonDebts>> {
     if (hidden.isEmpty()) return summary to groups
-    val removed = groups.flatMap { it.items }.filter { debtKey(it.id) in hidden }
-    if (removed.isEmpty()) return summary to groups
-    val toReceive = summary.toReceiveCents - removed.filter { it.direction == DebtDirection.OWED_TO_ME }.sumOf { it.amountCents }
-    val toPay = summary.toPayCents - removed.filter { it.direction == DebtDirection.I_OWE }.sumOf { it.amountCents }
+    if (groups.none { group -> group.items.any { debtKey(it.id) in hidden } }) return summary to groups
     val visible = groups.mapNotNull { group ->
         val items = group.items.filter { debtKey(it.id) !in hidden }
         if (items.isEmpty()) {
@@ -644,6 +646,9 @@ internal fun withoutHiddenDebts(
             )
         }
     }
+    // Como no repositório, os totais somam o saldo líquido de cada pessoa, não os itens soltos.
+    val toReceive = visible.filter { it.netCents > 0 }.sumOf { it.netCents }
+    val toPay = visible.filter { it.netCents < 0 }.sumOf { -it.netCents }
     // byPerson não é exibido em nenhuma tela; fica como veio.
     return summary.copy(toReceiveCents = toReceive, toPayCents = toPay) to visible
 }

@@ -127,7 +127,8 @@ fun DebtsScreen(
                                     duration = SnackbarDuration.Indefinite,
                                 )
                             }
-                            snackbarHostState.currentSnackbarData?.dismiss()
+                            // Só fechamos nós mesmos no tempo esgotado: depois de um descarte, o snackbar atual é de outro gesto.
+                            if (result == null) snackbarHostState.currentSnackbarData?.dismiss()
                             if (result == SnackbarResult.ActionPerformed) onReopenAll(ids)
                         }
                     },

@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.brain
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.reminders.ReminderScheduling
@@ -399,7 +400,10 @@ class BrainViewModel(
 
     override fun onCleared() {
         // O viewModelScope já foi cancelado aqui; sair da tela antes do prazo não pode perder a ação.
-        CoroutineScope(Dispatchers.IO + NonCancellable).launch { pendingActions.flush() }
+        CoroutineScope(Dispatchers.IO + NonCancellable).launch {
+            runCatching { pendingActions.flush() }
+                .onFailure { Log.e("BrainViewModel", "Falha ao gravar a ação pendente ao sair da tela", it) }
+        }
         super.onCleared()
     }
 
@@ -488,6 +492,8 @@ class BrainViewModel(
     /** Quita tudo de uma pessoa e devolve os ids, para o Desfazer. */
     suspend fun settleDebts(personKey: String): List<Long> {
         val repo = debts ?: return emptyList()
+        // Grava antes qualquer gesto pendente: senão ele rodaria depois e desfaria o Quitar/Desfazer.
+        pendingActions.flush()
         return withContext(NonCancellable) { repo.settleAll(personKey) }
     }
 
