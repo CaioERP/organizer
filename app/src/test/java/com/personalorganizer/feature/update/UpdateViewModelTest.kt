@@ -18,6 +18,7 @@ import com.personalorganizer.update.TokenCipher
 import com.personalorganizer.update.TokenStore
 import com.personalorganizer.update.UpdateInstaller
 import com.personalorganizer.update.UpdateRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -330,6 +331,71 @@ class UpdateViewModelTest {
         withTimeout(5_000) { vm.state.first { it is UpdateState.Idle } }
 
         assertEquals(listOf("reset:RECORDS"), events)
+    }
+
+    @Test
+    fun withReset_isPreparingWhileBackingUp_andIdleAfterInstall(): Unit = runBlocking {
+        lateinit var vmRef: UpdateViewModel
+        var duringBackup: UpdateState? = null
+        val (vm, _, _) = createSetup(
+            safetyBackup = SafetyBackup {
+                duringBackup = vmRef.state.value
+                true
+            },
+        )
+        vmRef = vm
+
+        vm.start(reset = ResetMode.RECORDS)
+        withTimeout(5_000) { vm.state.first { it is UpdateState.Idle } }
+
+        assertIs<UpdateState.Preparing>(duringBackup)
+    }
+
+    @Test
+    fun cancelDownload_isIgnoredWhilePreparing_andInstallStillHappens(): Unit = runBlocking {
+        val events = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val resetStarted = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val (vm, _, _) = createSetup(
+            dataReset = DataResetter {
+                events += "reset-start"
+                resetStarted.complete(Unit)
+                gate.await()
+                events += "reset-end"
+            },
+            onInstall = { events += "install" },
+        )
+
+        vm.start(reset = ResetMode.EVERYTHING)
+        withTimeout(5_000) { resetStarted.await() }
+        vm.cancelDownload()
+        assertIs<UpdateState.Preparing>(vm.state.value)
+
+        gate.complete(Unit)
+        withTimeout(5_000) { vm.state.first { it is UpdateState.Idle } }
+
+        assertEquals(listOf("reset-start", "reset-end", "install"), events.toList())
+    }
+
+    @Test
+    fun scopeCancelledDuringReset_stillInstalls_soDataIsNeverWipedWithoutInstall(): Unit = runBlocking {
+        val installed = CompletableDeferred<Unit>()
+        val resetStarted = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val (vm, _, _) = createSetup(
+            dataReset = DataResetter {
+                resetStarted.complete(Unit)
+                gate.await()
+            },
+            onInstall = { installed.complete(Unit) },
+        )
+
+        vm.start(reset = ResetMode.EVERYTHING)
+        withTimeout(5_000) { resetStarted.await() }
+        vm.viewModelScope.cancel()
+        gate.complete(Unit)
+
+        withTimeout(5_000) { installed.await() }
     }
 
     @Test

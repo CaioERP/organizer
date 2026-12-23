@@ -203,6 +203,7 @@
     <string name="update_action_install">Atualizar</string>
     <string name="update_action_cancel">Cancelar</string>
     <string name="update_downloading">Baixando atualização…</string>
+    <string name="update_preparing">Preparando a atualização…</string>
     <string name="update_permission_message">Para se atualizar, o app precisa da sua permissão para instalar apps. O Android vai pedir isso uma vez, e depois só um toque para confirmar cada atualização.</string>
     <string name="update_permission_continue">Continuar</string>
     <string name="update_download_failed">Não foi possível baixar a atualização. Tente de novo.</string>

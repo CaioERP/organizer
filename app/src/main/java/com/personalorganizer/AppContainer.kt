@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import com.personalorganizer.core.ProcessRestarter
 import com.personalorganizer.core.lock.AppLockController
 import com.personalorganizer.core.lock.LockPreferences
 import com.personalorganizer.core.reminders.BrainReminderScheduler
@@ -42,6 +43,7 @@ import com.personalorganizer.data.repo.defaultBrainSearchSources
 import com.personalorganizer.data.reset.DataReset
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.data.settings.settingsDataStore
+import com.personalorganizer.feature.update.ResetController
 import com.personalorganizer.update.HttpReleaseApi
 import com.personalorganizer.update.ReleaseApi
 import com.personalorganizer.update.TokenStore
@@ -138,6 +140,15 @@ open class AppContainer(
             logicalDay = logicalDay,
             reminders = reminders,
             refreshWidgets = { WidgetUpdater.updateAll(appContext) },
+        )
+    }
+    /** "Apagar dados e recomeçar" de Ajustes: roda no [appScope], então sobrevive à rotação e à saída da tela. */
+    val resetController: ResetController by lazy {
+        ResetController(
+            scope = appScope,
+            safetyBackup = safetyBackup,
+            dataReset = dataReset,
+            restart = { ProcessRestarter.restart(appContext) },
         )
     }
     val tokenStore: TokenStore = TokenStore(appContext)

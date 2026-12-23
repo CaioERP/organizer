@@ -114,7 +114,7 @@ fun UpdateSheet(
 
     ModalBottomSheet(
         onDismissRequest = {
-            if (state !is UpdateState.Downloading) {
+            if (state !is UpdateState.Downloading && state !is UpdateState.Preparing) {
                 onDismiss()
             }
         },
@@ -235,6 +235,16 @@ fun UpdateSheetContent(
                 ) {
                     Text(stringResource(R.string.update_action_cancel))
                 }
+            }
+
+            UpdateState.Preparing -> {
+                Text(
+                    text = stringResource(R.string.update_preparing),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
 
             UpdateState.NeedsPermission -> {

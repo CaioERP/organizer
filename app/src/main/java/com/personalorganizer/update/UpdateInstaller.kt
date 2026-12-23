@@ -11,6 +11,7 @@ import android.os.Build
 import android.provider.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -426,9 +427,13 @@ class UpdateInstaller(
                     )
                 }
             }
-            beforeInstall()
-            withContext(Dispatchers.IO) {
-                sessionInstaller.install(target)
+            // Depois que [beforeInstall] pode ter apagado dados, a instalação não pode ser pulada por um
+            // cancelamento: os dois passos rodam juntos e sem cancelamento.
+            withContext(NonCancellable) {
+                beforeInstall()
+                withContext(Dispatchers.IO) {
+                    sessionInstaller.install(target)
+                }
             }
         } catch (e: CancellationException) {
             tempFile.delete()

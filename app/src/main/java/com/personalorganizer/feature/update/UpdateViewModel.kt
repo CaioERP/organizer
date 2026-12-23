@@ -23,6 +23,9 @@ import kotlinx.coroutines.launch
 sealed interface UpdateState {
     data object Idle : UpdateState
     data class Downloading(val progress: Float) : UpdateState
+
+    /** Cópia de segurança e apagar dados antes de instalar: não dá para cancelar daqui em diante. */
+    data object Preparing : UpdateState
     data object NeedsPermission : UpdateState
     data class Failed(val message: String) : UpdateState
 }
@@ -66,6 +69,7 @@ class UpdateViewModel(
                     release = target,
                     beforeInstall = {
                         if (reset != null) {
+                            _state.value = UpdateState.Preparing
                             if (!safetyBackup.create()) throw ResetBackupFailedException()
                             dataReset.reset(reset)
                         }
@@ -90,6 +94,8 @@ class UpdateViewModel(
     }
 
     fun cancelDownload() {
+        // Depois que a cópia de segurança começa, o fluxo (cópia + apagar + instalar) segue até o fim.
+        if (_state.value is UpdateState.Preparing) return
         downloadJob?.cancel()
         downloadJob = null
         _state.value = UpdateState.Idle
