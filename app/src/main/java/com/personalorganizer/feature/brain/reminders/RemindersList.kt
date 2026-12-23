@@ -1,6 +1,5 @@
 package com.personalorganizer.feature.brain.reminders
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,13 +10,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.common.OrganizerIconButton
+import com.personalorganizer.ui.common.SegmentedControl
+import com.personalorganizer.ui.common.alignCheckboxToMargin
 import com.personalorganizer.data.db.ReminderEntity
 import com.personalorganizer.data.repo.UpcomingDate
 import com.personalorganizer.domain.reminders.DateCountdown
@@ -45,7 +46,6 @@ import com.personalorganizer.domain.reminders.Repeat
 import com.personalorganizer.ui.theme.numericText
 import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -53,9 +53,7 @@ import com.personalorganizer.ui.theme.Space
 
 enum class RemindersSubTab { REMINDERS, DATES }
 
-private val DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("pt-BR"))
 private val SHORT_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM", Locale.forLanguageTag("pt-BR"))
-private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("pt-BR"))
 
 @Composable
 fun RemindersList(
@@ -70,24 +68,16 @@ fun RemindersList(
     onEditDate: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val remindersLabel = stringResource(R.string.reminders_subtab_reminders)
+    val datesLabel = stringResource(R.string.reminders_subtab_dates)
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SubTabChip(
-                label = stringResource(R.string.reminders_subtab_reminders),
-                selected = subTab == RemindersSubTab.REMINDERS,
-                onClick = { onSelectSubTab(RemindersSubTab.REMINDERS) },
-            )
-            SubTabChip(
-                label = stringResource(R.string.reminders_subtab_dates),
-                selected = subTab == RemindersSubTab.DATES,
-                onClick = { onSelectSubTab(RemindersSubTab.DATES) },
-            )
-        }
+        SegmentedControl(
+            options = RemindersSubTab.entries,
+            selected = subTab,
+            label = { if (it == RemindersSubTab.REMINDERS) remindersLabel else datesLabel },
+            onSelect = onSelectSubTab,
+            modifier = Modifier.padding(vertical = Space.s),
+        )
 
         when (subTab) {
             RemindersSubTab.REMINDERS -> {
@@ -143,34 +133,6 @@ fun RemindersList(
 }
 
 @Composable
-private fun SubTabChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        border = BorderStroke(
-            1.5.dp,
-            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-        ),
-        modifier = Modifier
-            .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onClick),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            ),
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
-        )
-    }
-}
-
-@Composable
 private fun ReminderRow(
     today: LocalDate,
     reminder: ReminderEntity,
@@ -181,7 +143,6 @@ private fun ReminderRow(
     val dueEpoch = reminder.nextDueEpochDay ?: return
     val dueDate = LocalDate.ofEpochDay(dueEpoch)
     val overdueDays = ChronoUnit.DAYS.between(dueDate, today).toInt().coerceAtLeast(0)
-    val timeText = reminder.minuteOfDay?.let { LocalTime.of(it / 60, it % 60).format(TIME_FMT) }
     var menuExpanded by remember { mutableStateOf(false) }
 
     Row(
@@ -195,6 +156,7 @@ private fun ReminderRow(
         Checkbox(
             checked = false,
             onCheckedChange = { if (it) onMarkDone() },
+            modifier = Modifier.alignCheckboxToMargin(),
         )
         Column(modifier = Modifier.weight(1f)) {
             Row(
@@ -221,12 +183,24 @@ private fun ReminderRow(
                     )
                 }
             }
-            val whenText = listOfNotNull(dueDate.format(DATE_FMT), timeText).joinToString(" · ")
-            Text(
-                text = numericText("", whenText, " · ${repeatLabel(reminder.repeat)}"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                Text(
+                    text = numericText("", formatReminderWhen(dueDate, reminder.minuteOfDay, today)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.organizerColors.soft,
+                )
+                if (reminder.repeat != Repeat.ONCE) {
+                    Icon(
+                        imageVector = OrganizerIcons.Reminder,
+                        contentDescription = repeatLabel(reminder.repeat),
+                        tint = MaterialTheme.organizerColors.soft,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
             if (!reminder.note.isNullOrBlank()) {
                 Text(
                     text = reminder.note,

@@ -88,4 +88,54 @@ class DebtRepositoryTest {
         val onToday = repo.observeOn(today).first().map { it.id }.toSet()
         assertEquals(setOf(createdToday, paidToday), onToday)
     }
+
+    @Test
+    fun observeByPerson_groupsByKey() = runBlocking {
+        repo.save(null, DebtDirection.OWED_TO_ME, "Ana", 3000L, "Almoço", today)
+        repo.save(null, DebtDirection.OWED_TO_ME, "ana ", 2000L, "Cinema", today)
+        repo.save(null, DebtDirection.OWED_TO_ME, "Leo", 5000L, null, today)
+        repo.save(null, DebtDirection.I_OWE, "Leo", 5000L, null, today)
+        repo.save(null, DebtDirection.I_OWE, "Zé", 100L, null, today)
+
+        val groups = repo.observeByPerson().first()
+
+        assertEquals(listOf("ana", "ze", "leo"), groups.map { it.personKey })
+        val ana = groups.first { it.personKey == "ana" }
+        assertEquals(2, ana.items.size)
+        assertEquals(5000L, ana.netCents)
+        assertEquals("ana", ana.person)
+        val leo = groups.first { it.personKey == "leo" }
+        assertEquals(0L, leo.netCents)
+        assertEquals(2, leo.items.size)
+        assertEquals(-100L, groups.first { it.personKey == "ze" }.netCents)
+    }
+
+    @Test
+    fun observeByPerson_leavesPaidItemsOut() = runBlocking {
+        val id = repo.save(null, DebtDirection.OWED_TO_ME, "Ana", 3000L, null, today)
+        repo.save(null, DebtDirection.OWED_TO_ME, "Ana", 1000L, null, today)
+        repo.markPaid(id)
+
+        val group = repo.observeByPerson().first().single()
+        assertEquals(1, group.items.size)
+        assertEquals(1000L, group.netCents)
+    }
+
+    @Test
+    fun settleAll_onlyThatPerson_andReopenAllUndoes() = runBlocking {
+        repo.save(null, DebtDirection.OWED_TO_ME, "Ana", 3000L, null, today)
+        repo.save(null, DebtDirection.OWED_TO_ME, "ana", 2000L, null, today)
+        repo.save(null, DebtDirection.OWED_TO_ME, "Leo", 1000L, null, today)
+
+        val ids = repo.settleAll("ana")
+
+        assertEquals(2, ids.size)
+        assertEquals(listOf("leo"), repo.observeByPerson().first().map { it.personKey })
+        assertEquals(2, repo.observePaid().first().size)
+
+        repo.reopenAll(ids)
+
+        assertEquals(setOf("ana", "leo"), repo.observeByPerson().first().map { it.personKey }.toSet())
+        assertTrue(repo.observePaid().first().isEmpty())
+    }
 }

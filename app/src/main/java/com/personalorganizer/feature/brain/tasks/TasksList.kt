@@ -1,5 +1,8 @@
 package com.personalorganizer.feature.brain.tasks
 
+import com.personalorganizer.ui.icons.OrganizerIcons
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -111,10 +114,11 @@ fun TasksList(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
-                    text = if (completedExpanded) "▾" else "▸",
-                    fontSize = 16.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Icon(
+                    imageVector = if (completedExpanded) OrganizerIcons.ExpandMore else OrganizerIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
                 )
             }
 
@@ -180,10 +184,11 @@ private fun TaskRow(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (task.important) {
-                    Text(
-                        text = "★",
-                        fontSize = 15.sp,
-                        color = MaterialTheme.organizerColors.alert,
+                    Icon(
+                        imageVector = OrganizerIcons.Star,
+                        contentDescription = stringResource(R.string.task_important_label),
+                        tint = MaterialTheme.organizerColors.alert,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }

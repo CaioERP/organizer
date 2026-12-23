@@ -1,5 +1,10 @@
 package com.personalorganizer.feature.brain.watch
 
+import androidx.compose.ui.semantics.semantics
+import com.personalorganizer.ui.theme.organizerColors
+import com.personalorganizer.ui.icons.OrganizerIcons
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -145,7 +150,17 @@ fun WatchList(
                             onRate(targetId, stars)
                             ratingTargetId = null
                         }) {
-                            Text("${stars}★", style = MaterialTheme.typography.titleMedium)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                            ) {
+                                Text("$stars", style = MaterialTheme.typography.titleMedium)
+                                Icon(
+                                    imageVector = OrganizerIcons.Star,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -219,15 +234,31 @@ private fun WatchRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val meta = buildList {
-                add(item.kind.label)
-                item.rating?.let { add("${"★".repeat(it)}") }
-            }.joinToString(" · ")
-            Text(
-                text = meta,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.semantics(mergeDescendants = true) {},
+            ) {
+                Text(
+                    text = item.kind.label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                item.rating?.let { rating ->
+                    Text(
+                        text = " · $rating",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Icon(
+                        imageVector = OrganizerIcons.Star,
+                        contentDescription = null,
+                        tint = MaterialTheme.organizerColors.alert,
+                        modifier = Modifier
+                            .padding(start = Space.xs)
+                            .size(12.dp),
+                    )
+                }
+            }
         }
         Box {
             TextButton(onClick = { statusMenu = true }) {

@@ -16,6 +16,15 @@ enum class BrainFilter(val label: String) {
     LISTS("Listas"),
     WATCH("Ver e ler"),
     DEBTS("Acertos"),
+    ;
+
+    companion object {
+        /** Filtros sempre visíveis na linha de chips. */
+        val fixed: List<BrainFilter> = listOf(ALL, REMINDERS, TASKS, NOTES)
+
+        /** Filtros que ficam atrás do chip "Mais". */
+        val overflow: List<BrainFilter> = listOf(LINKS, LISTS, WATCH, DEBTS)
+    }
 }
 
 enum class LinkFilter(val label: String) {

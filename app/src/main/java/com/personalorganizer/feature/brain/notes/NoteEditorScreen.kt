@@ -215,23 +215,29 @@ fun NoteEditorScreen(
                                     size = 84.dp,
                                     onClick = { onOpenPhoto(photo.fileName) },
                                 )
+                                // Área de toque de 48 dp; o desenho continua o círculo de 22 dp.
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .padding(4.dp)
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.7f))
+                                        .size(48.dp)
                                         .semantics { contentDescription = removePhotoCd }
                                         .clickable { vm.removePhoto(photo.fileName) },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(
-                                        imageVector = OrganizerIcons.Close,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp),
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.7f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = OrganizerIcons.Close,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

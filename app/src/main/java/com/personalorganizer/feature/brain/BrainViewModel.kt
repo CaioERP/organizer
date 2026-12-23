@@ -13,6 +13,7 @@ import com.personalorganizer.data.repo.BrainReminderRepository
 import com.personalorganizer.data.repo.BrainSearch
 import com.personalorganizer.data.repo.DebtRepository
 import com.personalorganizer.data.repo.DebtSummary
+import com.personalorganizer.data.repo.PersonDebts
 import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.LinkRepository
 import com.personalorganizer.data.repo.ListRepository
@@ -62,6 +63,7 @@ data class BrainUiState(
     val watchItems: List<WatchItemEntity> = emptyList(),
     val debtSummary: DebtSummary = DebtSummary(0L, 0L, emptyList()),
     val openDebts: List<DebtEntity> = emptyList(),
+    val debtGroups: List<PersonDebts> = emptyList(),
     val paidDebts: List<DebtEntity> = emptyList(),
     val availableTags: List<String> = emptyList(),
 )
@@ -91,6 +93,7 @@ private data class BrainBData(
     val watchItems: List<WatchItemEntity> = emptyList(),
     val debtSummary: DebtSummary = DebtSummary(0L, 0L, emptyList()),
     val openDebts: List<DebtEntity> = emptyList(),
+    val debtGroups: List<PersonDebts> = emptyList(),
     val paidDebts: List<DebtEntity> = emptyList(),
 )
 
@@ -165,7 +168,8 @@ class BrainViewModel(
             debts?.observeSummary() ?: flowOf(DebtSummary(0L, 0L, emptyList())),
             debts?.observeOpen() ?: flowOf(emptyList()),
             debts?.observePaid() ?: flowOf(emptyList()),
-        ) { w, ds, od, pd -> listOf(w, ds, od, pd) },
+            debts?.observeByPerson() ?: flowOf(emptyList()),
+        ) { w, ds, od, pd, dg -> listOf(w, ds, od, pd, dg) },
     ) { (r, d, l), rest ->
         @Suppress("UNCHECKED_CAST")
         BrainBData(
@@ -176,6 +180,7 @@ class BrainViewModel(
             debtSummary = rest[1] as DebtSummary,
             openDebts = rest[2] as List<DebtEntity>,
             paidDebts = rest[3] as List<DebtEntity>,
+            debtGroups = rest[4] as List<PersonDebts>,
         )
     }
 
@@ -249,6 +254,7 @@ class BrainViewModel(
             watchItems = bData.watchItems,
             debtSummary = bData.debtSummary,
             openDebts = bData.openDebts,
+            debtGroups = bData.debtGroups,
             paidDebts = bData.paidDebts,
             availableTags = data.availableTags,
         )
@@ -413,6 +419,21 @@ class BrainViewModel(
         viewModelScope.launch {
             withContext(NonCancellable) {
                 repo.markPaid(id)
+            }
+        }
+    }
+
+    /** Quita tudo de uma pessoa e devolve os ids, para o Desfazer. */
+    suspend fun settleDebts(personKey: String): List<Long> {
+        val repo = debts ?: return emptyList()
+        return withContext(NonCancellable) { repo.settleAll(personKey) }
+    }
+
+    fun reopenDebts(ids: List<Long>) {
+        val repo = debts ?: return
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                repo.reopenAll(ids)
             }
         }
     }

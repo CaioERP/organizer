@@ -295,6 +295,7 @@
 
     <!-- Brain: Feed, Search & Quick Capture -->
     <string name="brain_search_placeholder">Buscar em tudo</string>
+    <string name="brain_filter_more">Mais</string>
     <string name="brain_search_clear_cd">Limpar busca</string>
     <string name="brain_search_empty">Nenhum resultado encontrado.</string>
     <string name="brain_feed_empty">Nada salvo por aqui ainda.</string>
@@ -393,6 +394,15 @@
     <string name="debts_to_pay">A pagar</string>
     <string name="debts_section_open">Em aberto</string>
     <string name="debts_section_paid">Quitados (%1$d)</string>
+    <plurals name="debts_items_count">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d itens</item>
+    </plurals>
+    <string name="debts_balance_zero">saldo zerado</string>
+    <string name="debts_no_description">Sem descrição</string>
+    <string name="debt_settle_all">Quitar tudo de %1$s</string>
+    <string name="debt_settled_message">Acertos de %1$s quitados</string>
+    <string name="debt_undo">Desfazer</string>
     <string name="debt_mark_paid">Marcar como pago</string>
     <string name="debt_reopen">Reabrir</string>
     <string name="debt_new_title">Novo acerto</string>

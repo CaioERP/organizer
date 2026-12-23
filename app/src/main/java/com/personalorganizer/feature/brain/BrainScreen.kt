@@ -1,8 +1,21 @@
 package com.personalorganizer.feature.brain
 
-import androidx.compose.foundation.BorderStroke
+import com.personalorganizer.ui.theme.organizerColors
+import com.personalorganizer.ui.common.SegmentedControl
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,12 +33,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -40,7 +50,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -155,6 +164,8 @@ fun BrainScreen(
         },
         onMarkDebtPaid = vm::markDebtPaid,
         onReopenDebt = vm::reopenDebt,
+        onSettleDebts = vm::settleDebts,
+        onReopenDebts = vm::reopenDebts,
         onEditDebt = { debt ->
             editingDebt = debt
             showDebtSheet = true
@@ -289,8 +300,11 @@ fun BrainContent(
     onEditWatch: (WatchItemEntity) -> Unit = {},
     onMarkDebtPaid: (Long) -> Unit = {},
     onReopenDebt: (Long) -> Unit = {},
+    onSettleDebts: suspend (String) -> List<Long> = { emptyList() },
+    onReopenDebts: (List<Long>) -> Unit = {},
     onEditDebt: (DebtEntity) -> Unit = {},
 ) {
+    val snackbarHostState = remember { SnackbarHostState() }
     val clearSearchCd = stringResource(R.string.brain_search_clear_cd)
     val isSearching = state.query.isNotBlank()
 
@@ -315,30 +329,10 @@ fun BrainContent(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = onQueryChange,
-                placeholder = { Text(stringResource(R.string.brain_search_placeholder)) },
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedBorderColor = MaterialTheme.colorScheme.outline,
-                ),
-                trailingIcon = if (isSearching) {
-                    {
-                        OrganizerIconButton(
-                            icon = OrganizerIcons.Close,
-                            contentDescription = clearSearchCd,
-                            onClick = { onQueryChange("") },
-                        )
-                    }
-                } else {
-                    null
-                },
-                modifier = Modifier.fillMaxWidth(),
+            BrainSearchField(
+                query = state.query,
+                onQueryChange = onQueryChange,
+                clearContentDescription = clearSearchCd,
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -347,39 +341,24 @@ fun BrainContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
-                BrainFilter.entries.forEach { filter ->
-                    val selected = !isSearching && state.filter == filter
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        border = BorderStroke(
-                            1.5.dp,
-                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        ),
-                        modifier = Modifier
-                            .clip(MaterialTheme.shapes.large)
-                            .clickable { onSelectFilter(filter) },
-                    ) {
-                        Text(
-                            text = filter.label,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            ),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onBackground
-                            },
-                            modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
-                        )
-                    }
+                BrainFilter.fixed.forEach { filter ->
+                    FilterPill(
+                        label = filter.label,
+                        selected = !isSearching && state.filter == filter,
+                        onClick = { onSelectFilter(filter) },
+                    )
                 }
+                MoreFilterPill(
+                    current = state.filter.takeIf { it in BrainFilter.overflow },
+                    selected = !isSearching && state.filter in BrainFilter.overflow,
+                    onSelect = onSelectFilter,
+                )
             }
 
             if (!isSearching && state.filter == BrainFilter.LINKS) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(Space.s))
                 LinkStatusSubfilter(
                     selected = state.linkFilter,
                     onSelect = onSelectLinkFilter,
@@ -459,11 +438,14 @@ fun BrainContent(
                     item {
                         DebtsScreen(
                             summary = state.debtSummary,
-                            openDebts = state.openDebts,
+                            groups = state.debtGroups,
                             paidDebts = state.paidDebts,
                             onMarkPaid = onMarkDebtPaid,
                             onReopen = onReopenDebt,
                             onEdit = onEditDebt,
+                            onSettleAll = onSettleDebts,
+                            onReopenAll = onReopenDebts,
+                            snackbarHostState = snackbarHostState,
                         )
                     }
                 }
@@ -518,6 +500,13 @@ fun BrainContent(
             }
         }
 
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = Space.l, end = Space.l, bottom = 84.dp),
+        )
+
         QuickAddFab(
             onClick = onQuickAdd,
             modifier = Modifier
@@ -532,35 +521,140 @@ private fun LinkStatusSubfilter(
     selected: LinkFilter,
     onSelect: (LinkFilter) -> Unit,
 ) {
+    SegmentedControl(
+        options = LinkFilter.entries,
+        selected = selected,
+        label = { it.label },
+        onSelect = onSelect,
+    )
+}
+
+/** Campo de busca de 48 dp: ícone de lupa à esquerda, fundo `surface` e raio `shapes.medium`. */
+@Composable
+private fun BrainSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    clearContentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.organizerColors
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .height(48.dp)
             .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(3.dp),
+            .background(colors.surface)
+            .border(1.dp, colors.line, MaterialTheme.shapes.medium),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        LinkFilter.entries.forEach { option ->
-            val isSelected = option == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(if (isSelected) MaterialTheme.colorScheme.background else Color.Transparent)
-                    .clickable { onSelect(option) }
-                    .padding(vertical = Space.s),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = option.label,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    ),
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.onBackground
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+        Icon(
+            imageVector = OrganizerIcons.Search,
+            contentDescription = null,
+            tint = colors.soft,
+            modifier = Modifier
+                .padding(horizontal = Space.m)
+                .size(24.dp)
+                .testTag("brain_search_icon"),
+        )
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink),
+            cursorBrush = SolidColor(colors.ink),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.brain_search_placeholder),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.soft,
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+        if (query.isNotEmpty()) {
+            OrganizerIconButton(
+                icon = OrganizerIcons.Close,
+                contentDescription = clearContentDescription,
+                onClick = { onQueryChange("") },
+            )
+        }
+    }
+}
+
+/** Chip em pílula, com 48 dp de área de toque. */
+@Composable
+private fun FilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    val colors = MaterialTheme.organizerColors
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(MaterialTheme.shapes.large)
+                .background(if (selected) colors.action else Color.Transparent)
+                .border(1.5.dp, if (selected) colors.action else colors.line, MaterialTheme.shapes.large)
+                .padding(horizontal = Space.m, vertical = Space.s),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                ),
+                color = if (selected) colors.onAction else colors.ink,
+            )
+            trailing?.invoke()
+        }
+    }
+}
+
+/** Chip "Mais": abre um menu com os filtros que não cabem na linha. */
+@Composable
+private fun MoreFilterPill(
+    current: BrainFilter?,
+    selected: Boolean,
+    onSelect: (BrainFilter) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        FilterPill(
+            label = current?.label ?: stringResource(R.string.brain_filter_more),
+            selected = selected,
+            onClick = { expanded = true },
+            trailing = {
+                Icon(
+                    imageVector = OrganizerIcons.ExpandMore,
+                    contentDescription = null,
+                    tint = if (selected) MaterialTheme.organizerColors.onAction else MaterialTheme.organizerColors.soft,
+                    modifier = Modifier.size(16.dp),
+                )
+            },
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            BrainFilter.overflow.forEach { filter ->
+                DropdownMenuItem(
+                    text = { Text(filter.label) },
+                    onClick = {
+                        expanded = false
+                        onSelect(filter)
                     },
-                    textAlign = TextAlign.Center,
                 )
             }
         }

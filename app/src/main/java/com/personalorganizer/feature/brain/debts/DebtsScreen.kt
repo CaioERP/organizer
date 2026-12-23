@@ -8,9 +8,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -19,9 +25,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -31,6 +40,13 @@ import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.numericText
 import com.personalorganizer.data.db.DebtEntity
 import com.personalorganizer.data.repo.DebtSummary
+import com.personalorganizer.data.repo.PersonDebts
+import com.personalorganizer.ui.common.ListItemRow
+import com.personalorganizer.ui.common.OrganizerIconButton
+import com.personalorganizer.ui.common.SectionTitle
+import com.personalorganizer.ui.icons.OrganizerIcons
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.theme.Space
@@ -38,20 +54,26 @@ import com.personalorganizer.ui.theme.Space
 @Composable
 fun DebtsScreen(
     summary: DebtSummary,
-    openDebts: List<DebtEntity>,
+    groups: List<PersonDebts>,
     paidDebts: List<DebtEntity>,
     onMarkPaid: (Long) -> Unit,
     onReopen: (Long) -> Unit,
     onEdit: (DebtEntity) -> Unit,
+    onSettleAll: suspend (personKey: String) -> List<Long>,
+    onReopenAll: (List<Long>) -> Unit,
+    snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
     var paidExpanded by remember { mutableStateOf(false) }
+    var expandedKey by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val resources = LocalContext.current.resources
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp),
+                .padding(vertical = Space.s),
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             SummaryCard(
@@ -68,47 +90,45 @@ fun DebtsScreen(
             )
         }
 
-        if (summary.byPerson.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(6.dp))
-            summary.byPerson.forEach { balance ->
-                val text = if (balance.netCents > 0) {
-                    numericText("${balance.person} te deve ", formatMoney(balance.netCents))
-                } else {
-                    numericText("Você deve ", formatMoney(-balance.netCents), " para ${balance.person}")
-                }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(vertical = 4.dp),
-                )
-            }
-        }
+        Spacer(modifier = Modifier.height(Space.m))
+        SectionTitle(stringResource(R.string.debts_section_open))
 
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = stringResource(R.string.debts_section_open),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-
-        if (openDebts.isEmpty()) {
+        if (groups.isEmpty()) {
             Text(
                 text = stringResource(R.string.debts_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 16.dp),
+                modifier = Modifier.padding(vertical = Space.l),
             )
         } else {
-            openDebts.forEachIndexed { idx, debt ->
-                DebtRow(
-                    debt = debt,
-                    actionLabel = stringResource(R.string.debt_mark_paid),
-                    onAction = { onMarkPaid(debt.id) },
-                    onClick = { onEdit(debt) },
+            groups.forEachIndexed { idx, group ->
+                PersonGroup(
+                    group = group,
+                    expanded = expandedKey == group.personKey,
+                    onToggle = {
+                        expandedKey = if (expandedKey == group.personKey) null else group.personKey
+                    },
+                    onMarkPaid = onMarkPaid,
+                    onEdit = onEdit,
+                    onSettleAll = {
+                        scope.launch {
+                            val ids = onSettleAll(group.personKey)
+                            if (ids.isEmpty()) return@launch
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            val result = withTimeoutOrNull(UNDO_WINDOW_MS) {
+                                snackbarHostState.showSnackbar(
+                                    message = resources.getString(R.string.debt_settled_message, group.person),
+                                    actionLabel = resources.getString(R.string.debt_undo),
+                                    duration = SnackbarDuration.Indefinite,
+                                )
+                            }
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            if (result == SnackbarResult.ActionPerformed) onReopenAll(ids)
+                        }
+                    },
                 )
-                if (idx < openDebts.lastIndex) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                if (idx < groups.lastIndex) {
+                    HorizontalDivider(color = MaterialTheme.organizerColors.line)
                 }
             }
         }
@@ -135,6 +155,103 @@ fun DebtsScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     }
                 }
+            }
+        }
+    }
+}
+
+private const val UNDO_WINDOW_MS = 5_000L
+
+@Composable
+private fun PersonGroup(
+    group: PersonDebts,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onMarkPaid: (Long) -> Unit,
+    onEdit: (DebtEntity) -> Unit,
+    onSettleAll: () -> Unit,
+) {
+    val colors = MaterialTheme.organizerColors
+    ListItemRow(
+        icon = OrganizerIcons.Debt,
+        title = group.person,
+        onClick = onToggle,
+        trailing = {
+            Column(horizontalAlignment = Alignment.End) {
+                when {
+                    group.netCents > 0 -> Text(
+                        text = numericText("te deve ", formatMoney(group.netCents)),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = colors.positive,
+                    )
+                    group.netCents < 0 -> Text(
+                        text = numericText("você deve ", formatMoney(-group.netCents)),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = colors.alert,
+                    )
+                    else -> Text(
+                        text = stringResource(R.string.debts_balance_zero),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = colors.soft,
+                    )
+                }
+                Text(
+                    text = pluralStringResource(R.plurals.debts_items_count, group.items.size, group.items.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.soft,
+                )
+            }
+            Icon(
+                imageVector = if (expanded) OrganizerIcons.ExpandMore else OrganizerIcons.ChevronRight,
+                contentDescription = null,
+                tint = colors.soft,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+    )
+    if (expanded) {
+        Column(modifier = Modifier.padding(start = Space.xxxl)) {
+            group.items.forEach { debt ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable { onEdit(debt) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = debt.description?.takeIf { it.isNotBlank() }
+                                ?: stringResource(R.string.debts_no_description),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        val amount = formatMoney(debt.amountCents)
+                        Text(
+                            text = if (debt.direction == DebtDirection.OWED_TO_ME) {
+                                numericText("te deve ", amount)
+                            } else {
+                                numericText("você deve ", amount)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.soft,
+                        )
+                    }
+                    OrganizerIconButton(
+                        icon = OrganizerIcons.Check,
+                        contentDescription = stringResource(R.string.debt_mark_paid),
+                        onClick = { onMarkPaid(debt.id) },
+                    )
+                }
+            }
+            TextButton(
+                onClick = onSettleAll,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.debt_settle_all, group.person),
+                    color = colors.action,
+                )
             }
         }
     }

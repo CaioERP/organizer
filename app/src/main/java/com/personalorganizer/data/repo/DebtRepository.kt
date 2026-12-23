@@ -1,5 +1,6 @@
 package com.personalorganizer.data.repo
 
+import androidx.room.withTransaction
 import com.personalorganizer.core.text.normalizeKey
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
@@ -20,6 +21,19 @@ data class DebtSummary(
     val toPayCents: Long,
     val byPerson: List<PersonBalance>,
 )
+
+/** Itens em aberto de uma pessoa, com o saldo (positivo = ela te deve). */
+data class PersonDebts(
+    val personKey: String,
+    val person: String,
+    val netCents: Long,
+    val items: List<DebtEntity>,
+)
+
+private fun DebtEntity.signedCents(): Long = when (direction) {
+    DebtDirection.OWED_TO_ME -> amountCents
+    DebtDirection.I_OWE -> -amountCents
+}
 
 class DebtRepository(
     private val db: AppDatabase,
@@ -53,6 +67,20 @@ class DebtRepository(
                 toPayCents = byPerson.filter { it.netCents < 0 }.sumOf { -it.netCents },
                 byPerson = byPerson,
             )
+        }
+
+    /** Itens em aberto agrupados por pessoa; quem tem saldo zero mas itens em aberto continua na lista. */
+    fun observeByPerson(): Flow<List<PersonDebts>> =
+        dao.observeOpen().map { open ->
+            open.groupBy { it.personKey }.map { (key, items) ->
+                val latest = items.maxWithOrNull(compareBy<DebtEntity> { it.epochDay }.thenBy { it.id })
+                PersonDebts(
+                    personKey = key,
+                    person = latest?.person ?: items.first().person,
+                    netCents = items.sumOf { it.signedCents() },
+                    items = items.sortedWith(compareByDescending<DebtEntity> { it.epochDay }.thenByDescending { it.id }),
+                )
+            }.sortedByDescending { abs(it.netCents) }
         }
 
     fun observeOn(day: LocalDate): Flow<List<DebtEntity>> = dao.observeOn(day.toEpochDay())
@@ -105,6 +133,22 @@ class DebtRepository(
     suspend fun markPaid(id: Long) {
         val existing = dao.get(id) ?: return
         dao.update(existing.copy(paidEpochDay = logicalDay.today().toEpochDay()))
+    }
+
+    /** Quita todos os itens em aberto da pessoa e devolve os ids, para o Desfazer. */
+    suspend fun settleAll(personKey: String): List<Long> = db.withTransaction {
+        val today = logicalDay.today().toEpochDay()
+        val open = dao.getAll().filter { it.personKey == personKey && it.paidEpochDay == null }
+        open.forEach { dao.update(it.copy(paidEpochDay = today)) }
+        open.map { it.id }
+    }
+
+    suspend fun reopenAll(ids: List<Long>) {
+        db.withTransaction {
+            ids.forEach { id ->
+                dao.get(id)?.let { dao.update(it.copy(paidEpochDay = null)) }
+            }
+        }
     }
 
     suspend fun reopen(id: Long) {
