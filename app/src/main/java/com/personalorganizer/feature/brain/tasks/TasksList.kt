@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.personalorganizer.R
 import com.personalorganizer.data.repo.TaskItem
+import com.personalorganizer.ui.common.SwipeRow
 import com.personalorganizer.ui.common.rememberConfirmHaptic
 import com.personalorganizer.ui.theme.Motion
 import com.personalorganizer.ui.theme.organizerColors
@@ -48,6 +50,8 @@ fun TasksList(
     onToggleComplete: (TaskItem) -> Unit,
     onEdit: (TaskItem) -> Unit,
     modifier: Modifier = Modifier,
+    onSwipeComplete: ((TaskItem) -> Unit)? = null,
+    onSwipeDelete: ((TaskItem) -> Unit)? = null,
 ) {
     var completedExpanded by remember { mutableStateOf(false) }
 
@@ -90,10 +94,12 @@ fun TasksList(
             )
         } else {
             pending.forEachIndexed { index, task ->
-                TaskRow(
+                SwipeableTaskRow(
                     task = task,
                     onToggle = { onToggleComplete(task) },
                     onClick = { onEdit(task) },
+                    onSwipeComplete = onSwipeComplete,
+                    onSwipeDelete = onSwipeDelete,
                 )
                 if (index < pending.lastIndex) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -127,15 +133,43 @@ fun TasksList(
 
             if (completedExpanded) {
                 completed.forEachIndexed { index, task ->
-                    TaskRow(
+                    SwipeableTaskRow(
                         task = task,
                         onToggle = { onToggleComplete(task) },
                         onClick = { onEdit(task) },
+                        onSwipeComplete = null,
+                        onSwipeDelete = onSwipeDelete,
                     )
                     if (index < completed.lastIndex) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Linha de tarefa que também se resolve deslizando: direita conclui, esquerda apaga. */
+@Composable
+private fun SwipeableTaskRow(
+    task: TaskItem,
+    onToggle: () -> Unit,
+    onClick: () -> Unit,
+    onSwipeComplete: ((TaskItem) -> Unit)?,
+    onSwipeDelete: ((TaskItem) -> Unit)?,
+) {
+    // key: ao sair uma linha, o estado do gesto não pode passar para a vizinha.
+    key(task.id) {
+        if (onSwipeComplete == null && onSwipeDelete == null) {
+            TaskRow(task = task, onToggle = onToggle, onClick = onClick)
+        } else {
+            SwipeRow(
+                onSwipeRight = onSwipeComplete?.let { complete -> { complete(task) } },
+                onSwipeLeft = onSwipeDelete?.let { delete -> { delete(task) } },
+                rightLabel = stringResource(R.string.swipe_task_complete),
+                leftLabel = stringResource(R.string.swipe_task_delete),
+            ) {
+                TaskRow(task = task, onToggle = onToggle, onClick = onClick)
             }
         }
     }

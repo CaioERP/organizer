@@ -1,6 +1,9 @@
 package com.personalorganizer.feature.brain
 
 import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
@@ -160,5 +163,51 @@ class BrainViewModelTest {
         }
         assertEquals("", state.query)
         assertEquals(1, state.feed.flatMap { it.second }.size)
+    }
+
+    private fun storedVm(store: ViewModelStore): BrainViewModel = ViewModelProvider(
+        store,
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = createVm() as T
+        },
+    )[BrainViewModel::class.java]
+
+    @Test
+    fun swipeThenLeaveScreen_stillCommitsOnClear() = runBlocking {
+        val id = tasks.save(null, "Pagar aluguel", null, false, emptyList())
+        val store = ViewModelStore()
+        val vm = storedVm(store)
+
+        vm.completeTaskWithUndo(id)
+        val hidden = withTimeout(5_000) { vm.state.first { taskKey(id) in it.hiddenKeys } }
+        assertEquals(setOf(taskKey(id)), hidden.hiddenKeys)
+        assertEquals(emptyList(), tasks.observeCompleted().first().filter { it.id == id })
+
+        // Sair da tela antes dos 5 s: o onCleared grava mesmo com o viewModelScope cancelado.
+        store.clear()
+        withTimeout(5_000) { tasks.observeCompleted().first { list -> list.any { it.id == id } } }
+        Unit
+    }
+
+    @Test
+    fun twoSwipesInARow_commitFirstNowAndUndoOnlyTheLast() = runBlocking {
+        val a = tasks.save(null, "Primeira", null, false, emptyList())
+        val b = tasks.save(null, "Segunda", null, false, emptyList())
+        val store = ViewModelStore()
+        val vm = storedVm(store)
+
+        vm.completeTaskWithUndo(a)
+        vm.completeTaskWithUndo(b)
+
+        // A primeira é gravada na hora em que a segunda começa.
+        withTimeout(5_000) { tasks.observeCompleted().first { list -> list.any { it.id == a } } }
+        assertEquals(true, vm.undoPending())
+        assertEquals(false, vm.undoPending())
+
+        val state = withTimeout(5_000) { vm.state.first { it.hiddenKeys.isEmpty() } }
+        assertEquals(emptyList(), state.completedTasks.filter { it.id == b })
+        assertEquals(true, tasks.observePending().first().any { it.id == b })
+        store.clear()
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,6 +38,7 @@ import com.personalorganizer.R
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.common.OrganizerIconButton
 import com.personalorganizer.ui.common.SegmentedControl
+import com.personalorganizer.ui.common.SwipeRow
 import com.personalorganizer.ui.common.alignCheckboxToMargin
 import com.personalorganizer.ui.common.rememberConfirmHaptic
 import com.personalorganizer.data.db.ReminderEntity
@@ -68,6 +70,8 @@ fun RemindersList(
     onEditReminder: (Long) -> Unit,
     onEditDate: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onSwipeDone: ((Long) -> Unit)? = null,
+    onSwipeDelete: ((Long) -> Unit)? = null,
 ) {
     val remindersLabel = stringResource(R.string.reminders_subtab_reminders)
     val datesLabel = stringResource(R.string.reminders_subtab_dates)
@@ -96,13 +100,27 @@ fun RemindersList(
                     )
                 } else {
                     active.forEachIndexed { idx, reminder ->
-                        ReminderRow(
-                            today = today,
-                            reminder = reminder,
-                            onMarkDone = { onMarkDone(reminder.id) },
-                            onSkip = { onSkip(reminder.id) },
-                            onClick = { onEditReminder(reminder.id) },
-                        )
+                        key(reminder.id) {
+                            val row = @Composable {
+                                ReminderRow(
+                                    today = today,
+                                    reminder = reminder,
+                                    onMarkDone = { onMarkDone(reminder.id) },
+                                    onSkip = { onSkip(reminder.id) },
+                                    onClick = { onEditReminder(reminder.id) },
+                                )
+                            }
+                            if (onSwipeDone == null && onSwipeDelete == null) {
+                                row()
+                            } else {
+                                SwipeRow(
+                                    onSwipeRight = onSwipeDone?.let { done -> { done(reminder.id) } },
+                                    onSwipeLeft = onSwipeDelete?.let { delete -> { delete(reminder.id) } },
+                                    rightLabel = stringResource(R.string.swipe_reminder_done),
+                                    leftLabel = stringResource(R.string.swipe_reminder_delete),
+                                ) { row() }
+                            }
+                        }
                         if (idx < active.lastIndex) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         }

@@ -1,0 +1,83 @@
+package com.personalorganizer.ui.common
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PendingActionTest {
+
+    @Test
+    fun commitsAfterDelay() = runTest {
+        val queue = PendingActionQueue(this, delayMs = 5_000)
+        val committed = mutableListOf<String>()
+
+        queue.submit("a") { committed += "a" }
+        runCurrent()
+        assertEquals(setOf("a"), queue.hidden.value)
+
+        advanceTimeBy(4_999)
+        assertTrue(committed.isEmpty())
+        assertEquals(setOf("a"), queue.hidden.value)
+
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(listOf("a"), committed)
+        assertTrue(queue.hidden.value.isEmpty())
+    }
+
+    @Test
+    fun undoCancels() = runTest {
+        val queue = PendingActionQueue(this, delayMs = 5_000)
+        val committed = mutableListOf<String>()
+
+        queue.submit("a") { committed += "a" }
+        assertTrue(queue.undo())
+        assertTrue(queue.hidden.value.isEmpty())
+
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertTrue(committed.isEmpty())
+        assertFalse("nada pendente para desfazer", queue.undo())
+    }
+
+    @Test
+    fun secondSubmitFlushesFirst() = runTest {
+        val queue = PendingActionQueue(this, delayMs = 5_000)
+        val committed = mutableListOf<String>()
+
+        queue.submit("a") { committed += "a" }
+        queue.submit("b") { committed += "b" }
+        // a é gravado na hora, sem esperar os 5 s.
+        assertEquals(listOf("a"), committed)
+        assertEquals(setOf("b"), queue.hidden.value)
+
+        // O Desfazer vale só para o último.
+        assertTrue(queue.undo())
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(listOf("a"), committed)
+        assertTrue(queue.hidden.value.isEmpty())
+    }
+
+    @Test
+    fun flushCommitsNow() = runTest {
+        val queue = PendingActionQueue(this, delayMs = 5_000)
+        val committed = mutableListOf<String>()
+
+        queue.submit("a") { committed += "a" }
+        queue.flush()
+        assertEquals(listOf("a"), committed)
+        assertTrue(queue.hidden.value.isEmpty())
+
+        // O temporizador antigo não grava uma segunda vez.
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(listOf("a"), committed)
+    }
+}

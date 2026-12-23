@@ -27,6 +27,9 @@ import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.domain.watch.WatchStatus
 import com.personalorganizer.feature.brain.reminders.RemindersSubTab
+import com.personalorganizer.ui.common.PendingActionQueue
+import com.personalorganizer.ui.common.UNDO_WINDOW_MS
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -66,7 +69,13 @@ data class BrainUiState(
     val debtGroups: List<PersonDebts> = emptyList(),
     val paidDebts: List<DebtEntity> = emptyList(),
     val availableTags: List<String> = emptyList(),
+    /** Chaves (`task_1`, `rem_2`, `debt_3`) de itens deslizados que aguardam o Desfazer. */
+    val hiddenKeys: Set<String> = emptySet(),
 )
+
+internal fun taskKey(id: Long) = "task_$id"
+internal fun reminderKey(id: Long) = "rem_$id"
+internal fun debtKey(id: Long) = "debt_$id"
 
 private data class BrainControls(
     val filter: BrainFilter,
@@ -97,6 +106,8 @@ private data class BrainBData(
     val paidDebts: List<DebtEntity> = emptyList(),
 )
 
+private const val UNDO_GRACE_MS = 500L
+
 class BrainViewModel(
     private val notes: NoteRepository,
     private val links: LinkRepository,
@@ -117,6 +128,9 @@ class BrainViewModel(
     private val watchKindFlow = MutableStateFlow<WatchKind?>(null)
     private val queryFlow = MutableStateFlow("")
     private val todayFlow = MutableStateFlow(logicalDay.today())
+
+    // O prazo da fila passa um pouco do tempo do snackbar, para um Desfazer no último instante ainda valer.
+    private val pendingActions = PendingActionQueue(viewModelScope, delayMs = UNDO_WINDOW_MS + UNDO_GRACE_MS)
 
     private val controlsFlow = combine(
         combine(filterFlow, linkFilterFlow, remindersSubTabFlow) { f, lf, rst -> Triple(f, lf, rst) },
@@ -201,7 +215,8 @@ class BrainViewModel(
         dataFlow,
         brainBDataFlow,
         searchResultsFlow,
-    ) { controls, data, bData, searchResults ->
+        pendingActions.hidden,
+    ) { controls, data, bData, searchResults, hidden ->
         val feedItems = if (controls.query.isNotBlank()) {
             searchResults
         } else {
@@ -257,6 +272,7 @@ class BrainViewModel(
             debtGroups = bData.debtGroups,
             paidDebts = bData.paidDebts,
             availableTags = data.availableTags,
+            hiddenKeys = hidden,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -333,12 +349,58 @@ class BrainViewModel(
     fun markReminderDone(id: Long) {
         val repo = brainReminders ?: return
         viewModelScope.launch {
-            withContext(NonCancellable) {
-                reminderScheduler?.cancelBrainReminder(id)
-                repo.markDone(id)
-                reminderScheduler?.rescheduleAll()
-            }
+            withContext(NonCancellable) { commitReminderDone(repo, id) }
         }
+    }
+
+    private suspend fun commitReminderDone(repo: BrainReminderRepository, id: Long) {
+        reminderScheduler?.cancelBrainReminder(id)
+        repo.markDone(id)
+        reminderScheduler?.rescheduleAll()
+    }
+
+    private suspend fun commitReminderDelete(repo: BrainReminderRepository, id: Long) {
+        reminderScheduler?.cancelBrainReminder(id)
+        repo.deleteReminder(id)
+        reminderScheduler?.rescheduleAll()
+    }
+
+    // Gestos de deslizar: a linha some na hora e a gravação espera o prazo do Desfazer.
+    fun completeTaskWithUndo(id: Long) {
+        pendingActions.submit(taskKey(id)) { tasks.complete(id) }
+    }
+
+    fun deleteTaskWithUndo(id: Long) {
+        pendingActions.submit(taskKey(id)) { tasks.delete(id) }
+    }
+
+    fun markReminderDoneWithUndo(id: Long) {
+        val repo = brainReminders ?: return
+        pendingActions.submit(reminderKey(id)) { commitReminderDone(repo, id) }
+    }
+
+    fun deleteReminderWithUndo(id: Long) {
+        val repo = brainReminders ?: return
+        pendingActions.submit(reminderKey(id)) { commitReminderDelete(repo, id) }
+    }
+
+    fun markDebtPaidWithUndo(id: Long) {
+        val repo = debts ?: return
+        pendingActions.submit(debtKey(id)) { repo.markPaid(id) }
+    }
+
+    fun deleteDebtWithUndo(id: Long) {
+        val repo = debts ?: return
+        pendingActions.submit(debtKey(id)) { repo.delete(id) }
+    }
+
+    /** Desfaz a última ação deslizada, se ainda estiver pendente. */
+    fun undoPending(): Boolean = pendingActions.undo()
+
+    override fun onCleared() {
+        // O viewModelScope já foi cancelado aqui; sair da tela antes do prazo não pode perder a ação.
+        CoroutineScope(Dispatchers.IO + NonCancellable).launch { pendingActions.flush() }
+        super.onCleared()
     }
 
     fun skipReminder(id: Long) {

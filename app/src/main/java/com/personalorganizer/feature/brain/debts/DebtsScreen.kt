@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,6 +45,7 @@ import com.personalorganizer.data.repo.PersonDebts
 import com.personalorganizer.ui.common.ListItemRow
 import com.personalorganizer.ui.common.OrganizerIconButton
 import com.personalorganizer.ui.common.SectionTitle
+import com.personalorganizer.ui.common.SwipeRow
 import com.personalorganizer.ui.icons.OrganizerIcons
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -63,6 +65,8 @@ fun DebtsScreen(
     onReopenAll: (List<Long>) -> Unit,
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
+    onSwipePaid: ((Long) -> Unit)? = null,
+    onSwipeDelete: ((Long) -> Unit)? = null,
 ) {
     var paidExpanded by remember { mutableStateOf(false) }
     var expandedKey by remember { mutableStateOf<String?>(null) }
@@ -110,6 +114,8 @@ fun DebtsScreen(
                     },
                     onMarkPaid = onMarkPaid,
                     onEdit = onEdit,
+                    onSwipePaid = onSwipePaid,
+                    onSwipeDelete = onSwipeDelete,
                     onSettleAll = {
                         scope.launch {
                             val ids = onSettleAll(group.personKey)
@@ -169,6 +175,8 @@ private fun PersonGroup(
     onToggle: () -> Unit,
     onMarkPaid: (Long) -> Unit,
     onEdit: (DebtEntity) -> Unit,
+    onSwipePaid: ((Long) -> Unit)?,
+    onSwipeDelete: ((Long) -> Unit)?,
     onSettleAll: () -> Unit,
 ) {
     val colors = MaterialTheme.organizerColors
@@ -212,36 +220,18 @@ private fun PersonGroup(
     if (expanded) {
         Column(modifier = Modifier.padding(start = Space.xxxl)) {
             group.items.forEach { debt ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .clickable { onEdit(debt) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = debt.description?.takeIf { it.isNotBlank() }
-                                ?: stringResource(R.string.debts_no_description),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        val amount = formatMoney(debt.amountCents)
-                        Text(
-                            text = if (debt.direction == DebtDirection.OWED_TO_ME) {
-                                numericText("te deve ", amount)
-                            } else {
-                                numericText("você deve ", amount)
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.soft,
-                        )
+                // key: ao sair uma linha, o estado do gesto não pode passar para a vizinha.
+                key(debt.id) {
+                    if (onSwipePaid == null && onSwipeDelete == null) {
+                        OpenDebtRow(debt, onEdit, onMarkPaid)
+                    } else {
+                        SwipeRow(
+                            onSwipeRight = onSwipePaid?.let { paid -> { paid(debt.id) } },
+                            onSwipeLeft = onSwipeDelete?.let { delete -> { delete(debt.id) } },
+                            rightLabel = stringResource(R.string.swipe_debt_pay),
+                            leftLabel = stringResource(R.string.swipe_debt_delete),
+                        ) { OpenDebtRow(debt, onEdit, onMarkPaid) }
                     }
-                    OrganizerIconButton(
-                        icon = OrganizerIcons.Check,
-                        contentDescription = stringResource(R.string.debt_mark_paid),
-                        onClick = { onMarkPaid(debt.id) },
-                    )
                 }
             }
             TextButton(
@@ -254,6 +244,46 @@ private fun PersonGroup(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun OpenDebtRow(
+    debt: DebtEntity,
+    onEdit: (DebtEntity) -> Unit,
+    onMarkPaid: (Long) -> Unit,
+) {
+    val colors = MaterialTheme.organizerColors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable { onEdit(debt) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = debt.description?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.debts_no_description),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            val amount = formatMoney(debt.amountCents)
+            Text(
+                text = if (debt.direction == DebtDirection.OWED_TO_ME) {
+                    numericText("te deve ", amount)
+                } else {
+                    numericText("você deve ", amount)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.soft,
+            )
+        }
+        OrganizerIconButton(
+            icon = OrganizerIcons.Check,
+            contentDescription = stringResource(R.string.debt_mark_paid),
+            onClick = { onMarkPaid(debt.id) },
+        )
     }
 }
 

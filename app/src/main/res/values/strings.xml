@@ -487,4 +487,16 @@
     <string name="widget_config_open_app">Abrir o app</string>
     <string name="widget_counter_goal_at_least">de %1$s</string>
     <string name="widget_counter_goal_at_most">máx. %1$s</string>
+    <string name="swipe_task_complete">Concluir tarefa</string>
+    <string name="swipe_task_delete">Apagar tarefa</string>
+    <string name="swipe_reminder_done">Marcar lembrete como feito</string>
+    <string name="swipe_reminder_delete">Apagar lembrete</string>
+    <string name="swipe_debt_pay">Marcar acerto como pago</string>
+    <string name="swipe_debt_delete">Apagar acerto</string>
+    <string name="swipe_task_completed_message">Tarefa concluída</string>
+    <string name="swipe_task_deleted_message">Tarefa apagada</string>
+    <string name="swipe_reminder_done_message">Lembrete feito</string>
+    <string name="swipe_reminder_deleted_message">Lembrete apagado</string>
+    <string name="swipe_debt_paid_message">Acerto pago</string>
+    <string name="swipe_debt_deleted_message">Acerto apagado</string>
 </resources>

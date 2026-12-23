@@ -6,6 +6,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Icon
@@ -46,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -76,7 +79,13 @@ import com.personalorganizer.feature.brain.tasks.TasksList
 import com.personalorganizer.feature.brain.watch.WatchEditorSheet
 import com.personalorganizer.feature.brain.watch.WatchList
 import com.personalorganizer.feature.today.formatLongDate
+import androidx.annotation.StringRes
+import com.personalorganizer.data.repo.DebtSummary
+import com.personalorganizer.data.repo.PersonDebts
+import com.personalorganizer.domain.debts.DebtDirection
+import com.personalorganizer.ui.common.UNDO_WINDOW_MS
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 import com.personalorganizer.ui.theme.Space
@@ -162,6 +171,15 @@ fun BrainScreen(
                 showWatchSheet = true
             }
         },
+        swipe = SwipeActions(
+            completeTask = vm::completeTaskWithUndo,
+            deleteTask = vm::deleteTaskWithUndo,
+            doneReminder = vm::markReminderDoneWithUndo,
+            deleteReminder = vm::deleteReminderWithUndo,
+            payDebt = vm::markDebtPaidWithUndo,
+            deleteDebt = vm::deleteDebtWithUndo,
+            undo = { vm.undoPending() },
+        ),
         onMarkDebtPaid = vm::markDebtPaid,
         onReopenDebt = vm::reopenDebt,
         onSettleDebts = vm::settleDebts,
@@ -303,8 +321,38 @@ fun BrainContent(
     onSettleDebts: suspend (String) -> List<Long> = { emptyList() },
     onReopenDebts: (List<Long>) -> Unit = {},
     onEditDebt: (DebtEntity) -> Unit = {},
+    swipe: SwipeActions? = null,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val resources = LocalContext.current.resources
+
+    // Mostra o snackbar de 5 s com "Desfazer"; um novo gesto troca o anterior (a fila já gravou o primeiro).
+    fun announce(@StringRes message: Int) {
+        val actions = swipe ?: return
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = withTimeoutOrNull(UNDO_WINDOW_MS) {
+                snackbarHostState.showSnackbar(
+                    message = resources.getString(message),
+                    actionLabel = resources.getString(R.string.debt_undo),
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            // Só fechamos nós mesmos no tempo esgotado: depois de um descarte, o snackbar atual é de outro gesto.
+            if (result == null) snackbarHostState.currentSnackbarData?.dismiss()
+            if (result == SnackbarResult.ActionPerformed) actions.undo()
+        }
+    }
+
+    val hidden = state.hiddenKeys
+    val pendingTasks = state.pendingTasks.filter { taskKey(it.id) !in hidden }
+    val completedTasks = state.completedTasks.filter { taskKey(it.id) !in hidden }
+    val reminders = state.reminders.filter { reminderKey(it.id) !in hidden }
+    val feed = state.feed
+        .map { (day, items) -> day to items.filter { brainItemKey(it) !in hidden } }
+        .filter { (_, items) -> items.isNotEmpty() }
+    val (debtSummary, debtGroups) = withoutHiddenDebts(state.debtSummary, state.debtGroups, hidden)
     val clearSearchCd = stringResource(R.string.brain_search_clear_cd)
     val isSearching = state.query.isNotBlank()
 
@@ -374,10 +422,22 @@ fun BrainContent(
                 ) {
                     item {
                         TasksList(
-                            pending = state.pendingTasks,
-                            completed = state.completedTasks,
+                            pending = pendingTasks,
+                            completed = completedTasks,
                             onToggleComplete = onToggleTaskComplete,
                             onEdit = onEditTask,
+                            onSwipeComplete = swipe?.let { s ->
+                                { task ->
+                                    s.completeTask(task.id)
+                                    announce(R.string.swipe_task_completed_message)
+                                }
+                            },
+                            onSwipeDelete = swipe?.let { s ->
+                                { task ->
+                                    s.deleteTask(task.id)
+                                    announce(R.string.swipe_task_deleted_message)
+                                }
+                            },
                         )
                     }
                 }
@@ -389,7 +449,7 @@ fun BrainContent(
                     item {
                         RemindersList(
                             today = state.today,
-                            reminders = state.reminders,
+                            reminders = reminders,
                             dates = state.dates,
                             subTab = state.remindersSubTab,
                             onSelectSubTab = onSelectRemindersSubTab,
@@ -397,6 +457,18 @@ fun BrainContent(
                             onSkip = onSkipReminder,
                             onEditReminder = onEditReminder,
                             onEditDate = onEditDate,
+                            onSwipeDone = swipe?.let { s ->
+                                { id ->
+                                    s.doneReminder(id)
+                                    announce(R.string.swipe_reminder_done_message)
+                                }
+                            },
+                            onSwipeDelete = swipe?.let { s ->
+                                { id ->
+                                    s.deleteReminder(id)
+                                    announce(R.string.swipe_reminder_deleted_message)
+                                }
+                            },
                         )
                     }
                 }
@@ -437,8 +509,8 @@ fun BrainContent(
                 ) {
                     item {
                         DebtsScreen(
-                            summary = state.debtSummary,
-                            groups = state.debtGroups,
+                            summary = debtSummary,
+                            groups = debtGroups,
                             paidDebts = state.paidDebts,
                             onMarkPaid = onMarkDebtPaid,
                             onReopen = onReopenDebt,
@@ -446,10 +518,22 @@ fun BrainContent(
                             onSettleAll = onSettleDebts,
                             onReopenAll = onReopenDebts,
                             snackbarHostState = snackbarHostState,
+                            onSwipePaid = swipe?.let { s ->
+                                { id ->
+                                    s.payDebt(id)
+                                    announce(R.string.swipe_debt_paid_message)
+                                }
+                            },
+                            onSwipeDelete = swipe?.let { s ->
+                                { id ->
+                                    s.deleteDebt(id)
+                                    announce(R.string.swipe_debt_deleted_message)
+                                }
+                            },
                         )
                     }
                 }
-            } else if (state.feed.isEmpty()) {
+            } else if (feed.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -469,7 +553,7 @@ fun BrainContent(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 84.dp),
                 ) {
-                    state.feed.forEach { (day, items) ->
+                    feed.forEach { (day, items) ->
                         item(key = "hdr_${day.toEpochDay()}") {
                             Text(
                                 text = formatBrainDayHeader(day, state.today),
@@ -514,6 +598,46 @@ fun BrainContent(
                 .padding(end = 20.dp, bottom = Space.l),
         )
     }
+}
+
+/** Ações dos gestos de deslizar; cada uma entra na fila de Desfazer do ViewModel. */
+class SwipeActions(
+    val completeTask: (Long) -> Unit,
+    val deleteTask: (Long) -> Unit,
+    val doneReminder: (Long) -> Unit,
+    val deleteReminder: (Long) -> Unit,
+    val payDebt: (Long) -> Unit,
+    val deleteDebt: (Long) -> Unit,
+    val undo: () -> Unit,
+)
+
+/**
+ * Tira dos acertos os itens que aguardam o Desfazer e refaz os saldos, para os cartões e as pessoas
+ * já refletirem o gesto. Pessoas que ficam sem itens saem da lista.
+ */
+internal fun withoutHiddenDebts(
+    summary: DebtSummary,
+    groups: List<PersonDebts>,
+    hidden: Set<String>,
+): Pair<DebtSummary, List<PersonDebts>> {
+    if (hidden.isEmpty()) return summary to groups
+    val removed = groups.flatMap { it.items }.filter { debtKey(it.id) in hidden }
+    if (removed.isEmpty()) return summary to groups
+    val toReceive = summary.toReceiveCents - removed.filter { it.direction == DebtDirection.OWED_TO_ME }.sumOf { it.amountCents }
+    val toPay = summary.toPayCents - removed.filter { it.direction == DebtDirection.I_OWE }.sumOf { it.amountCents }
+    val visible = groups.mapNotNull { group ->
+        val items = group.items.filter { debtKey(it.id) !in hidden }
+        if (items.isEmpty()) {
+            null
+        } else {
+            group.copy(
+                items = items,
+                netCents = items.sumOf { if (it.direction == DebtDirection.OWED_TO_ME) it.amountCents else -it.amountCents },
+            )
+        }
+    }
+    // byPerson não é exibido em nenhuma tela; fica como veio.
+    return summary.copy(toReceiveCents = toReceive, toPayCents = toPay) to visible
 }
 
 @Composable
