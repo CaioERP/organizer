@@ -60,16 +60,16 @@
     <string name="today_title">Hoje</string>
     <string name="today_greeting">Olá, %1$s</string>
     <string name="today_checkin_card_title">Check-in do dia</string>
-    <string name="today_fill_now">Preencher agora</string>
+    <string name="today_fill_now">Responder agora</string>
     <string name="today_continue">Continuar</string>
     <string name="today_checkin_done">Check-in feito</string>
     <string name="today_edit">Editar</string>
     <string name="today_paused_title">Hoje é dia de pausa</string>
     <string name="today_unpause">Desfazer pausa</string>
-    <string name="today_mark_pause">Marcar hoje como pausa</string>
+    <string name="today_mark_pause">Pausar hoje</string>
     <string name="today_menu_cd">Mais opções</string>
     <string name="today_missed_day">Você não preencheu %1$s</string>
-    <string name="today_missed_fill">Preencher</string>
+    <string name="today_missed_fill">Responder</string>
     <plurals name="streak_days_in_a_row">
         <item quantity="one">%d dia seguido</item>
         <item quantity="other">%d dias seguidos</item>
@@ -235,9 +235,9 @@
     <string name="progress_streak_best">Recorde: %1$d dias</string>
     <string name="progress_mood_5_weeks">Humor nas últimas 5 semanas</string>
     <string name="progress_habits_14_days">Hábitos, últimos 14 dias</string>
-    <string name="progress_no_habits">Nenhum hábito ativo ainda.</string>
+    <string name="progress_no_habits">Nenhum hábito ativo. Escolha categorias em Ajustes para ver o progresso.</string>
     <string name="progress_week_count">%1$d de %2$d na semana</string>
-    <string name="progress_record">recorde %1$d</string>
+    <string name="progress_record">Recorde: %1$d dias</string>
 
     <!-- Brain: Common -->
     <string name="brain_title">Cérebro</string>
@@ -296,18 +296,18 @@
     <string name="task_delete_confirm_body">A tarefa será removida deste aparelho.</string>
     <string name="tasks_section_pending">Pendentes</string>
     <string name="tasks_section_completed">Concluídas</string>
-    <string name="tasks_empty">Nenhuma tarefa por aqui ainda.</string>
+    <string name="tasks_empty">Sem tarefas. Toque em + para anotar a primeira.</string>
     <string name="tasks_none_pending">Nenhuma tarefa pendente.</string>
 
     <!-- Brain: Feed, Search & Quick Capture -->
     <string name="brain_search_placeholder">Buscar em tudo</string>
     <string name="brain_filter_more">Mais</string>
     <string name="brain_search_clear_cd">Limpar busca</string>
-    <string name="brain_search_empty">Nenhum resultado encontrado.</string>
-    <string name="brain_feed_empty">Nada salvo por aqui ainda.</string>
+    <string name="brain_search_empty">Nenhum resultado. Tente outra palavra.</string>
+    <string name="brain_feed_empty">Nada salvo ainda. Toque em + para anotar, guardar um link ou criar uma tarefa.</string>
     <string name="brain_day_yesterday">Ontem</string>
     <string name="link_mark_read_action">Marcar lido</string>
-    <string name="link_status_read_action">Lido ✓</string>
+    <string name="link_status_read_action">Lido</string>
     <string name="quick_capture_fab_cd">Adicionar</string>
     <string name="quick_capture_title">Adicionar</string>
     <string name="quick_capture_note">Nota</string>
@@ -335,8 +335,8 @@
     </plurals>
     <string name="reminders_subtab_reminders">Lembretes</string>
     <string name="reminders_subtab_dates">Datas</string>
-    <string name="reminders_empty">Nenhum lembrete por aqui ainda.</string>
-    <string name="dates_empty">Nenhuma data importante por aqui ainda.</string>
+    <string name="reminders_empty">Sem lembretes. Toque em + para criar o primeiro.</string>
+    <string name="dates_empty">Nenhuma data ainda. Aniversários aparecem aqui com contagem regressiva.</string>
     <string name="reminder_skip_once">Pular esta vez</string>
     <string name="reminder_new_title">Novo lembrete</string>
     <string name="reminder_edit_title">Editar lembrete</string>
@@ -368,7 +368,7 @@
     <string name="date_delete_confirm_body">A data será removida deste aparelho.</string>
 
     <!-- Brain: Lists -->
-    <string name="lists_empty">Nenhuma lista por aqui ainda.</string>
+    <string name="lists_empty">Sem listas. Toque em + para criar a primeira.</string>
     <string name="list_count_progress">%1$d de %2$d</string>
     <string name="list_new_title">Nova lista</string>
     <string name="list_edit_title">Editar lista</string>
@@ -382,7 +382,7 @@
     <string name="list_delete_confirm_body">A lista e todos os seus itens serão removidos.</string>
 
     <!-- Brain: Watch & Read -->
-    <string name="watch_empty">Nada na sua lista de ver ou ler ainda.</string>
+    <string name="watch_empty">Nada para ver ou ler. Toque em + para guardar o primeiro título.</string>
     <string name="watch_filter_all_kinds">Todos os tipos</string>
     <string name="watch_filter_all_status">Todos</string>
     <string name="watch_new_title">Quero ver ou ler</string>
@@ -395,7 +395,7 @@
     <string name="watch_delete_confirm_body">O item será removido da sua lista.</string>
 
     <!-- Brain: Debts -->
-    <string name="debts_empty">Nenhum acerto em aberto.</string>
+    <string name="debts_empty">Nenhum acerto em aberto. Toque em + para registrar um.</string>
     <string name="debts_to_receive">A receber</string>
     <string name="debts_to_pay">A pagar</string>
     <string name="debts_section_open">Em aberto</string>
@@ -470,9 +470,9 @@
     <string name="widget_reconfigure">Reconfigurar</string>
     <string name="widget_checkin_title">Check-in de hoje</string>
     <string name="widget_checkin_pending">Pendente</string>
-    <string name="widget_checkin_done">Feito ✓</string>
+    <string name="widget_checkin_done">Feito</string>
     <string name="widget_checkin_paused">Pausa</string>
-    <string name="widget_checkin_fill">Preencher</string>
+    <string name="widget_checkin_fill">Responder</string>
     <string name="widget_checkin_edit">Editar</string>
     <plurals name="widget_streak_days">
         <item quantity="one">%d dia</item>

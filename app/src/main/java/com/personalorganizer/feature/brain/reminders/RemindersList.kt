@@ -52,6 +52,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.theme.Space
 
 enum class RemindersSubTab { REMINDERS, DATES }
@@ -92,11 +93,9 @@ fun RemindersList(
                             .thenBy { it.minuteOfDay ?: Int.MAX_VALUE },
                     )
                 if (active.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.reminders_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 24.dp),
+                    EmptyState(
+                        icon = OrganizerIcons.Reminder,
+                        message = stringResource(R.string.reminders_empty),
                     )
                 } else {
                     active.forEachIndexed { idx, reminder ->
@@ -129,11 +128,9 @@ fun RemindersList(
             }
             RemindersSubTab.DATES -> {
                 if (dates.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.dates_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 24.dp),
+                    EmptyState(
+                        icon = OrganizerIcons.Date,
+                        message = stringResource(R.string.dates_empty),
                     )
                 } else {
                     dates.forEachIndexed { idx, date ->

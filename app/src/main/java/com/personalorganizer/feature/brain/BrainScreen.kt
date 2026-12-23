@@ -86,6 +86,7 @@ import androidx.annotation.StringRes
 import com.personalorganizer.data.repo.DebtSummary
 import com.personalorganizer.data.repo.PersonDebts
 import com.personalorganizer.domain.debts.DebtDirection
+import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.common.UNDO_WINDOW_MS
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -548,12 +549,11 @@ fun BrainContent(
                         .padding(horizontal = Space.screen),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = stringResource(
+                    EmptyState(
+                        icon = if (isSearching) OrganizerIcons.Search else OrganizerIcons.Note,
+                        message = stringResource(
                             if (isSearching) R.string.brain_search_empty else R.string.brain_feed_empty,
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else {

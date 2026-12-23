@@ -43,6 +43,7 @@ import com.personalorganizer.R
 import com.personalorganizer.data.db.WatchItemEntity
 import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.domain.watch.WatchStatus
+import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.theme.Space
 
 @Composable
@@ -110,11 +111,9 @@ fun WatchList(
         }
 
         if (items.isEmpty()) {
-            Text(
-                text = stringResource(R.string.watch_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 24.dp),
+            EmptyState(
+                icon = OrganizerIcons.Watch,
+                message = stringResource(R.string.watch_empty),
             )
         } else {
             items.forEachIndexed { idx, item ->

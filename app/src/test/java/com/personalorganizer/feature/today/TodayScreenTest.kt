@@ -141,7 +141,7 @@ class TodayScreenTest {
     }
 
     @Test
-    fun showsPreencherAgora_whenNothingAnswered() {
+    fun showsResponderAgora_whenNothingAnswered() {
         val state = TodayUiState(
             today = today,
             day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
@@ -158,7 +158,7 @@ class TodayScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Preencher agora").assertIsDisplayed()
+        composeRule.onNodeWithText("Responder agora").assertIsDisplayed()
     }
 
     @Test
@@ -203,7 +203,7 @@ class TodayScreenTest {
         }
         composeRule.onNodeWithText("Nenhuma categoria para hoje").assertIsDisplayed()
         composeRule.onNodeWithText("Escolher categorias").assertIsDisplayed()
-        composeRule.onNodeWithText("Preencher agora").assertDoesNotExist()
+        composeRule.onNodeWithText("Responder agora").assertDoesNotExist()
         composeRule.onNodeWithText("Continuar").assertDoesNotExist()
     }
 
@@ -312,7 +312,7 @@ class TodayScreenTest {
             }
         }
         composeRule.onNodeWithTag("pending_checkin_card").assertIsDisplayed()
-        composeRule.onNodeWithText("Preencher agora").assertIsDisplayed()
+        composeRule.onNodeWithText("Responder agora").assertIsDisplayed()
     }
 
     @Test

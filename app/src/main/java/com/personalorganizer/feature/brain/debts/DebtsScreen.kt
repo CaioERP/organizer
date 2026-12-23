@@ -51,6 +51,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.theme.organizerColors
+import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.theme.Space
 
 @Composable
@@ -98,11 +99,9 @@ fun DebtsScreen(
         SectionTitle(stringResource(R.string.debts_section_open))
 
         if (groups.isEmpty()) {
-            Text(
-                text = stringResource(R.string.debts_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = Space.l),
+            EmptyState(
+                icon = OrganizerIcons.Debt,
+                message = stringResource(R.string.debts_empty),
             )
         } else {
             groups.forEachIndexed { idx, group ->

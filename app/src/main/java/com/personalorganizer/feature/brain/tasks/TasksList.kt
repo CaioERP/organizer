@@ -41,6 +41,7 @@ import com.personalorganizer.ui.common.SwipeRow
 import com.personalorganizer.ui.common.rememberConfirmHaptic
 import com.personalorganizer.ui.theme.Motion
 import com.personalorganizer.ui.theme.organizerColors
+import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.theme.Space
 
 @Composable
@@ -57,11 +58,9 @@ fun TasksList(
 
     Column(modifier = modifier.fillMaxWidth()) {
         if (pending.isEmpty() && completed.isEmpty()) {
-            Text(
-                text = stringResource(R.string.tasks_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 24.dp),
+            EmptyState(
+                icon = OrganizerIcons.Task,
+                message = stringResource(R.string.tasks_empty),
             )
             return
         }

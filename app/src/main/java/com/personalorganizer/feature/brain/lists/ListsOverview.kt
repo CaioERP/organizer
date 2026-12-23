@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.personalorganizer.R
 import com.personalorganizer.data.db.ListEntity
+import com.personalorganizer.ui.common.EmptyState
+import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.Space
 
 @Composable
@@ -42,11 +44,9 @@ fun ListsOverview(
         verticalArrangement = Arrangement.spacedBy(Space.s),
     ) {
         if (lists.isEmpty()) {
-            Text(
-                text = stringResource(R.string.lists_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 24.dp),
+            EmptyState(
+                icon = OrganizerIcons.List,
+                message = stringResource(R.string.lists_empty),
             )
             return
         }

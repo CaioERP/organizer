@@ -51,6 +51,7 @@ import com.personalorganizer.ui.theme.contentColorOn
 import com.personalorganizer.domain.streak.StreakUnit
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.organizerColors
+import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.theme.Space
 import java.time.LocalDate
 import java.time.Month
@@ -107,11 +108,9 @@ fun ProgressContent(state: ProgressUiState) {
         SectionTitle(text = stringResource(R.string.progress_habits_14_days))
 
         if (state.habits.isEmpty()) {
-            Text(
-                text = stringResource(R.string.progress_no_habits),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.organizerColors.soft,
-                modifier = Modifier.padding(vertical = Space.s),
+            EmptyState(
+                icon = OrganizerIcons.Progress,
+                message = stringResource(R.string.progress_no_habits),
             )
         } else {
             state.habits.forEachIndexed { index, row ->
