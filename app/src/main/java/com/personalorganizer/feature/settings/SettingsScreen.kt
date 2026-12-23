@@ -149,6 +149,7 @@ fun SettingsScreen(
                 }
             }
         },
+        privacySection = { PrivacySection(container = container) },
         updatesSection = updatesSection ?: { UpdateSettingsSection(container = container) },
         advancedSection = {
             Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
@@ -172,6 +173,7 @@ fun SettingsContent(
     onOpenExactAlarmSettings: () -> Unit,
     updatesSection: (@Composable () -> Unit)? = null,
     advancedSection: (@Composable () -> Unit)? = null,
+    privacySection: (@Composable () -> Unit)? = null,
     onSetUserName: (String) -> Unit = {},
 ) {
     var editingDailyTime by remember { mutableStateOf(false) }
@@ -367,6 +369,12 @@ fun SettingsContent(
         )
 
         Spacer(modifier = Modifier.height(Space.xl))
+
+        // Privacy
+        if (privacySection != null) {
+            privacySection()
+            Spacer(modifier = Modifier.height(Space.xl))
+        }
 
         // Updates
         SectionTitle(stringResource(R.string.settings_section_updates))

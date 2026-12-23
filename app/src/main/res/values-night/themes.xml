@@ -4,5 +4,7 @@
         <item name="android:windowBackground">@color/organizer_window_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- BiometricPrompt em API 26-27 mostra um diálogo do AppCompat; este item o torna possível sem trocar o tema do app. -->
+        <item name="dialogTheme">@style/Theme.AppCompat.DayNight.Dialog</item>
     </style>
 </resources>

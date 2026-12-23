@@ -40,6 +40,7 @@ import com.personalorganizer.feature.days.DaysScreen
 import com.personalorganizer.feature.progress.ProgressScreen
 import com.personalorganizer.feature.settings.SettingsScreen
 import com.personalorganizer.feature.today.TodayScreen
+import com.personalorganizer.ui.lock.LockScreen
 import com.personalorganizer.ui.nav.AppNav
 import com.personalorganizer.ui.theme.OrganizerTheme
 import kotlinx.coroutines.CoroutineScope
@@ -581,6 +582,12 @@ class ReadmeScreenshots {
     fun capture20_ajustesFonteGrande() {
         show(ThemeMode.LIGHT, FONT_SCALE) { SettingsContent() }
         capture("20-ajustes-fonte-grande")
+    }
+
+    @Test
+    fun capture21_bloqueio() {
+        show(ThemeMode.LIGHT) { LockScreen(onUnlock = {}) }
+        capture("21-bloqueio")
     }
 
     private companion object {

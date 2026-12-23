@@ -519,4 +519,15 @@
     <string name="reset_settings_running">Apagando…</string>
     <string name="reset_backup_failed">Não deu para fazer a cópia de segurança. Nada foi apagado.</string>
     <string name="reset_failed">Não deu para apagar os dados. Tente de novo.</string>
+
+    <!-- Plano 12: bloqueio do app -->
+    <string name="settings_section_privacy">Privacidade</string>
+    <string name="settings_app_lock_title">Bloquear o app</string>
+    <string name="settings_app_lock_desc">Pede a digital ou o PIN do aparelho ao abrir. Widgets e notificações continuam mostrando o conteúdo.</string>
+    <string name="settings_app_lock_unavailable">Configure um bloqueio de tela no Android para usar.</string>
+    <string name="settings_app_lock_prompt_title">Ligar o bloqueio do app</string>
+    <string name="lock_title">Organizer bloqueado</string>
+    <string name="lock_action_unlock">Desbloquear</string>
+    <string name="lock_prompt_title">Desbloquear o Organizer</string>
+    <string name="lock_prompt_subtitle">Use a digital ou o PIN do aparelho</string>
 </resources>

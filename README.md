@@ -57,6 +57,10 @@ Aplicativo Android 100% offline que combina check-in diário de hábitos por cat
 | :---: | :---: | :---: |
 | ![Hoje com a barra de navegação](docs/screenshots/11-hoje-nav.png) | ![Check-in escuro](docs/screenshots/13-checkin-escuro.png) | ![Ajustes escuro](docs/screenshots/19-ajustes-escuro.png) |
 
+| Bloqueio do app |
+| :---: |
+| ![Tela de bloqueio](docs/screenshots/21-bloqueio.png) |
+
 ## Instalação
 
 1. Baixe o APK na página da última [Release do GitHub](../../releases/latest).
@@ -67,6 +71,7 @@ Aplicativo Android 100% offline que combina check-in diário de hábitos por cat
 
 - Sem conta, sem servidor próprio e sem analytics ou telemetria.
 - Todos os seus dados e fotos permanecem exclusivamente no dispositivo.
+- **Bloqueio opcional do app** (Ajustes › Privacidade): pede a digital ou o PIN do aparelho ao abrir e depois de 1 minuto fora do app. Widgets e notificações continuam mostrando o conteúdo, e a miniatura em "recentes" fica em branco no Android 13 ou mais novo.
 - Os únicos usos de rede são opcionais: verificação de novas versões no GitHub Releases e busca automática do título da página ao salvar um link.
 
 ## Desenvolvimento

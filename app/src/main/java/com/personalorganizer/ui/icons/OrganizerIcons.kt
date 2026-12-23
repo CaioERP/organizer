@@ -13,6 +13,13 @@ import androidx.compose.ui.unit.dp
  * O traço é preto no vetor; quem desenha (`Icon`) aplica a cor.
  */
 object OrganizerIcons {
+    val Lock by lazy {
+        icon(
+            "Lock",
+            "M7 11 H17 A2 2 0 0 1 19 13 V18 A2 2 0 0 1 17 20 H7 A2 2 0 0 1 5 18 V13 A2 2 0 0 1 7 11 Z",
+            "M8 11 V8 A4 4 0 0 1 16 8 V11",
+        )
+    }
     val Back by lazy { icon("Back", "M19 12 H5", "M11 6 L5 12 L11 18") }
     val Close by lazy { icon("Close", "M6 6 L18 18", "M18 6 L6 18") }
     val Previous by lazy { icon("Previous", "M15 6 L9 12 L15 18") }
