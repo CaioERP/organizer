@@ -72,6 +72,7 @@ class CategoriesScreenTest {
             }
         }
         composeRule.waitUntil(5_000) {
+            ShadowLooper.idleMainLooper()
             vm.state.value.active.size == 1
         }
         composeRule.waitForIdle()
@@ -123,7 +124,10 @@ class CategoriesScreenTest {
                 CategoriesScreen(viewModel = vm, onBack = {}, onCreateNew = {}, onEdit = {})
             }
         }
-        composeRule.waitUntil(5_000) { vm.state.value.active.size == 2 }
+        composeRule.waitUntil(5_000) {
+            ShadowLooper.idleMainLooper()
+            vm.state.value.active.size == 2
+        }
         composeRule.waitForIdle()
 
         // Com duas ativas, a primeira só desce e a segunda só sobe.
