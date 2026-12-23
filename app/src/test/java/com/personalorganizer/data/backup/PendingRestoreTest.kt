@@ -96,6 +96,7 @@ class PendingRestoreTest {
     @Test
     fun backupWithoutPhotosEmptiesThePhotoFolder() {
         stageFiles(ready = true, photos = false)
+        File(staging, "photos").mkdirs() // o BackupService sempre deixa a pasta, mesmo vazia
 
         PendingRestore.applyIfPresent(filesDir, dbFile)
 
@@ -112,5 +113,137 @@ class PendingRestoreTest {
         assertFalse(staging.exists())
         assertContentEquals(byteArrayOf(1, 1, 1), dbFile.readBytes())
         assertTrue(File(filesDir, "photos/atual.jpg").exists())
+    }
+
+    private val failingCopy = { _: File, _: File -> throw java.io.IOException("sem espaço") }
+
+    private fun failCopyOf(name: String): (File, File) -> Unit = { source, target ->
+        if (source.name == name) throw java.io.IOException("sem espaço")
+        source.copyTo(target, overwrite = true)
+    }
+
+    private fun assertCurrentDataIsIntact() {
+        assertContentEquals(byteArrayOf(1, 1, 1), dbFile.readBytes())
+        assertTrue(File(filesDir, "photos/atual.jpg").exists())
+        assertContentEquals(byteArrayOf(3), File(filesDir, "datastore/settings.preferences_pb").readBytes())
+        assertFalse(File(dbFile.path + ".restore_tmp").exists())
+        assertFalse(File(filesDir, "datastore/settings.preferences_pb.restore_tmp").exists())
+    }
+
+    @Test
+    fun failingDatabaseCopyKeepsEverythingAndTheStagingForNextStart() {
+        stageFiles(ready = true)
+
+        PendingRestore.applyIfPresent(filesDir, dbFile, failCopyOf("organizer.db"))
+
+        assertCurrentDataIsIntact()
+        assertTrue(File(staging, "READY").exists())
+
+        // no próximo início a cópia funciona e a restauração termina
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+        assertFalse(staging.exists())
+        assertContentEquals(byteArrayOf(9, 9), dbFile.readBytes())
+        assertEquals(listOf("nova.jpg"), File(filesDir, "photos").list().orEmpty().toList())
+    }
+
+    @Test
+    fun failingSettingsCopyKeepsEverything() {
+        stageFiles(ready = true)
+
+        PendingRestore.applyIfPresent(filesDir, dbFile, failCopyOf("settings.preferences_pb"))
+
+        assertCurrentDataIsIntact()
+        assertTrue(File(staging, "READY").exists())
+    }
+
+    @Test
+    fun everyCopyFailingKeepsEverything() {
+        stageFiles(ready = true)
+
+        PendingRestore.applyIfPresent(filesDir, dbFile, failingCopy)
+
+        assertCurrentDataIsIntact()
+    }
+
+    @Test
+    fun successLeavesNoTemporaryFilesAndNoPhotoBackup() {
+        stageFiles(ready = true)
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertFalse(File(filesDir, "photos.bak").exists())
+        assertFalse(File(dbFile.path + ".restore_tmp").exists())
+        assertFalse(File(filesDir, "datastore/settings.preferences_pb.restore_tmp").exists())
+    }
+
+    @Test
+    fun processDiedRightAfterThePhotoRenameKeepsTheNewPhotos() {
+        // Estado em disco: fotos novas no lugar, fotos antigas em photos.bak, sem stagedPhotos e sem PHOTOS_DONE.
+        stageFiles(ready = true, photos = false)
+        File(filesDir, "photos").deleteRecursively()
+        File(filesDir, "photos").mkdirs()
+        File(filesDir, "photos/nova.jpg").writeBytes(byteArrayOf(8))
+        File(filesDir, "photos.bak").mkdirs()
+        File(filesDir, "photos.bak/atual.jpg").writeBytes(byteArrayOf(2))
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertEquals(listOf("nova.jpg"), File(filesDir, "photos").list().orEmpty().toList())
+        assertContentEquals(byteArrayOf(9, 9), dbFile.readBytes())
+        assertFalse(File(filesDir, "photos.bak").exists())
+        assertFalse(staging.exists())
+    }
+
+    @Test
+    fun processDiedBetweenTheTwoPhotoRenamesFinishesTheSwap() {
+        // photos já virou photos.bak, mas as fotos novas ainda estão em staging.
+        stageFiles(ready = true)
+        File(filesDir, "photos").renameTo(File(filesDir, "photos.bak"))
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertEquals(listOf("nova.jpg"), File(filesDir, "photos").list().orEmpty().toList())
+        assertFalse(File(filesDir, "photos.bak").exists())
+        assertContentEquals(byteArrayOf(9, 9), dbFile.readBytes())
+    }
+
+    @Test
+    fun processDiedAfterPhotosDoneNeverTouchesThePhotosAgain() {
+        stageFiles(ready = true, photos = false)
+        File(staging, "PHOTOS_DONE").writeBytes(ByteArray(0))
+        File(filesDir, "photos").deleteRecursively()
+        File(filesDir, "photos").mkdirs()
+        File(filesDir, "photos/nova.jpg").writeBytes(byteArrayOf(8))
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertEquals(listOf("nova.jpg"), File(filesDir, "photos").list().orEmpty().toList())
+        assertContentEquals(byteArrayOf(9, 9), dbFile.readBytes())
+    }
+
+    @Test
+    fun leftoverPhotoBackupWithoutStagingIsCleanedUp() {
+        File(filesDir, "photos.bak").mkdirs()
+        File(filesDir, "photos.bak/velha.jpg").writeBytes(byteArrayOf(1))
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertFalse(File(filesDir, "photos.bak").exists())
+        assertTrue(File(filesDir, "photos/atual.jpg").exists())
+    }
+
+    @Test
+    fun oldDatabaseSidecarsAreRemovedOnlyAfterTheNewDatabaseIsInPlace() {
+        File(dbFile.path + "-wal").writeBytes(byteArrayOf(5))
+        File(dbFile.path + "-shm").writeBytes(byteArrayOf(6))
+        stageFiles(ready = true)
+        // cópia do banco falha: os sidecars do banco antigo continuam
+        PendingRestore.applyIfPresent(filesDir, dbFile, failCopyOf("organizer.db"))
+        assertTrue(File(dbFile.path + "-wal").exists())
+        assertTrue(File(dbFile.path + "-shm").exists())
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+        assertFalse(File(dbFile.path + "-wal").exists())
+        assertFalse(File(dbFile.path + "-shm").exists())
     }
 }

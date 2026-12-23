@@ -34,6 +34,7 @@ class MutableClock(var now: Instant, private val zone: ZoneId = ZoneId.of("UTC")
 class FakeBackupFolder : BackupFolder {
     var access = true
     var failOnCreate = false
+    var failOnList = false
     val files = linkedMapOf<String, ByteArray>()
 
     override fun hasAccess(treeUri: String): Boolean = access
@@ -50,7 +51,10 @@ class FakeBackupFolder : BackupFolder {
         return FolderOutput(FolderFile(fileName, fileName), buffer as OutputStream)
     }
 
-    override fun list(treeUri: String): List<FolderFile> = files.keys.map { FolderFile(it, it) }
+    override fun list(treeUri: String): List<FolderFile> {
+        if (failOnList) throw java.io.IOException("pasta indisponível")
+        return files.keys.map { FolderFile(it, it) }
+    }
 
     override fun delete(file: FolderFile): Boolean = files.remove(file.id) != null
 }
@@ -166,12 +170,19 @@ class BackupEnv(val context: Context, startAt: Instant = Instant.parse("2026-12-
     class Seeded(val categoryId: Long, val noteId: Long, val photoBytes: ByteArray)
 
     /** Banco SQLite mínimo e válido (com a tabela do Room), para montar backups à mão. */
-    fun buildValidDatabaseFile(userVersion: Int = 1, withRoomTable: Boolean = true): File {
+    fun buildValidDatabaseFile(
+        userVersion: Int = 1,
+        withRoomTable: Boolean = true,
+        identityHash: String? = ROOM_IDENTITY_HASH,
+    ): File {
         val file = File(context.cacheDir, "handmade-${System.nanoTime()}.db")
         val handmade = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null)
         try {
             if (withRoomTable) {
                 handmade.execSQL("CREATE TABLE room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT)")
+                if (identityHash != null) {
+                    handmade.execSQL("INSERT INTO room_master_table (id, identity_hash) VALUES (42, '$identityHash')")
+                }
             }
             handmade.execSQL("CREATE TABLE categories (id INTEGER PRIMARY KEY)")
             handmade.version = userVersion
@@ -193,14 +204,14 @@ class BackupEnv(val context: Context, startAt: Instant = Instant.parse("2026-12-
         return bytes.toByteArray()
     }
 
-    fun manifestJson(dbVersion: Int = 1, format: Int = 1): ByteArray =
+    fun manifestJson(dbVersion: Int = 1, format: Int = 1, photoCount: Int = 0): ByteArray =
         BackupArchive.encodeManifest(
             BackupManifest(
                 format = format,
                 appVersion = "0.9.1",
                 dbVersion = dbVersion,
                 createdAt = "2026-12-23T21:30:00Z",
-                photoCount = 0,
+                photoCount = photoCount,
             ),
         )
 }

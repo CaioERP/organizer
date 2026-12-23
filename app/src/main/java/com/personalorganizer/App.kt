@@ -25,6 +25,8 @@ class App : Application() {
         NotificationHelper.ensureChannels(this)
         appScope.launch {
             container.reminders.rescheduleAll()
+            // Único caminho do backup automático: este código também roda quando o processo sobe só para atender
+            // um receiver (virada do dia), então o backup semanal não precisa de um `goAsync()` próprio.
             // Depois do reagendamento: uma falha do backup não pode atrapalhar os alarmes.
             try {
                 container.backups.runAutoBackupIfDue()

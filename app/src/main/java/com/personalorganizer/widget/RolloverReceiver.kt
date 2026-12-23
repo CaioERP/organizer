@@ -28,13 +28,6 @@ class RolloverReceiver : BroadcastReceiver() {
                 } catch (e: Throwable) {
                     Log.e("RolloverReceiver", "Falha ao atualizar os widgets na virada do dia", e)
                 }
-                try {
-                    app.container.backups.runAutoBackupIfDue()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    Log.e("RolloverReceiver", "Falha no backup automático na virada do dia", e)
-                }
             } finally {
                 pendingResult?.finish()
             }

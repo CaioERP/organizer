@@ -9,7 +9,9 @@ import com.personalorganizer.data.backup.BackupService
 import com.personalorganizer.data.backup.RestoreCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -59,8 +61,11 @@ class BackupViewModel(
     private val local = MutableStateFlow(Local(internalBackupAt = readInternalBackupDate()))
     private var restartConfirmed = false
 
+    /** Cada incremento força reler o acesso à pasta: o usuário pode ter revogado a permissão fora do app. */
+    private val refreshTick = MutableStateFlow(0)
+
     val state: StateFlow<BackupUiState> = combine(
-        prefs.state.map { p ->
+        combine(prefs.state, refreshTick) { p, _ -> p }.map { p ->
             val tree = p.treeUri
             Folder(p, tree?.let(service::folderName), tree?.let(service::hasFolderAccess) ?: true)
         }.flowOn(io),
@@ -144,19 +149,30 @@ class BackupViewModel(
         }
     }
 
-    fun confirmRestore() {
-        if (!service.confirmStagedRestore()) {
-            local.update { it.copy(prompt = null, message = BackupMessage.ReadFailed) }
-            return
+    /** A tela de Ajustes voltou ao primeiro plano: recalcula o acesso à pasta e a data da cópia interna. */
+    fun refresh() {
+        refreshTick.update { it + 1 }
+        viewModelScope.launch {
+            val at = withContext(io) { readInternalBackupDate() }
+            local.update { it.copy(internalBackupAt = at) }
         }
-        restartConfirmed = true
-        local.update { it.copy(prompt = null, restartRequested = true) }
+    }
+
+    fun confirmRestore() {
+        viewModelScope.launch {
+            if (!service.confirmStagedRestore()) {
+                local.update { it.copy(prompt = null, message = BackupMessage.ReadFailed) }
+            } else {
+                restartConfirmed = true
+                local.update { it.copy(prompt = null, restartRequested = true) }
+            }
+        }
     }
 
     fun cancelRestore() {
         if (local.value.prompt == null) return
-        service.discardStagedRestore()
         local.update { it.copy(prompt = null) }
+        viewModelScope.launch { service.discardStagedRestore() }
     }
 
     fun dismissMessage() = local.update { it.copy(message = null) }
@@ -170,15 +186,15 @@ class BackupViewModel(
         viewModelScope.launch {
             prefs.setFolder(treeUri)
             if (enableAuto) prefs.setAutoEnabled(true)
-            // Faz o primeiro backup já: se algo estiver errado, o erro aparece em Ajustes na hora.
-            runAutoNow()
+            // Escreve já, sem esperar os 7 dias: se a pasta nova tiver algum problema, o erro aparece em Ajustes na hora.
+            runAutoNow(force = true)
         }
     }
 
     fun onFolderFailed() = local.update { it.copy(message = BackupMessage.FolderFailed) }
 
-    private suspend fun runAutoNow() {
-        val result = service.runAutoBackupIfDue()
+    private suspend fun runAutoNow(force: Boolean) {
+        val result = service.runAutoBackupIfDue(force = force)
         if (result is AutoBackupResult.Done) {
             local.update { it.copy(internalBackupAt = readInternalBackupDate()) }
         }
@@ -186,6 +202,9 @@ class BackupViewModel(
 
     override fun onCleared() {
         // Saiu da tela com o diálogo aberto: não deixa uma restauração pendente para o próximo início.
-        if (!restartConfirmed && local.value.prompt != null) service.discardStagedRestore()
+        // O viewModelScope já foi cancelado; se este descarte não terminar, o próximo início descarta de qualquer jeito.
+        if (!restartConfirmed && local.value.prompt != null) {
+            CoroutineScope(SupervisorJob() + io).launch { service.discardStagedRestore() }
+        }
     }
 }

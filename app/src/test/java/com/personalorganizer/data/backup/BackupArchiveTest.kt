@@ -173,6 +173,49 @@ class BackupArchiveTest {
     }
 
     @Test
+    fun writeSkipsAPhotoThatVanishedAndCountsOnlyTheWrittenOnes() {
+        val db = tmp.newFile("organizer.db").apply { writeBytes(byteArrayOf(1)) }
+        val present = tmp.newFile("a.jpg").apply { writeBytes(byteArrayOf(5)) }
+        val gone = File(tmp.root, "b.jpg") // nunca criada: sumiu entre a listagem e a cópia
+
+        val out = ByteArrayOutputStream()
+        BackupArchive.write(out, manifest.copy(photoCount = 2), db, null, listOf(present, gone))
+
+        val (result, target) = extract(out.toByteArray())
+        assertEquals(1, assertIs<ExtractResult.Ok>(result).manifest.photoCount)
+        assertEquals(listOf("a.jpg"), File(target, "photos").list().orEmpty().toList())
+    }
+
+    @Test
+    fun refusesPhotoCountThatDiffersFromTheManifest() {
+        val zip = zipOf(
+            "manifest.json" to manifestBytes(manifest.copy(photoCount = 3)),
+            "organizer.db" to byteArrayOf(1),
+            "photos/a.jpg" to byteArrayOf(1),
+        )
+        assertEquals(ExtractResult.Corrupted, extract(zip).first)
+    }
+
+    @Test
+    fun refusesMoreEntriesThanTheLimit() {
+        val photos = (1..4).map { "photos/$it.jpg" to byteArrayOf(1) }.toTypedArray()
+        val zip = zipOf("manifest.json" to manifestBytes(manifest.copy(photoCount = 4)), "organizer.db" to byteArrayOf(1), *photos)
+        val result = BackupArchive.extract(ByteArrayInputStream(zip), tmp.newFolder(), maxPhotos = 3)
+        assertEquals(ExtractResult.NotABackup, result)
+    }
+
+    @Test
+    fun refusesSettingsOverTheLimit() {
+        val zip = zipOf(
+            "manifest.json" to manifestBytes(manifest.copy(photoCount = 0)),
+            "organizer.db" to byteArrayOf(1),
+            "datastore/settings.preferences_pb" to ByteArray(11),
+        )
+        val result = BackupArchive.extract(ByteArrayInputStream(zip), tmp.newFolder(), maxSettingsBytes = 10)
+        assertEquals(ExtractResult.NotABackup, result)
+    }
+
+    @Test
     fun notAZipAtAllIsNotABackup() {
         val (result, _) = extract("só texto".toByteArray())
         assertEquals(ExtractResult.NotABackup, result)

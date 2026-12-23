@@ -1,0 +1,80 @@
+package com.personalorganizer.feature.settings
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.data.backup.BackupEnv
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(application = android.app.Application::class)
+class BackupViewModelTest {
+    private lateinit var env: BackupEnv
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        env = BackupEnv(ApplicationProvider.getApplicationContext<Context>())
+    }
+
+    @After
+    fun tearDown() {
+        runBlocking { env.shutdown() }
+        Dispatchers.resetMain()
+    }
+
+    private fun viewModel() = BackupViewModel(env.service(), env.prefs, io = Dispatchers.IO)
+
+    @Test
+    fun refreshRecalculatesFolderAccess() = runBlocking {
+        env.prefs.setFolder("content://tree/backups")
+        val vm = viewModel()
+        withTimeout(10_000) { vm.state.first { it.prefs.treeUri != null && it.folderAccess } }
+
+        env.folder.access = false // o usuário revogou a pasta fora do app
+        vm.refresh()
+
+        val state = withTimeout(10_000) { vm.state.first { !it.folderAccess } }
+        assertEquals(false, state.folderAccess)
+    }
+
+    @Test
+    fun pickingAFolderWithAutoOnWritesRightAwayEvenIfBackedUpRecently() = runBlocking {
+        env.prefs.setAutoEnabled(true)
+        env.prefs.recordAutoSuccess(env.clock.millis() - 60_000L) // há 1 minuto: o intervalo de 7 dias diria "não"
+        val vm = viewModel()
+
+        vm.onFolderPicked("content://tree/nova", enableAuto = false)
+
+        withTimeout(10_000) { while (env.folder.files.isEmpty()) delay(20) }
+        assertTrue(env.folder.files.isNotEmpty())
+    }
+
+    @Test
+    fun confirmRestoreWithoutStagingReportsAFailure() = runBlocking {
+        val vm = viewModel()
+        withTimeout(10_000) { vm.state.first { true } }
+
+        vm.confirmRestore()
+
+        val state = withTimeout(10_000) { vm.state.first { it.message != null } }
+        assertEquals(BackupMessage.ReadFailed, state.message)
+        assertEquals(false, state.restartRequested)
+    }
+}

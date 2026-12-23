@@ -50,6 +50,21 @@ class AutoBackupPolicyTest {
     }
 
     @Test
+    fun aDuplicateSuffixCountsAsNewerThanTheOriginal() {
+        val names = listOf(
+            "organizer-backup-2026-12-01-0900.zip",
+            "organizer-backup-2026-12-02-0900 (1).zip",
+            "organizer-backup-2026-12-02-0900.zip",
+            "organizer-backup-2026-12-03-0900.zip",
+        )
+        // sobram os 2 mais novos: "12-03" e "12-02 (1)"; o original de 12-02 sai
+        assertEquals(
+            listOf("organizer-backup-2026-12-01-0900.zip", "organizer-backup-2026-12-02-0900.zip"),
+            backupsToDelete(names, keep = 2),
+        )
+    }
+
+    @Test
     fun deletesNothingWhenWithinTheLimit() {
         val names = listOf("organizer-backup-2026-12-01-0900.zip", "outro.txt")
         assertEquals(emptyList(), backupsToDelete(names))

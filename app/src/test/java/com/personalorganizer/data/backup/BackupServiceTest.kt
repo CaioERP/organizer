@@ -2,6 +2,8 @@ package com.personalorganizer.data.backup
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.data.db.NoteEntity
+import com.personalorganizer.data.db.NotePhotoEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -81,6 +83,8 @@ class BackupServiceTest {
         File(env.photosDir.apply { mkdirs() }, "import_123.tmp").writeBytes(byteArrayOf(1))
         File(env.photosDir, "ok.jpg").writeBytes(byteArrayOf(2))
         File(env.photosDir, "sub").mkdirs()
+        val noteId = env.db.notes().insert(NoteEntity(epochDay = 1L, title = "n", body = "", createdAt = 1L, updatedAt = 1L))
+        env.db.notes().insertPhoto(NotePhotoEntity(noteId = noteId, fileName = "ok.jpg", width = 1, height = 1, sortOrder = 0))
 
         val out = ByteArrayOutputStream()
         env.service().exportTo(out)
@@ -262,7 +266,7 @@ class BackupServiceTest {
     }
 
     @Test
-    fun confirmWithoutStagingReturnsFalse() {
+    fun confirmWithoutStagingReturnsFalse() = runTest {
         assertFalse(env.service().confirmStagedRestore())
     }
 
@@ -282,6 +286,137 @@ class BackupServiceTest {
     @Test
     fun manifestDbVersionMatchesTheOpenDatabase() {
         assertEquals(BACKUP_DB_VERSION, env.db.openHelper.readableDatabase.version)
+    }
+
+    @Test
+    fun exportOnlyIncludesPhotosReferencedByTheSnapshot() = runTest {
+        val seeded = env.seedData()
+        File(env.photosDir, "orfa.jpg").writeBytes(byteArrayOf(9))
+        val referencedButGone = seeded.noteId
+        env.db.notes().insertPhoto(
+            NotePhotoEntity(noteId = referencedButGone, fileName = "sumiu.jpg", width = 1, height = 1, sortOrder = 1),
+        )
+
+        val out = ByteArrayOutputStream()
+        env.service().exportTo(out)
+
+        val names = zipNames(out.toByteArray())
+        assertEquals(setOf("manifest.json", "organizer.db", "photos/foto-1.jpg"), names.toSet())
+        // o backup gerado pelo próprio app continua passando na validação (inclusive photoCount)
+        assertIs<RestoreCheck.Ok>(env.service().stageRestore(ByteArrayInputStream(out.toByteArray())))
+    }
+
+    private fun zipNames(bytes: ByteArray): List<String> {
+        val names = mutableListOf<String>()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip -> generateSequence { zip.nextEntry }.forEach { names += it.name } }
+        return names
+    }
+
+    private fun backupZip(
+        db: File = env.buildValidDatabaseFile(),
+        manifest: ByteArray = env.manifestJson(),
+        vararg extra: Pair<String, ByteArray>,
+    ) = env.zipOf("manifest.json" to manifest, "organizer.db" to db.readBytes(), *extra)
+
+    @Test
+    fun stageRestoreRefusesManifestDbVersionZero() = runTest {
+        val zip = backupZip(manifest = env.manifestJson(dbVersion = 0))
+        assertEquals(RestoreCheck.NotABackup, env.service().stageRestore(ByteArrayInputStream(zip)))
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun stageRestoreRefusesUserVersionZero() = runTest {
+        val zip = backupZip(db = env.buildValidDatabaseFile(userVersion = 0))
+        assertEquals(RestoreCheck.Corrupted, env.service().stageRestore(ByteArrayInputStream(zip)))
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun stageRestoreRefusesAnotherIdentityHash() = runTest {
+        val zip = backupZip(db = env.buildValidDatabaseFile(identityHash = "0123456789abcdef0123456789abcdef"))
+        assertEquals(RestoreCheck.Corrupted, env.service().stageRestore(ByteArrayInputStream(zip)))
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun stageRestoreRefusesRoomTableWithoutIdentityRow() = runTest {
+        val zip = backupZip(db = env.buildValidDatabaseFile(identityHash = null))
+        assertEquals(RestoreCheck.Corrupted, env.service().stageRestore(ByteArrayInputStream(zip)))
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun stageRestoreAcceptsAHandmadeDatabaseWithTheRightHash() = runTest {
+        val zip = backupZip()
+        assertIs<RestoreCheck.Ok>(env.service().stageRestore(ByteArrayInputStream(zip)))
+    }
+
+    @Test
+    fun stageRestoreRefusesUnparsableSettings() = runTest {
+        val zip = backupZip(extra = arrayOf("datastore/settings.preferences_pb" to byteArrayOf(0x0A, 0x7F, 1)))
+        assertEquals(RestoreCheck.Corrupted, env.service().stageRestore(ByteArrayInputStream(zip)))
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun stageRestoreRefusesSettingsOverOneMegabyte() = runTest {
+        val zip = backupZip(extra = arrayOf("datastore/settings.preferences_pb" to ByteArray(1024 * 1024 + 1)))
+        assertEquals(RestoreCheck.NotABackup, env.service().stageRestore(ByteArrayInputStream(zip)))
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun stageRestoreRefusesPhotoCountThatDoesNotMatchTheManifest() = runTest {
+        val zip = backupZip(manifest = env.manifestJson(photoCount = 2), extra = arrayOf("photos/a.jpg" to byteArrayOf(1)))
+        assertEquals(RestoreCheck.Corrupted, env.service().stageRestore(ByteArrayInputStream(zip)))
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun stageRestoreAcceptsMatchingPhotoCount() = runTest {
+        val zip = backupZip(manifest = env.manifestJson(photoCount = 1), extra = arrayOf("photos/a.jpg" to byteArrayOf(1)))
+        assertIs<RestoreCheck.Ok>(env.service().stageRestore(ByteArrayInputStream(zip)))
+    }
+
+    @Test
+    fun roomIdentityHashConstantMatchesTheOpenDatabase() {
+        val hash = env.db.openHelper.readableDatabase
+            .query("SELECT identity_hash FROM room_master_table WHERE id = 42")
+            .use { it.moveToFirst(); it.getString(0) }
+        assertEquals(ROOM_IDENTITY_HASH, hash)
+    }
+
+    @Test
+    fun aFailingPruneDoesNotLoseTheBackupJustWritten() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        env.folder.failOnList = true
+        val service = env.service()
+
+        assertTrue(service.create())
+
+        assertEquals(setOf("organizer-backup-2026-12-23-2130.zip"), env.folder.files.keys)
+        assertNull(service.latestInternalBackup())
+    }
+
+    @Test
+    fun internalBackupInTheSameMinuteReplacesTheOldOneAndKeepsIt() = runTest {
+        val service = env.service()
+        assertTrue(service.create())
+        assertTrue(service.create())
+
+        assertEquals(1, env.internalBackups.listFiles().orEmpty().count { it.name.endsWith(".zip") })
+        assertEquals(emptyList(), env.internalBackups.listFiles().orEmpty().filter { it.name.endsWith(".tmp") })
+    }
+
+    @Test
+    fun forcedAutoBackupIgnoresTheSevenDayInterval() = runTest {
+        enableAuto(lastAt = env.clock.millis() - 60_000L)
+        assertEquals(AutoBackupResult.Skipped, env.service().runAutoBackupIfDue())
+        assertTrue(env.folder.files.isEmpty())
+
+        assertIs<AutoBackupResult.Done>(env.service().runAutoBackupIfDue(force = true))
+        assertEquals(1, env.folder.files.size)
     }
 
     private suspend fun enableAuto(lastAt: Long? = null) {

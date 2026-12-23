@@ -3,6 +3,7 @@ package com.personalorganizer.data.backup
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
+import androidx.datastore.preferences.core.PreferencesFileSerializer
 import com.personalorganizer.R
 import com.personalorganizer.data.db.AppDatabase
 import kotlinx.coroutines.CancellationException
@@ -22,6 +23,12 @@ import java.time.ZonedDateTime
 
 /** Versão do schema do [AppDatabase]. Um teste confere que continua igual à do banco aberto. */
 internal const val BACKUP_DB_VERSION = 1
+
+/**
+ * `identityHash` do schema versão 1 (`app/schemas/.../1.json`). Um backup só é aceito se o `room_master_table`
+ * dele tiver este hash; um teste confere que a constante bate com o JSON exportado.
+ */
+internal const val ROOM_IDENTITY_HASH = "c7936afa5d2727978903e09b7e2229fb"
 
 sealed interface RestoreCheck {
     data class Ok(val createdAt: Instant, val appVersion: String) : RestoreCheck
@@ -69,18 +76,25 @@ class BackupService(
         val snapshot = File.createTempFile("backup_db_", ".tmp", context.cacheDir)
         try {
             // Em journal TRUNCATE a transação segura o lock do arquivo: a cópia sai consistente.
+            // As fotos vêm das linhas do mesmo snapshot: o backup nunca cita uma foto que o banco não conhece.
+            var referenced = emptyList<String>()
             db.runInTransaction(Runnable {
                 databaseFile.inputStream().use { input -> snapshot.outputStream().use { input.copyTo(it) } }
+                referenced = db.query("SELECT DISTINCT fileName FROM note_photos", null).use { cursor ->
+                    buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+                }
             })
-            val photos = photosDir.listFiles { file ->
-                file.isFile && !file.name.startsWith("import_") && BackupArchive.isValidPhotoName(file.name)
-            }.orEmpty().sortedBy { it.name }
+            val photos = referenced
+                .filter { !it.startsWith("import_") && BackupArchive.isValidPhotoName(it) }
+                .sorted()
+                .map { File(photosDir, it) }
+                .filter { it.isFile } // quem sumiu do disco é ignorado; BackupArchive.write também tolera o que sumir na cópia
             val manifest = BackupManifest(
                 format = BackupArchive.FORMAT,
                 appVersion = appVersion,
                 dbVersion = BACKUP_DB_VERSION,
                 createdAt = clock.instant().toString(),
-                photoCount = photos.size,
+                photoCount = photos.size, // BackupArchive.write grava o número de fotos de fato incluídas
             )
             BackupArchive.write(out, manifest, snapshot, settingsFile.takeIf { it.isFile }, photos)
         } finally {
@@ -113,18 +127,21 @@ class BackupService(
      * Marca a restauração validada como confirmada pelo usuário; ela é aplicada no próximo início do processo.
      * Devolve false se não houver staging validado.
      */
-    fun confirmStagedRestore(): Boolean {
-        if (!File(stagingDir, VALIDATED).isFile || !File(stagingDir, BackupArchive.DB_ENTRY).isFile) return false
-        File(stagingDir, PendingRestore.READY).writeBytes(ByteArray(0))
-        return true
+    suspend fun confirmStagedRestore(): Boolean = withContext(io) {
+        if (!File(stagingDir, VALIDATED).isFile || !File(stagingDir, BackupArchive.DB_ENTRY).isFile) {
+            false
+        } else {
+            File(stagingDir, PendingRestore.READY).writeBytes(ByteArray(0))
+            true
+        }
     }
 
     /** Desfaz uma restauração preparada e não confirmada (o usuário cancelou o diálogo). */
-    fun discardStagedRestore() {
-        stagingDir.deleteRecursively()
+    suspend fun discardStagedRestore() {
+        withContext(io) { stagingDir.deleteRecursively() }
     }
 
-    private fun stageAndValidate(input: InputStream): RestoreCheck {
+    private suspend fun stageAndValidate(input: InputStream): RestoreCheck {
         stagingDir.mkdirs()
         val manifest = when (val extracted = BackupArchive.extract(input, stagingDir)) {
             is ExtractResult.Ok -> extracted.manifest
@@ -132,18 +149,31 @@ class BackupService(
             ExtractResult.Corrupted -> return RestoreCheck.Corrupted
         }
         if (manifest.dbVersion > BACKUP_DB_VERSION) return RestoreCheck.NewerVersion
+        if (manifest.dbVersion != BACKUP_DB_VERSION) return RestoreCheck.NotABackup
         val createdAt = runCatching { Instant.parse(manifest.createdAt) }.getOrNull() ?: return RestoreCheck.NotABackup
 
         val stagedDb = File(stagingDir, BackupArchive.DB_ENTRY)
         if (!hasSqliteHeader(stagedDb)) return RestoreCheck.Corrupted
         val dbCheck = checkStagedDatabase(stagedDb)
         if (dbCheck != null) return dbCheck
+        val stagedSettings = File(stagingDir, BackupArchive.SETTINGS_ENTRY)
+        if (stagedSettings.isFile && !isParsablePreferences(stagedSettings)) return RestoreCheck.Corrupted
 
         File(stagingDir, "photos").mkdirs() // um backup sem fotos ainda troca a pasta atual por uma vazia
         // Só validado: o READY é gravado em [confirmStagedRestore], depois de o usuário confirmar. Se o
         // processo morrer com o diálogo aberto, o próximo início descarta este staging sem aplicar.
         File(stagingDir, VALIDATED).writeBytes(ByteArray(0)) // sempre por último
         return RestoreCheck.Ok(createdAt, manifest.appVersion)
+    }
+
+    /** As preferências restauradas precisam abrir com o serializer do DataStore, senão o app falharia ao ler. */
+    private suspend fun isParsablePreferences(file: File): Boolean = try {
+        file.inputStream().use { PreferencesFileSerializer.readFrom(it) }
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
     }
 
     private fun hasSqliteHeader(file: File): Boolean {
@@ -162,6 +192,7 @@ class BackupService(
         }
         try {
             if (opened.version > BACKUP_DB_VERSION) return RestoreCheck.NewerVersion
+            if (opened.version != BACKUP_DB_VERSION) return RestoreCheck.Corrupted
             val quick = opened.rawQuery("PRAGMA quick_check", null).use { if (it.moveToFirst()) it.getString(0) else null }
             if (quick != "ok") return RestoreCheck.Corrupted
             val hasRoomTable = opened.rawQuery(
@@ -169,6 +200,9 @@ class BackupService(
                 null,
             ).use { it.moveToFirst() }
             if (!hasRoomTable) return RestoreCheck.Corrupted
+            val hash = opened.rawQuery("SELECT identity_hash FROM room_master_table WHERE id = 42", null)
+                .use { if (it.moveToFirst()) it.getString(0) else null }
+            if (hash != ROOM_IDENTITY_HASH) return RestoreCheck.Corrupted
             return null
         } catch (e: Exception) {
             return RestoreCheck.Corrupted
@@ -200,7 +234,7 @@ class BackupService(
             val output = folder.create(tree, name)
             created = output.file
             output.stream.use { writeZip(it) }
-            pruneFolder(tree)
+            runCatching { pruneFolder(tree) }.onFailure { Log.e(TAG, "Falha ao limpar backups antigos", it) }
             true
         } catch (e: CancellationException) {
             created?.let(::deleteQuietly)
@@ -218,13 +252,11 @@ class BackupService(
         val temp = File(dir, "$name.tmp")
         return try {
             temp.outputStream().use { writeZip(it) }
-            val target = File(dir, name)
-            target.delete()
-            if (!temp.renameTo(target)) return false
-            dir.listFiles().orEmpty()
-                .filter { isBackupFileName(it.name) }
-                .map { it.name }
-                .let { names -> names.sortedDescending().drop(INTERNAL_KEEP).forEach { File(dir, it).delete() } }
+            replaceFile(temp, File(dir, name)) // sem apagar o destino antes: um mesmo minuto não perde o backup anterior
+            val names = dir.listFiles().orEmpty().map { it.name }
+            // Limpar sobras não pode transformar um backup gravado em falha.
+            runCatching { backupsToDelete(names, INTERNAL_KEEP).forEach { File(dir, it).delete() } }
+                .onFailure { Log.e(TAG, "Falha ao limpar cópias internas antigas", it) }
             true
         } catch (e: CancellationException) {
             throw e
@@ -240,11 +272,14 @@ class BackupService(
     fun latestInternalBackup(): File? =
         internalDir.listFiles().orEmpty()
             .filter { it.isFile && isBackupFileName(it.name) }
-            .maxByOrNull { it.name }
+            .maxWithOrNull(compareBy(backupNameOrder) { it.name })
 
-    /** Backup semanal na pasta escolhida. Nunca lança; falhas viram [AutoBackupResult.Failed] e ficam em Ajustes. */
-    suspend fun runAutoBackupIfDue(): AutoBackupResult = try {
-        mutex.withLock { withContext(io) { autoBackup() } }
+    /**
+     * Backup semanal na pasta escolhida. Nunca lança; falhas viram [AutoBackupResult.Failed] e ficam em Ajustes.
+     * Com [force] ignora o intervalo de 7 dias (usado ao escolher uma pasta nova, para testá-la na hora).
+     */
+    suspend fun runAutoBackupIfDue(force: Boolean = false): AutoBackupResult = try {
+        mutex.withLock { withContext(io) { autoBackup(force) } }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
@@ -252,12 +287,12 @@ class BackupService(
         AutoBackupResult.Failed(e.message ?: "erro")
     }
 
-    private suspend fun autoBackup(): AutoBackupResult {
+    private suspend fun autoBackup(force: Boolean): AutoBackupResult {
         val current = prefs.snapshot()
         val tree = current.treeUri
         if (!current.autoEnabled || tree == null) return AutoBackupResult.Skipped
         val now = clock.millis()
-        if (!isAutoBackupDue(current.lastAutoBackupAt, now)) return AutoBackupResult.Skipped
+        if (!force && !isAutoBackupDue(current.lastAutoBackupAt, now)) return AutoBackupResult.Skipped
 
         if (!folder.hasAccess(tree)) {
             val reason = context.getString(R.string.backup_error_folder_access)
