@@ -7,7 +7,7 @@ import java.util.Locale
 
 private val ptBr: Locale = Locale.forLanguageTag("pt-BR")
 
-private fun weekdayPtBr(dayOfWeek: DayOfWeek): String = when (dayOfWeek) {
+internal fun weekdayPtBr(dayOfWeek: DayOfWeek): String = when (dayOfWeek) {
     DayOfWeek.MONDAY -> "segunda"
     DayOfWeek.TUESDAY -> "terça"
     DayOfWeek.WEDNESDAY -> "quarta"

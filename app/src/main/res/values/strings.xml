@@ -423,6 +423,9 @@
 
     <!-- Brain: Integration -->
     <string name="today_for_today">Para hoje</string>
+    <string name="today_week_title">Sua semana</string>
+    <string name="today_week_mood">Humor médio: %1$s</string>
+    <string name="today_week_best_day">Melhor dia: %1$s</string>
     <string name="quick_capture_reminder">Lembrete</string>
     <string name="quick_capture_reminder_desc">Com data, horário ou repetição</string>
     <string name="quick_capture_date">Data</string>

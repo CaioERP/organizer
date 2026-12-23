@@ -83,6 +83,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import kotlin.math.roundToInt
+import com.personalorganizer.domain.insights.WeekSummary
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.common.OrganizerIconButton
@@ -119,6 +121,7 @@ fun TodayScreen(
                     watchItems = container.watchItems,
                     debts = container.debts,
                     reminderScheduler = container.reminders,
+                    dayOverview = container.dayOverview,
                 ) as T
             }
         },
@@ -315,6 +318,12 @@ fun TodayContent(
             }
         }
 
+        val week = state.week
+        if (week != null) {
+            Spacer(modifier = Modifier.height(Space.xxl))
+            WeekSummarySection(week = week)
+        }
+
         if (state.dueReminders.isNotEmpty() || state.upcomingDates.isNotEmpty()) {
             Spacer(modifier = Modifier.height(Space.xxl))
             ForTodaySection(
@@ -378,6 +387,44 @@ fun TodayContent(
                     .align(Alignment.BottomEnd)
                     .padding(end = 20.dp, bottom = Space.l),
             )
+        }
+    }
+}
+
+@Composable
+private fun WeekSummarySection(week: WeekSummary) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SectionTitle(text = stringResource(R.string.today_week_title))
+        Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            val mood = week.moodAverage
+            if (mood != null) {
+                val labels = listOf(
+                    R.string.days_legend_terrible,
+                    R.string.days_legend_bad,
+                    R.string.days_legend_normal,
+                    R.string.days_legend_good,
+                    R.string.days_legend_great,
+                )
+                val label = stringResource(labels[mood.roundToInt().coerceIn(1, 5) - 1])
+                Text(
+                    text = stringResource(R.string.today_week_mood, label),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+            Text(
+                text = stringResource(R.string.days_summary_habits, week.habitsDone, week.habitsTotal),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            val best = week.bestDay
+            if (best != null) {
+                Text(
+                    text = stringResource(R.string.today_week_best_day, weekdayPtBr(best.dayOfWeek)),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
         }
     }
 }

@@ -37,6 +37,7 @@ import com.personalorganizer.data.repo.OnThisDayKind
 import com.personalorganizer.data.repo.StreakSummary
 import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.domain.insights.WeekSummary
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.domain.model.Frequency
@@ -76,6 +77,68 @@ class TodayScreenTest {
         checkIn = Streak(0, 0, StreakUnit.DAYS),
         habits = emptyList(),
     )
+
+    private fun weekState(week: WeekSummary?) = TodayUiState(
+        today = LocalDate.of(2026, 12, 20),
+        day = DayState(LocalDate.of(2026, 12, 20), listOf(sampleCategory()), emptyMap(), completed = true, paused = false),
+        missedDays = emptyList(),
+        streaks = emptyStreaks(),
+        week = week,
+    )
+
+    private fun showWeek(week: WeekSummary?) {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = weekState(week),
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+    }
+
+    @Test
+    fun weekCard_onlyOnSunday() {
+        showWeek(
+            WeekSummary(
+                start = LocalDate.of(2026, 12, 14),
+                end = LocalDate.of(2026, 12, 20),
+                moodAverage = 4.0,
+                habitsDone = 18,
+                habitsTotal = 21,
+                bestDay = LocalDate.of(2026, 12, 16),
+            ),
+        )
+        composeRule.onNodeWithText("Sua semana").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Humor médio: Bom").assertIsDisplayed()
+        composeRule.onNodeWithText("18 de 21 hábitos").assertIsDisplayed()
+        composeRule.onNodeWithText("Melhor dia: quarta").assertIsDisplayed()
+    }
+
+    @Test
+    fun weekCard_hiddenWhenWeekIsNull() {
+        showWeek(null)
+        composeRule.onNodeWithText("Sua semana").assertDoesNotExist()
+    }
+
+    @Test
+    fun weekCard_withoutMoodShowsOnlyHabits() {
+        showWeek(
+            WeekSummary(
+                start = LocalDate.of(2026, 12, 14),
+                end = LocalDate.of(2026, 12, 20),
+                moodAverage = null,
+                habitsDone = 5,
+                habitsTotal = 9,
+                bestDay = LocalDate.of(2026, 12, 15),
+            ),
+        )
+        composeRule.onNodeWithText("Sua semana").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("5 de 9 hábitos").assertIsDisplayed()
+        composeRule.onNodeWithText("Humor médio", substring = true).assertDoesNotExist()
+    }
 
     @Test
     fun showsPreencherAgora_whenNothingAnswered() {

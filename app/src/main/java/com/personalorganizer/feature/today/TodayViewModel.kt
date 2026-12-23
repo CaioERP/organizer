@@ -7,6 +7,7 @@ import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.ReminderAction
 import com.personalorganizer.data.repo.BrainReminderRepository
 import com.personalorganizer.data.repo.CheckInRepository
+import com.personalorganizer.data.repo.DayOverviewRepository
 import com.personalorganizer.data.repo.DayState
 import com.personalorganizer.data.repo.DebtRepository
 import com.personalorganizer.data.repo.DueReminder
@@ -22,23 +23,31 @@ import com.personalorganizer.data.repo.TaskRepository
 import com.personalorganizer.data.repo.UpcomingDate
 import com.personalorganizer.data.repo.WatchRepository
 import com.personalorganizer.domain.debts.DebtDirection
+import com.personalorganizer.domain.insights.WeekDayData
+import com.personalorganizer.domain.insights.WeekSummary
+import com.personalorganizer.domain.insights.summarizeWeek
+import com.personalorganizer.domain.streak.DayMark
 import com.personalorganizer.domain.streak.Streak
 import com.personalorganizer.domain.streak.StreakUnit
 import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.feature.brain.BrainItem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 
 data class TodayUiState(
     val today: LocalDate,
@@ -49,6 +58,8 @@ data class TodayUiState(
     val dueReminders: List<DueReminder> = emptyList(),
     val upcomingDates: List<UpcomingDate> = emptyList(),
     val savedToday: List<BrainItem> = emptyList(),
+    /** Resumo de segunda a domingo; só vem preenchido quando hoje é domingo e a semana teve check-in. */
+    val week: WeekSummary? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -65,6 +76,7 @@ class TodayViewModel(
     private val watchItems: WatchRepository? = null,
     private val debts: DebtRepository? = null,
     private val reminderScheduler: ReminderScheduling? = null,
+    private val dayOverview: DayOverviewRepository? = null,
 ) : ViewModel() {
     private val refreshTrigger = MutableStateFlow(logicalDay.today() to 0L)
 
@@ -119,7 +131,7 @@ class TodayViewModel(
                 listOf(dayState, missed, streakSummary, memory)
             }
 
-            combine(baseFlow, forTodayFlow, savedFlow) { base, (due, dates), savedToday ->
+            combine(baseFlow, forTodayFlow, savedFlow, observeWeek(day)) { base, (due, dates), savedToday, week ->
                 @Suppress("UNCHECKED_CAST")
                 TodayUiState(
                     today = day,
@@ -130,6 +142,7 @@ class TodayViewModel(
                     dueReminders = due,
                     upcomingDates = dates,
                     savedToday = savedToday,
+                    week = week,
                 )
             }
         }
@@ -143,6 +156,35 @@ class TodayViewModel(
                 streaks = StreakSummary(Streak(0, 0, StreakUnit.DAYS), emptyList()),
             ),
         )
+
+    /** Semana de segunda a [day], só quando [day] é domingo. Usa só os repositórios existentes, no aparelho. */
+    private fun observeWeek(day: LocalDate): Flow<WeekSummary?> {
+        val overview = dayOverview ?: return flowOf(null)
+        if (day.dayOfWeek != DayOfWeek.SUNDAY) return flowOf(null)
+        val start = day.minusDays(6)
+        val months = listOf(YearMonth.from(start), YearMonth.from(day)).distinct()
+        val calendarFlow = combine(months.map(overview::observeMonth)) { perMonth -> perMonth.toList().flatten() }
+        return combine(calendarFlow, checkIns.observeDay(day)) { calendar, dayState ->
+            calendar to dayState.categories.filter { it.isHabit }
+        }.map { (calendar, habits) ->
+            val marks = overview.habitMarksForAll(habits, start, day)
+            val calendarByDate = calendar.associateBy { it.date }
+            val days = (0L..6L).map { offset ->
+                val date = start.plusDays(offset)
+                val dayMarks = marks.values.mapNotNull { it[date] }
+                val done = dayMarks.count { it == DayMark.DONE }
+                val calendarDay = calendarByDate[date]
+                WeekDayData(
+                    date = date,
+                    checkInDone = calendarDay?.checkInDone == true,
+                    moodLevel = calendarDay?.moodLevel,
+                    habitsDone = done,
+                    habitsTotal = done + dayMarks.count { it == DayMark.MISSED },
+                )
+            }
+            summarizeWeek(days)
+        }
+    }
 
     fun refreshToday() {
         refreshTrigger.update { (_, tick) -> logicalDay.today() to (tick + 1) }

@@ -7,9 +7,12 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.db.DayEntity
+import com.personalorganizer.data.db.EntryEntity
 import com.personalorganizer.data.db.NoteEntity
 import com.personalorganizer.data.repo.CategoryRepository
 import com.personalorganizer.data.repo.CheckInRepository
+import com.personalorganizer.data.repo.DayOverviewRepository
 import com.personalorganizer.data.repo.OnThisDayCount
 import com.personalorganizer.data.repo.OnThisDayCounter
 import com.personalorganizer.data.repo.OnThisDayRepository
@@ -19,6 +22,7 @@ import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.repo.brainOnThisDayCounter
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.domain.model.AnswerValue
+import com.personalorganizer.domain.model.appJson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,6 +48,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -199,5 +205,91 @@ class TodayViewModelTest {
         assertEquals("Moído", saved.note)
         assertTrue(saved.important)
         assertEquals(listOf("casa"), saved.tags)
+    }
+
+    private fun logicalDayAt(day: LocalDate): LogicalDay {
+        val clock = Clock.fixed(day.atTime(12, 0).atZone(sp).toInstant(), sp)
+        return LogicalDay(clock) { sp }
+    }
+
+    private suspend fun seedEntry(day: LocalDate, categoryId: Long, value: AnswerValue) {
+        val category = categories.get(categoryId)!!
+        db.entries().upsert(
+            EntryEntity(
+                epochDay = day.toEpochDay(),
+                categoryId = categoryId,
+                valueJson = appJson.encodeToString<AnswerValue>(value),
+                skipped = false,
+                ruleJson = appJson.encodeToString(category.rule()),
+                updatedAt = 1L,
+            ),
+        )
+    }
+
+    private suspend fun seedCheckIn(day: LocalDate) {
+        db.days().upsert(DayEntity(epochDay = day.toEpochDay(), checkInCompletedAt = 1L, paused = false))
+    }
+
+    private fun weekVm(today: LocalDate): TodayViewModel {
+        val ld = logicalDayAt(today)
+        val cats = CategoryRepository(db, ld)
+        val checkInsAt = CheckInRepository(db, ld, cats, settings)
+        val streaksAt = StreakRepository(db, ld, cats, settings)
+        val overview = DayOverviewRepository(db, ld, cats) { emptyList() }
+        return TodayViewModel(ld, checkInsAt, streaksAt, dayOverview = overview).also { createdVms.add(it) }
+    }
+
+    @Test
+    fun week_isNullOutsideSunday() = runBlocking {
+        settings.completeOnboarding(LocalDate.of(2026, 12, 14))
+        val vm = weekVm(LocalDate.of(2026, 12, 19))
+        val state = withTimeout(5_000) { vm.state.first { it.today == LocalDate.of(2026, 12, 19) } }
+        kotlinx.coroutines.delay(200)
+        assertNull(vm.state.value.week)
+        assertNull(state.week)
+    }
+
+    @Test
+    fun week_onSundayCoversMondayToSunday() = runBlocking {
+        val monday = LocalDate.of(2026, 12, 14)
+        settings.completeOnboarding(monday)
+        CategoryRepository(db, logicalDayAt(monday)).activateFromCatalog(listOf("humor", "agua"))
+        val humor = db.categories().getByKey("humor")!!
+        val agua = db.categories().getByKey("agua")!!
+        seedEntry(monday, humor.id, AnswerValue.Scale(4))
+        seedEntry(monday, agua.id, AnswerValue.Number(2500.0))
+        seedCheckIn(monday)
+        val wednesday = monday.plusDays(2)
+        seedEntry(wednesday, humor.id, AnswerValue.Scale(5))
+        seedEntry(wednesday, agua.id, AnswerValue.Number(500.0))
+        seedCheckIn(wednesday)
+
+        val vm = weekVm(LocalDate.of(2026, 12, 20))
+        val week = withTimeout(5_000) { vm.state.first { it.week != null } }.week
+        assertNotNull(week)
+        assertEquals(monday, week.start)
+        assertEquals(LocalDate.of(2026, 12, 20), week.end)
+        assertEquals(4.5, week.moodAverage)
+        assertEquals(wednesday, week.bestDay)
+        assertEquals(1, week.habitsDone)
+        assertEquals(6, week.habitsTotal)
+    }
+
+    @Test
+    fun week_spanningTwoMonthsReadsBoth() = runBlocking {
+        val monday = LocalDate.of(2026, 11, 30)
+        settings.completeOnboarding(monday)
+        CategoryRepository(db, logicalDayAt(monday)).activateFromCatalog(listOf("humor"))
+        val humor = db.categories().getByKey("humor")!!
+        seedEntry(monday, humor.id, AnswerValue.Scale(2))
+        seedCheckIn(monday)
+        seedEntry(LocalDate.of(2026, 12, 2), humor.id, AnswerValue.Scale(4))
+        seedCheckIn(LocalDate.of(2026, 12, 2))
+
+        val vm = weekVm(LocalDate.of(2026, 12, 6))
+        val week = withTimeout(5_000) { vm.state.first { it.week != null } }.week
+        assertNotNull(week)
+        assertEquals(monday, week.start)
+        assertEquals(3.0, week.moodAverage)
     }
 }
