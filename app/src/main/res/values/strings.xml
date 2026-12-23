@@ -134,7 +134,7 @@
 
     <!-- Notifications -->
     <string name="notif_channel_checkin_name">Lembretes do check-in</string>
-    <string name="notif_channel_checkin_desc">Lembrete diário e lembrete de resgate do check-in</string>
+    <string name="notif_channel_checkin_desc">Lembrete diário e segundo aviso do check-in</string>
     <string name="notif_daily_title">Hora do check-in</string>
     <string name="notif_daily_body">Leva 1 minuto.</string>
     <string name="notif_daily_body_streak_one">Leva 1 minuto. Sua sequência está em 1 dia.</string>
@@ -153,10 +153,18 @@
     <string name="settings_section_reminders">Lembretes</string>
     <string name="settings_daily_reminder">Lembrete diário</string>
     <string name="settings_daily_reminder_off">Lembrete diário desligado</string>
-    <string name="settings_rescue_reminder">Lembrete de resgate</string>
-    <string name="settings_rescue_reminder_desc">Uma segunda notificação se o dia não tiver sido preenchido e sua sequência estiver em risco.</string>
-    <string name="settings_rescue_time">Horário do resgate</string>
-    <string name="settings_rescue_suppressed">O lembrete diário está marcado para depois deste horário, então o resgate não vai tocar.</string>
+    <string name="settings_rescue_reminder">Segundo aviso</string>
+    <string name="settings_rescue_reminder_desc">Se o dia ainda estiver vazio, aviso de novo às %1$s.</string>
+    <string name="settings_rescue_time">Horário do segundo aviso</string>
+    <string name="settings_rescue_suppressed">O lembrete diário está marcado para depois deste horário, então o segundo aviso não vai tocar.</string>
+    <string name="settings_advanced">Avançado</string>
+    <string name="settings_weekday_sun">domingo</string>
+    <string name="settings_weekday_mon">segunda</string>
+    <string name="settings_weekday_tue">terça</string>
+    <string name="settings_weekday_wed">quarta</string>
+    <string name="settings_weekday_thu">quinta</string>
+    <string name="settings_weekday_fri">sexta</string>
+    <string name="settings_weekday_sat">sábado</string>
     <string name="settings_exact_alarm_hint">Para o lembrete tocar no minuto certo, permita alarmes exatos.</string>
     <string name="settings_exact_alarm_action">Permitir</string>
     <string name="settings_notif_permission_missing">As notificações estão desligadas para este app.</string>
@@ -171,7 +179,6 @@
     <string name="settings_theme_dark">Escuro</string>
     <string name="settings_section_updates">Atualizações</string>
     <string name="settings_updates_coming_soon">Disponível em breve</string>
-    <string name="settings_update_current_version">Versão atual %1$s</string>
     <string name="settings_update_check">Verificar atualizações</string>
     <string name="settings_update_checking">Verificando…</string>
     <string name="settings_update_up_to_date">Você está na versão mais recente.</string>

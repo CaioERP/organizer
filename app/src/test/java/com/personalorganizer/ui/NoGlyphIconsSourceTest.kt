@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 
 /** Ícones são vetores de `OrganizerIcons`; nenhum glifo de texto faz papel de ícone. */
 class NoGlyphIconsSourceTest {
-    private val glyphLiteral = Regex("\"(←|‹|›|✕|×|⋮|⋯|⚙|⏭|⏰|✓|○|\\+)\"")
+    private val glyphLiteral = Regex("\"(←|‹|›|✕|×|⋮|⋯|⚙|⏭|⏰|✓|○|▾|▸|★|☰|→|\\+)\"")
 
     @Test
     fun noGlyphIconsInFeatureOrUiSources() {

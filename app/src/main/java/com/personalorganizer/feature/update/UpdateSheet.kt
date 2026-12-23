@@ -38,7 +38,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
-import com.personalorganizer.BuildConfig
 import com.personalorganizer.R
 import com.personalorganizer.update.ReleaseInfo
 import com.personalorganizer.ui.theme.Space
@@ -268,8 +267,8 @@ fun UpdateSheetContent(
 }
 
 @Composable
-fun UpdateSettingsSection(container: AppContainer) {
-    val vm: UpdateSettingsViewModel = viewModel(
+private fun rememberUpdateSettingsViewModel(container: AppContainer): UpdateSettingsViewModel =
+    viewModel(
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -280,110 +279,59 @@ fun UpdateSettingsSection(container: AppContainer) {
             }
         },
     )
+
+/** Botão "Verificar atualizações", o resultado da checagem e a folha com as notas da versão. */
+@Composable
+fun UpdateSettingsSection(container: AppContainer) {
+    val vm = rememberUpdateSettingsViewModel(container)
     val state by vm.state.collectAsState()
-    var tokenInput by remember { mutableStateOf("") }
     var sheetRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+    Column(
         modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Space.s),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(Space.s),
+        OutlinedButton(
+            onClick = vm::checkNow,
+            enabled = !state.checking,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = stringResource(R.string.settings_update_current_version, BuildConfig.VERSION_NAME),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-
-            OutlinedButton(
-                onClick = vm::checkNow,
-                enabled = !state.checking,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = if (state.checking) {
-                        stringResource(R.string.settings_update_checking)
-                    } else {
-                        stringResource(R.string.settings_update_check)
-                    },
-                )
-            }
-
-            when (val status = state.status) {
-                CheckStatus.Idle, CheckStatus.Checking -> Unit
-                is CheckStatus.Available -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.update_available_banner, status.release.version),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = { sheetRelease = status.release }) {
-                            Text(stringResource(R.string.update_see_notes))
-                        }
-                    }
-                }
-                CheckStatus.UpToDate -> StatusText(stringResource(R.string.settings_update_up_to_date))
-                CheckStatus.Offline -> StatusText(stringResource(R.string.settings_update_offline))
-                CheckStatus.NotFound -> StatusText(stringResource(R.string.settings_update_not_found))
-                CheckStatus.Unauthorized -> StatusText(stringResource(R.string.settings_update_unauthorized))
-                CheckStatus.RateLimited -> StatusText(stringResource(R.string.settings_update_rate_limit))
-                CheckStatus.NotConfigured -> StatusText(stringResource(R.string.settings_update_not_configured))
-                CheckStatus.Failed -> StatusText(stringResource(R.string.settings_update_failed))
-            }
-
-            OutlinedTextField(
-                value = tokenInput,
-                onValueChange = { tokenInput = it },
-                label = { Text(stringResource(R.string.settings_update_token_label)) },
-                placeholder = if (state.hasToken) {
-                    { Text("•••••••• (${stringResource(R.string.settings_update_token_saved)})") }
+                text = if (state.checking) {
+                    stringResource(R.string.settings_update_checking)
                 } else {
-                    null
+                    stringResource(R.string.settings_update_check)
                 },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
             )
+        }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(
-                    onClick = {
-                        vm.saveToken(tokenInput)
-                        tokenInput = ""
-                    },
-                    enabled = tokenInput.isNotBlank(),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.weight(1f),
+        when (val status = state.status) {
+            CheckStatus.Idle, CheckStatus.Checking -> Unit
+            is CheckStatus.Available -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.settings_update_token_save))
-                }
-                if (state.hasToken) {
-                    OutlinedButton(
-                        onClick = {
-                            vm.clearToken()
-                            tokenInput = ""
-                        },
-                        shape = MaterialTheme.shapes.medium,
+                    Text(
+                        text = stringResource(R.string.update_available_banner, status.release.version),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.settings_update_token_remove))
+                    )
+                    TextButton(onClick = { sheetRelease = status.release }) {
+                        Text(stringResource(R.string.update_see_notes))
                     }
                 }
             }
+            CheckStatus.UpToDate -> StatusText(stringResource(R.string.settings_update_up_to_date))
+            CheckStatus.Offline -> StatusText(stringResource(R.string.settings_update_offline))
+            CheckStatus.NotFound -> StatusText(stringResource(R.string.settings_update_not_found))
+            CheckStatus.Unauthorized -> StatusText(stringResource(R.string.settings_update_unauthorized))
+            CheckStatus.RateLimited -> StatusText(stringResource(R.string.settings_update_rate_limit))
+            CheckStatus.NotConfigured -> StatusText(stringResource(R.string.settings_update_not_configured))
+            CheckStatus.Failed -> StatusText(stringResource(R.string.settings_update_failed))
         }
     }
 
@@ -394,6 +342,62 @@ fun UpdateSettingsSection(container: AppContainer) {
             container = container,
             onDismiss = { sheetRelease = null },
         )
+    }
+}
+
+/** Token do GitHub (só para repositório privado): fica na seção "Avançado" de Ajustes. */
+@Composable
+fun UpdateTokenSection(container: AppContainer) {
+    val vm = rememberUpdateSettingsViewModel(container)
+    val state by vm.state.collectAsState()
+    var tokenInput by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Space.s),
+    ) {
+        OutlinedTextField(
+            value = tokenInput,
+            onValueChange = { tokenInput = it },
+            label = { Text(stringResource(R.string.settings_update_token_label)) },
+            placeholder = if (state.hasToken) {
+                { Text("•••••••• (${stringResource(R.string.settings_update_token_saved)})") }
+            } else {
+                null
+            },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
+            Button(
+                onClick = {
+                    vm.saveToken(tokenInput)
+                    tokenInput = ""
+                },
+                enabled = tokenInput.isNotBlank(),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.settings_update_token_save))
+            }
+            if (state.hasToken) {
+                OutlinedButton(
+                    onClick = {
+                        vm.clearToken()
+                        tokenInput = ""
+                    },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.settings_update_token_remove))
+                }
+            }
+        }
     }
 }
 

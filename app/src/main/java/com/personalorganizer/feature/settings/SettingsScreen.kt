@@ -4,10 +4,23 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings as AndroidSettings
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Icon
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import com.personalorganizer.feature.update.UpdateTokenSection
+import com.personalorganizer.ui.common.ListItemRow
+import com.personalorganizer.ui.common.SectionTitle
+import com.personalorganizer.ui.common.SegmentedControl
+import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.ui.theme.organizerColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,14 +33,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,14 +75,14 @@ import java.util.Locale
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.common.OrganizerIconButton
 
-private val weekDaysSundayFirst: List<Pair<DayOfWeek, String>> = listOf(
-    DayOfWeek.SUNDAY to "D",
-    DayOfWeek.MONDAY to "S",
-    DayOfWeek.TUESDAY to "T",
-    DayOfWeek.WEDNESDAY to "Q",
-    DayOfWeek.THURSDAY to "Q",
-    DayOfWeek.FRIDAY to "S",
-    DayOfWeek.SATURDAY to "S",
+private val weekDaysSundayFirst: List<Triple<DayOfWeek, String, Int>> = listOf(
+    Triple(DayOfWeek.SUNDAY, "D", R.string.settings_weekday_sun),
+    Triple(DayOfWeek.MONDAY, "S", R.string.settings_weekday_mon),
+    Triple(DayOfWeek.TUESDAY, "T", R.string.settings_weekday_tue),
+    Triple(DayOfWeek.WEDNESDAY, "Q", R.string.settings_weekday_wed),
+    Triple(DayOfWeek.THURSDAY, "Q", R.string.settings_weekday_thu),
+    Triple(DayOfWeek.FRIDAY, "S", R.string.settings_weekday_fri),
+    Triple(DayOfWeek.SATURDAY, "S", R.string.settings_weekday_sat),
 )
 
 @Composable
@@ -136,6 +146,7 @@ fun SettingsScreen(
             }
         },
         updatesSection = updatesSection ?: { UpdateSettingsSection(container = container) },
+        advancedSection = { UpdateTokenSection(container = container) },
     )
 }
 
@@ -151,10 +162,13 @@ fun SettingsContent(
     onOpenNotificationSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     updatesSection: (@Composable () -> Unit)? = null,
+    advancedSection: (@Composable () -> Unit)? = null,
     onSetUserName: (String) -> Unit = {},
 ) {
     var editingDailyTime by remember { mutableStateOf(false) }
     var editingRescueTime by remember { mutableStateOf(false) }
+    var advancedExpanded by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.organizerColors
 
     Column(
         modifier = Modifier
@@ -162,11 +176,11 @@ fun SettingsContent(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = Space.screen, vertical = Space.l),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.m),
         ) {
             if (onBack != null) {
                 OrganizerIconButton(
@@ -182,7 +196,7 @@ fun SettingsContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(Space.l))
 
         val savedName = state.settings.userName
         var name by remember { mutableStateOf(savedName.orEmpty()) }
@@ -201,317 +215,204 @@ fun SettingsContent(
             label = { Text(stringResource(R.string.settings_name_label)) },
             supportingText = { Text(stringResource(R.string.settings_name_hint)) },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(Space.xl))
 
         // Reminders
-        SectionLabel(stringResource(R.string.settings_section_reminders))
-        Spacer(modifier = Modifier.height(8.dp))
+        SectionTitle(stringResource(R.string.settings_section_reminders))
 
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                if (!state.notificationsAllowed) {
-                    Text(
-                        text = stringResource(R.string.settings_notif_permission_missing),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = onOpenNotificationSettings,
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(stringResource(R.string.settings_notif_permission_action))
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-
-                // Daily reminder
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { editingDailyTime = true }
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.settings_daily_reminder),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        if (state.settings.reminderDays.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.settings_daily_reminder_off),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Text(
-                        text = formatTime(state.settings.reminderTime),
-                        style = MaterialTheme.typography.titleMedium.merge(OrganizerTextStyles.numeric),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    weekDaysSundayFirst.forEach { (dayOfWeek, label) ->
-                        val selected = dayOfWeek in state.settings.reminderDays
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                )
-                                .border(
-                                    width = 1.5.dp,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                    shape = CircleShape,
-                                )
-                                .clickable {
-                                    val updated = if (selected) {
-                                        state.settings.reminderDays - dayOfWeek
-                                    } else {
-                                        state.settings.reminderDays + dayOfWeek
-                                    }
-                                    onSetReminder(state.settings.reminderTime, updated)
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onBackground
-                                },
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Rescue reminder
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.settings_rescue_reminder),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_rescue_reminder_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = state.settings.rescueEnabled,
-                        onCheckedChange = { enabled ->
-                            onSetRescue(enabled, state.settings.rescueTime)
-                        },
-                    )
-                }
-
-                if (state.settings.rescueEnabled) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { editingRescueTime = true }
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_rescue_time),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = formatTime(state.settings.rescueTime),
-                            style = MaterialTheme.typography.titleMedium.merge(OrganizerTextStyles.numeric),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    if (state.rescueSuppressed) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.settings_rescue_suppressed),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                if (!state.exactAlarmAllowed) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = stringResource(R.string.settings_exact_alarm_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = onOpenExactAlarmSettings) {
-                        Text(stringResource(R.string.settings_exact_alarm_action))
-                    }
-                }
+        if (!state.notificationsAllowed) {
+            Text(
+                text = stringResource(R.string.settings_notif_permission_missing),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Spacer(modifier = Modifier.height(Space.s))
+            OutlinedButton(
+                onClick = onOpenNotificationSettings,
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Text(stringResource(R.string.settings_notif_permission_action))
             }
+            Spacer(modifier = Modifier.height(Space.m))
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        // Daily reminder: the whole row opens the time picker.
+        ListItemRow(
+            icon = OrganizerIcons.Reminder,
+            title = stringResource(R.string.settings_daily_reminder),
+            supporting = if (state.settings.reminderDays.isEmpty()) {
+                stringResource(R.string.settings_daily_reminder_off)
+            } else {
+                null
+            },
+            onClick = { editingDailyTime = true },
+            trailing = { TimeChip(state.settings.reminderTime) },
+        )
 
-        // Categories
-        SectionLabel(stringResource(R.string.settings_section_categories))
-        Spacer(modifier = Modifier.height(8.dp))
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenCategories),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_manage_categories),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = if (state.activeCategoryCount == 1) {
-                            stringResource(R.string.settings_active_categories_count_one)
-                        } else {
-                            stringResource(R.string.settings_active_categories_count, state.activeCategoryCount)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        Spacer(modifier = Modifier.height(Space.s))
+
+        WeekdayToggles(
+            selectedDays = state.settings.reminderDays,
+            onToggle = { dayOfWeek, selected ->
+                val updated = if (selected) {
+                    state.settings.reminderDays - dayOfWeek
+                } else {
+                    state.settings.reminderDays + dayOfWeek
                 }
+                onSetReminder(state.settings.reminderTime, updated)
+            },
+        )
+
+        Spacer(modifier = Modifier.height(Space.s))
+        HorizontalDivider(color = colors.line)
+
+        // Second notice (formerly "rescue reminder")
+        ListItemRow(
+            icon = OrganizerIcons.Reminder,
+            title = stringResource(R.string.settings_rescue_reminder),
+            supporting = stringResource(
+                R.string.settings_rescue_reminder_desc,
+                formatTime(state.settings.rescueTime),
+            ),
+            trailing = {
+                Switch(
+                    checked = state.settings.rescueEnabled,
+                    onCheckedChange = { enabled ->
+                        onSetRescue(enabled, state.settings.rescueTime)
+                    },
+                )
+            },
+        )
+
+        if (state.settings.rescueEnabled) {
+            ListItemRow(
+                icon = OrganizerIcons.Clock,
+                title = stringResource(R.string.settings_rescue_time),
+                onClick = { editingRescueTime = true },
+                trailing = { TimeChip(state.settings.rescueTime) },
+            )
+            if (state.rescueSuppressed) {
                 Text(
-                    text = "→",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = stringResource(R.string.settings_rescue_suppressed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.soft,
+                    modifier = Modifier.padding(bottom = Space.s),
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
-
-        // Appearance
-        SectionLabel(stringResource(R.string.settings_section_appearance))
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ThemeOption(
-                label = stringResource(R.string.settings_theme_system),
-                selected = state.settings.theme == ThemeMode.SYSTEM,
-                onClick = { onSetTheme(ThemeMode.SYSTEM) },
-                modifier = Modifier.weight(1f),
+        if (!state.exactAlarmAllowed) {
+            HorizontalDivider(color = colors.line)
+            Spacer(modifier = Modifier.height(Space.m))
+            Text(
+                text = stringResource(R.string.settings_exact_alarm_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.soft,
             )
-            ThemeOption(
-                label = stringResource(R.string.settings_theme_light),
-                selected = state.settings.theme == ThemeMode.LIGHT,
-                onClick = { onSetTheme(ThemeMode.LIGHT) },
-                modifier = Modifier.weight(1f),
-            )
-            ThemeOption(
-                label = stringResource(R.string.settings_theme_dark),
-                selected = state.settings.theme == ThemeMode.DARK,
-                onClick = { onSetTheme(ThemeMode.DARK) },
-                modifier = Modifier.weight(1f),
-            )
+            TextButton(onClick = onOpenExactAlarmSettings) {
+                Text(stringResource(R.string.settings_exact_alarm_action))
+            }
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(Space.xl))
+
+        // Categories
+        SectionTitle(stringResource(R.string.settings_section_categories))
+        ListItemRow(
+            icon = OrganizerIcons.List,
+            title = stringResource(R.string.settings_manage_categories),
+            supporting = if (state.activeCategoryCount == 1) {
+                stringResource(R.string.settings_active_categories_count_one)
+            } else {
+                stringResource(R.string.settings_active_categories_count, state.activeCategoryCount)
+            },
+            onClick = onOpenCategories,
+            trailing = {
+                Icon(
+                    imageVector = OrganizerIcons.Next,
+                    contentDescription = null,
+                    tint = colors.soft,
+                    modifier = Modifier.size(24.dp),
+                )
+            },
+        )
+
+        Spacer(modifier = Modifier.height(Space.xl))
+
+        // Appearance
+        SectionTitle(stringResource(R.string.settings_section_appearance))
+        val themeLabels = mapOf(
+            ThemeMode.SYSTEM to stringResource(R.string.settings_theme_system),
+            ThemeMode.LIGHT to stringResource(R.string.settings_theme_light),
+            ThemeMode.DARK to stringResource(R.string.settings_theme_dark),
+        )
+        SegmentedControl(
+            options = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK),
+            selected = state.settings.theme,
+            label = { themeLabels.getValue(it) },
+            onSelect = onSetTheme,
+        )
+
+        Spacer(modifier = Modifier.height(Space.xl))
 
         // Updates
-        SectionLabel(stringResource(R.string.settings_section_updates))
-        Spacer(modifier = Modifier.height(8.dp))
+        SectionTitle(stringResource(R.string.settings_section_updates))
         if (updatesSection != null) {
             updatesSection()
         } else {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_updates_coming_soon),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp),
-                )
-            }
+            Text(
+                text = stringResource(R.string.settings_updates_coming_soon),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.soft,
+            )
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(Space.xl))
 
         // About
-        SectionLabel(stringResource(R.string.settings_section_about))
-        Spacer(modifier = Modifier.height(8.dp))
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onBackground,
+        SectionTitle(stringResource(R.string.settings_section_about))
+        Text(
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = stringResource(R.string.settings_about_offline),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.soft,
+        )
+
+        Spacer(modifier = Modifier.height(Space.xl))
+
+        // Advanced (collapsed): version and GitHub token
+        ListItemRow(
+            icon = OrganizerIcons.Settings,
+            title = stringResource(R.string.settings_advanced),
+            onClick = { advancedExpanded = !advancedExpanded },
+            trailing = {
+                Icon(
+                    imageVector = if (advancedExpanded) OrganizerIcons.ExpandMore else OrganizerIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = colors.soft,
+                    modifier = Modifier.size(24.dp),
                 )
-                Text(
-                    text = stringResource(R.string.settings_version_value, versionName),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = stringResource(R.string.settings_about_offline),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            },
+        )
+        if (advancedExpanded) {
+            Text(
+                text = stringResource(R.string.settings_version_value, versionName),
+                style = MaterialTheme.typography.bodyMedium.merge(OrganizerTextStyles.numeric),
+                color = colors.soft,
+                modifier = Modifier.padding(vertical = Space.s),
+            )
+            advancedSection?.invoke()
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(Space.xl))
     }
 
     if (editingDailyTime) {
@@ -539,44 +440,82 @@ fun SettingsContent(
     }
 }
 
+/** Horário num chip: dá a ideia de que dá para tocar. A linha inteira é que abre o seletor. */
 @Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+private fun TimeChip(time: LocalTime) {
+    val colors = MaterialTheme.organizerColors
+    Row(
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .background(colors.surfaceHigh)
+            .padding(horizontal = Space.m, vertical = Space.s),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = OrganizerIcons.Clock,
+            contentDescription = null,
+            tint = colors.soft,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = formatTime(time),
+            style = MaterialTheme.typography.titleMedium.merge(OrganizerTextStyles.numeric),
+            color = colors.ink,
+        )
+    }
 }
 
+/** Dias da semana: 40 dp visíveis dentro de um alvo de 48 dp. */
 @Composable
-private fun ThemeOption(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun WeekdayToggles(
+    selectedDays: Set<DayOfWeek>,
+    onToggle: (DayOfWeek, Boolean) -> Unit,
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        border = BorderStroke(
-            width = 1.5.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-        ),
-        modifier = modifier.clickable(onClick = onClick),
+    val colors = MaterialTheme.organizerColors
+    val names = weekDaysSundayFirst.map { (_, _, nameRes) -> stringResource(nameRes) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            // Sete alvos de 48 dp pedem 336 dp: a fileira avança 8 dp sobre a margem de cada lado.
+            .layout { measurable, constraints ->
+                val extra = 8.dp.roundToPx() * 2
+                val width = constraints.maxWidth + extra
+                val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
+            },
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Box(
-            modifier = Modifier.padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onBackground
-                },
-            )
+        weekDaysSundayFirst.forEachIndexed { index, (dayOfWeek, letter, _) ->
+            val selected = dayOfWeek in selectedDays
+            val shape = MaterialTheme.shapes.small
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .semantics { contentDescription = names[index] }
+                    .toggleable(
+                        value = selected,
+                        role = Role.Checkbox,
+                        onValueChange = { onToggle(dayOfWeek, selected) },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(shape)
+                        .background(if (selected) colors.action.copy(alpha = 0.16f) else Color.Transparent)
+                        .border(1.dp, if (selected) colors.action else colors.line, shape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = letter,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) colors.action else colors.ink,
+                    )
+                }
+            }
         }
     }
 }

@@ -1,6 +1,13 @@
 package com.personalorganizer.feature.settings
 
+import androidx.compose.material3.Text
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -13,6 +20,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsScreenTest {
@@ -23,6 +31,7 @@ class SettingsScreenTest {
         state: SettingsUiState,
         onBack: (() -> Unit)? = {},
         onSetUserName: (String) -> Unit = {},
+        advancedSection: (@androidx.compose.runtime.Composable () -> Unit)? = null,
     ) {
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
@@ -37,6 +46,7 @@ class SettingsScreenTest {
                     onSetTheme = {},
                     onOpenNotificationSettings = {},
                     onOpenExactAlarmSettings = {},
+                    advancedSection = advancedSection,
                 )
             }
         }
@@ -99,6 +109,53 @@ class SettingsScreenTest {
         composeRule.onNodeWithText("Lembrete diário desligado").assertIsDisplayed()
     }
 
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun weekdayToggles_are48dp() {
+        render(
+            SettingsUiState(
+                settings = Settings(onboardingDone = true, reminderDays = setOf(java.time.DayOfWeek.MONDAY)),
+            ),
+        )
+        listOf("domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado").forEach { name ->
+            composeRule.onNodeWithContentDescription(name)
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .assert(isToggleable())
+        }
+    }
+
+    @Test
+    fun timeRow_wholeRowOpensPicker() {
+        render(SettingsUiState(settings = Settings(onboardingDone = true)))
+        composeRule.onNodeWithText("Lembrete diário").performScrollTo().performClick()
+        composeRule.onNodeWithText("Salvar").assertIsDisplayed()
+    }
+
+    @Test
+    fun secondReminder_renamed() {
+        render(SettingsUiState(settings = Settings(onboardingDone = true)))
+        composeRule.onNodeWithText("Segundo aviso").performScrollTo().assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Se o dia ainda estiver vazio, aviso de novo às 22:30.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Lembrete de resgate").assertDoesNotExist()
+    }
+
+    @Test
+    fun advancedSection_collapsedByDefault() {
+        render(
+            SettingsUiState(settings = Settings(onboardingDone = true)),
+            advancedSection = { Text("Token do GitHub (só para repositório privado)") },
+        )
+        composeRule.onNodeWithText("Token do GitHub (só para repositório privado)").assertDoesNotExist()
+        composeRule.onNodeWithText("Versão 0.1.0").assertDoesNotExist()
+        composeRule.onNodeWithText("Avançado").performScrollTo().performClick()
+        composeRule.onNodeWithText("Token do GitHub (só para repositório privado)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Versão 0.1.0").performScrollTo().assertIsDisplayed()
+    }
 
     @Test
     fun withoutOnBack_noBackArrow() {
