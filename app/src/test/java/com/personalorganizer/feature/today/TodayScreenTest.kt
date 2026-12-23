@@ -376,4 +376,51 @@ class TodayScreenTest {
             container.db.close()
         }
     }
+
+
+    @Test
+    fun title_showsGreetingWhenUserNameSet() {
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                    userName = "Ana",
+                )
+            }
+        }
+        composeRule.onNodeWithText("Olá, Ana").assertIsDisplayed()
+        composeRule.onNodeWithText("Hoje").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Ajustes").assertDoesNotExist()
+    }
+
+    @Test
+    fun title_showsHojeWithoutUserName() {
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                    userName = null,
+                )
+            }
+        }
+        composeRule.onNodeWithText("Hoje").assertIsDisplayed()
+    }
 }

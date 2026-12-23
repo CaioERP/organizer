@@ -131,6 +131,7 @@ private enum class BottomTab(val route: Any, val labelRes: Int) {
     DAYS(DaysRoute, R.string.tab_days),
     BRAIN(BrainRoute, R.string.tab_brain),
     PROGRESS(ProgressRoute, R.string.tab_progress),
+    SETTINGS(SettingsRoute, R.string.tab_settings),
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -157,7 +158,8 @@ fun AppNav(
         destination.hasRoute<TodayRoute>() ||
             destination.hasRoute<DaysRoute>() ||
             destination.hasRoute<BrainRoute>() ||
-            destination.hasRoute<ProgressRoute>()
+            destination.hasRoute<ProgressRoute>() ||
+            destination.hasRoute<SettingsRoute>()
         )
 
     LaunchedEffect(pendingDeepLink, loadedSettings.onboardingDone) {
@@ -245,6 +247,7 @@ fun AppNav(
                         destination.hasRoute<DaysRoute>() -> BottomTab.DAYS
                         destination.hasRoute<BrainRoute>() -> BottomTab.BRAIN
                         destination.hasRoute<ProgressRoute>() -> BottomTab.PROGRESS
+                        destination.hasRoute<SettingsRoute>() -> BottomTab.SETTINGS
                         else -> BottomTab.TODAY
                     },
                     onSelect = { tab ->
@@ -289,9 +292,6 @@ fun AppNav(
                     },
                     onOpenCategories = {
                         navController.navigate(CategoriesRoute)
-                    },
-                    onOpenSettings = {
-                        navController.navigate(SettingsRoute)
                     },
                     onOpenDay = { day ->
                         navController.navigate(DayRoute(day.toEpochDay()))
@@ -404,7 +404,7 @@ fun AppNav(
             composable<SettingsRoute> {
                 SettingsScreen(
                     container = container,
-                    onBack = { navController.popBackStack() },
+                    onBack = null,
                     onOpenCategories = { navController.navigate(CategoriesRoute) },
                 )
             }
@@ -516,7 +516,7 @@ private fun OrganizerBottomBar(
                     Column(
                         modifier = Modifier
                             .clickable { onSelect(tab) }
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
@@ -577,6 +577,14 @@ private fun TabIcon(tab: BottomTab, tint: Color) {
                 drawLine(tint, Offset(w * 0.43f, h * 0.80f), Offset(w * 0.43f, h * 0.22f), stroke.width, StrokeCap.Round)
                 drawLine(tint, Offset(w * 0.68f, h * 0.80f), Offset(w * 0.68f, h * 0.54f), stroke.width, StrokeCap.Round)
                 drawLine(tint, Offset(w * 0.10f, h * 0.80f), Offset(w * 0.90f, h * 0.80f), stroke.width, StrokeCap.Round)
+            }
+            BottomTab.SETTINGS -> {
+                val ys = listOf(0.24f, 0.50f, 0.76f)
+                val xs = listOf(0.66f, 0.34f, 0.60f)
+                ys.forEachIndexed { i, y ->
+                    drawLine(tint, Offset(w * 0.12f, h * y), Offset(w * 0.88f, h * y), stroke.width, StrokeCap.Round)
+                    drawCircle(color = tint, radius = w * 0.10f, center = Offset(w * xs[i], h * y))
+                }
             }
         }
     }

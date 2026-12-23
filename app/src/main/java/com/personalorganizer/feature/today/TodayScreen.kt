@@ -87,7 +87,6 @@ fun TodayScreen(
     container: AppContainer,
     onOpenCheckIn: (LocalDate) -> Unit,
     onOpenCategories: () -> Unit,
-    onOpenSettings: () -> Unit = {},
     onOpenDay: (LocalDate) -> Unit = {},
     onNewNote: () -> Unit = {},
     onNewLink: () -> Unit = {},
@@ -122,6 +121,7 @@ fun TodayScreen(
         vm.refreshToday()
     }
     val state by vm.state.collectAsState()
+    val settings by container.settings.settings.collectAsState(initial = null)
     val availableUpdate by container.updates.available.collectAsState()
     var showUpdateSheet by remember { mutableStateOf(false) }
     val allTags by container.tags.observeAll().collectAsState(initial = emptyList())
@@ -138,7 +138,7 @@ fun TodayScreen(
         onSeeUpdateNotes = { showUpdateSheet = true },
         onOpenCheckIn = onOpenCheckIn,
         onOpenCategories = onOpenCategories,
-        onOpenSettings = onOpenSettings,
+        userName = settings?.userName,
         onOpenDay = onOpenDay,
         onSetPaused = vm::setPaused,
         onQuickAdd = { showQuickCapture = true },
@@ -227,7 +227,7 @@ fun TodayContent(
     onOpenCheckIn: (LocalDate) -> Unit,
     onOpenCategories: () -> Unit,
     onSetPaused: (Boolean) -> Unit,
-    onOpenSettings: () -> Unit = {},
+    userName: String? = null,
     onOpenDay: (LocalDate) -> Unit = {},
     onQuickAdd: (() -> Unit)? = null,
     onOpenNote: (Long) -> Unit = {},
@@ -237,8 +237,6 @@ fun TodayContent(
     availableUpdateVersion: String? = null,
     onSeeUpdateNotes: () -> Unit = {},
 ) {
-    val settingsCd = stringResource(R.string.today_settings_cd)
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -251,29 +249,18 @@ fun TodayContent(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 84.dp),
         ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = formatLongDate(state.today),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = "⚙",
-                fontSize = 20.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .semantics { contentDescription = settingsCd }
-                    .clickable(onClick = onOpenSettings)
-                    .padding(6.dp),
-            )
-        }
+        Text(
+            text = formatLongDate(state.today),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         Text(
-            text = stringResource(R.string.today_title),
+            text = if (userName != null) {
+                stringResource(R.string.today_greeting, userName)
+            } else {
+                stringResource(R.string.today_title)
+            },
             style = MaterialTheme.typography.headlineLarge,
             color = MaterialTheme.colorScheme.onBackground,
         )

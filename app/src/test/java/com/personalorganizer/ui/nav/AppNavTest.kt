@@ -1,6 +1,7 @@
 package com.personalorganizer.ui.nav
 
 import android.content.Context
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -190,7 +191,7 @@ class AppNavTest {
     }
 
     @Test
-    fun todayGear_opensSettings() {
+    fun bottomBar_hasFiveTabs_andSettingsTabOpensSettings() {
         runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
@@ -198,9 +199,17 @@ class AppNavTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("Ajustes").performClick()
+        listOf("Hoje", "Dias", "Cérebro", "Progresso", "Ajustes").forEach {
+            composeRule.onAllNodesWithText(it).onFirst().assertIsDisplayed()
+        }
+        composeRule.onNodeWithContentDescription("Ajustes").assertDoesNotExist()
+        composeRule.onAllNodesWithText("Ajustes").assertCountEquals(1)
+        composeRule.onNodeWithText("Ajustes").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Ajustes").assertIsDisplayed()
+        // tab label + screen title
+        composeRule.onAllNodesWithText("Ajustes").assertCountEquals(2)
+        composeRule.onNodeWithText("Seu nome").assertIsDisplayed()
+        composeRule.onNodeWithText("←").assertDoesNotExist()
     }
 
     @Test

@@ -92,6 +92,12 @@ class SettingsViewModel(
         persistAndReschedule { settingsRepo.setRescue(enabled, time) }
     }
 
+    fun setUserName(name: String) {
+        viewModelScope.launch {
+            withContext(NonCancellable) { settingsRepo.setUserName(name) }
+        }
+    }
+
     fun setTheme(mode: ThemeMode) {
         persistAndReschedule { settingsRepo.setTheme(mode) }
     }

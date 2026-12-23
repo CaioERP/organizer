@@ -29,7 +29,10 @@ data class Settings(
     val rescueTime: LocalTime = LocalTime.of(22, 30),
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val lastUpdateCheckAt: Long? = null,
+    val userName: String? = null,
 )
+
+const val USER_NAME_MAX_CHARS = 40
 
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     private object Keys {
@@ -41,6 +44,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val RESCUE_MINUTES = intPreferencesKey("rescue_minutes")
         val THEME = stringPreferencesKey("theme")
         val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
+        val USER_NAME = stringPreferencesKey("user_name")
     }
 
     val settings: Flow<Settings> = dataStore.data.map { prefs ->
@@ -57,6 +61,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM
         val lastUpdateCheckAt = prefs[Keys.LAST_UPDATE_CHECK_AT]
+        val userName = prefs[Keys.USER_NAME]?.trim()?.takeIf { it.isNotEmpty() }
 
         Settings(
             onboardingDone = onboardingDone,
@@ -67,6 +72,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             rescueTime = LocalTime.of(rescueMinutes / 60, rescueMinutes % 60),
             theme = theme,
             lastUpdateCheckAt = lastUpdateCheckAt,
+            userName = userName,
         )
     }
 
@@ -102,6 +108,17 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setLastUpdateCheckAt(epochMillis: Long) {
         dataStore.edit { prefs ->
             prefs[Keys.LAST_UPDATE_CHECK_AT] = epochMillis
+        }
+    }
+
+    suspend fun setUserName(name: String) {
+        val cleaned = name.trim().take(USER_NAME_MAX_CHARS).trim()
+        dataStore.edit { prefs ->
+            if (cleaned.isEmpty()) {
+                prefs.remove(Keys.USER_NAME)
+            } else {
+                prefs[Keys.USER_NAME] = cleaned
+            }
         }
     }
 }

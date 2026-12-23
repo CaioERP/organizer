@@ -7,6 +7,7 @@
     <string name="tab_days">Dias</string>
     <string name="tab_brain">Cérebro</string>
     <string name="tab_progress">Progresso</string>
+    <string name="tab_settings">Ajustes</string>
     <string name="coming_soon">Em breve</string>
 
     <!-- Onboarding -->
@@ -43,7 +44,7 @@
 
     <!-- Today -->
     <string name="today_title">Hoje</string>
-    <string name="today_settings_cd">Ajustes</string>
+    <string name="today_greeting">Olá, %1$s</string>
     <string name="today_checkin_card_title">Check-in do dia</string>
     <string name="today_fill_now">Preencher agora</string>
     <string name="today_continue">Continuar</string>
@@ -131,6 +132,8 @@
 
     <!-- Settings -->
     <string name="settings_title">Ajustes</string>
+    <string name="settings_name_label">Seu nome</string>
+    <string name="settings_name_hint">Aparece na tela Hoje</string>
     <string name="settings_section_reminders">Lembretes</string>
     <string name="settings_daily_reminder">Lembrete diário</string>
     <string name="settings_daily_reminder_off">Lembrete diário desligado</string>

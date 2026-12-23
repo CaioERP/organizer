@@ -33,7 +33,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import com.personalorganizer.data.settings.USER_NAME_MAX_CHARS
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,7 +75,7 @@ private val weekDaysSundayFirst: List<Pair<DayOfWeek, String>> = listOf(
 @Composable
 fun SettingsScreen(
     container: AppContainer,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onOpenCategories: () -> Unit,
     updatesSection: (@Composable () -> Unit)? = null,
 ) {
@@ -102,6 +105,7 @@ fun SettingsScreen(
         state = state,
         versionName = BuildConfig.VERSION_NAME,
         onBack = onBack,
+        onSetUserName = vm::setUserName,
         onOpenCategories = onOpenCategories,
         onSetReminder = vm::setReminder,
         onSetRescue = vm::setRescue,
@@ -136,7 +140,7 @@ fun SettingsScreen(
 fun SettingsContent(
     state: SettingsUiState,
     versionName: String,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onOpenCategories: () -> Unit,
     onSetReminder: (LocalTime, Set<DayOfWeek>) -> Unit,
     onSetRescue: (Boolean, LocalTime) -> Unit,
@@ -144,6 +148,7 @@ fun SettingsContent(
     onOpenNotificationSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     updatesSection: (@Composable () -> Unit)? = null,
+    onSetUserName: (String) -> Unit = {},
 ) {
     var editingDailyTime by remember { mutableStateOf(false) }
     var editingRescueTime by remember { mutableStateOf(false) }
@@ -160,20 +165,45 @@ fun SettingsContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "←",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clickable(onClick = onBack)
-                    .padding(4.dp),
-            )
+            if (onBack != null) {
+                Text(
+                    text = "←",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clickable(onClick = onBack)
+                        .padding(4.dp),
+                )
+            }
             Text(
                 text = stringResource(R.string.settings_title),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
             )
         }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        val savedName = state.settings.userName
+        var name by remember { mutableStateOf(savedName.orEmpty()) }
+        var nameTouched by remember { mutableStateOf(false) }
+        LaunchedEffect(savedName) {
+            if (!nameTouched && name != savedName.orEmpty()) name = savedName.orEmpty()
+        }
+        OutlinedTextField(
+            value = name,
+            onValueChange = { raw ->
+                nameTouched = true
+                val limited = raw.take(USER_NAME_MAX_CHARS)
+                name = limited
+                onSetUserName(limited)
+            },
+            label = { Text(stringResource(R.string.settings_name_label)) },
+            supportingText = { Text(stringResource(R.string.settings_name_hint)) },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         Spacer(modifier = Modifier.height(18.dp))
 

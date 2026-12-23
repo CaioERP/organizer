@@ -49,4 +49,39 @@ class SettingsRepositoryTest {
         assertTrue(settings.onboardingDone)
         assertEquals(firstDay, settings.firstDay)
     }
+
+
+    @Test
+    fun setUserName_trims() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { File(tempFolder.newFolder(), "settings_setUserName_trims.preferences_pb") },
+        )
+        val repo = SettingsRepository(dataStore)
+        assertNull(repo.settings.first().userName)
+        repo.setUserName("  Ana  ")
+        assertEquals("Ana", repo.settings.first().userName)
+    }
+
+    @Test
+    fun setUserName_blankIsNull() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { File(tempFolder.newFolder(), "settings_setUserName_blankIsNull.preferences_pb") },
+        )
+        val repo = SettingsRepository(dataStore)
+        repo.setUserName("   ")
+        assertNull(repo.settings.first().userName)
+    }
+
+    @Test
+    fun setUserName_capsLength() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { File(tempFolder.newFolder(), "settings_setUserName_capsLength.preferences_pb") },
+        )
+        val repo = SettingsRepository(dataStore)
+        repo.setUserName("x".repeat(50))
+        assertEquals("x".repeat(USER_NAME_MAX_CHARS), repo.settings.first().userName)
+    }
 }
