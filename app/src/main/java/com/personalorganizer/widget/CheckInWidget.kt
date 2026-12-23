@@ -6,7 +6,10 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -21,6 +24,7 @@ import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
@@ -109,15 +113,24 @@ fun CheckInWidgetContent(
                 Spacer(modifier = GlanceModifier.width(8.dp))
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "🔥 ${model.streak}",
-                        style = TextStyle(
-                            color = colors.alert,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        maxLines = 1,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            provider = ImageProvider(R.drawable.ic_widget_flame),
+                            contentDescription = null,
+                            modifier = GlanceModifier.size(20.dp),
+                            colorFilter = ColorFilter.tint(colors.action),
+                        )
+                        Spacer(modifier = GlanceModifier.width(4.dp))
+                        Text(
+                            text = "${model.streak}",
+                            style = TextStyle(
+                                color = colors.action,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
                     Text(
                         text = context.resources.getQuantityString(
                             R.plurals.widget_streak_days,
@@ -133,8 +146,8 @@ fun CheckInWidgetContent(
 
                 Box(
                     modifier = GlanceModifier
-                        .background(colors.ink)
-                        .cornerRadius(12.dp)
+                        .background(colors.action)
+                        .cornerRadius(WidgetInnerRadius)
                         .padding(horizontal = Space.m, vertical = Space.s)
                         .clickable(actionStartActivity(checkInIntent)),
                     contentAlignment = Alignment.Center,
@@ -142,7 +155,7 @@ fun CheckInWidgetContent(
                     Text(
                         text = buttonLabel,
                         style = TextStyle(
-                            color = colors.onInk,
+                            color = colors.onAction,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                         ),

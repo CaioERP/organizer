@@ -130,8 +130,8 @@ fun CounterWidgetContent(
                     Text(
                         text = model.totalText,
                         style = TextStyle(
-                            color = colors.ink,
-                            fontSize = 24.sp,
+                            color = colors.action,
+                            fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
                         ),
                         maxLines = 1,
@@ -171,7 +171,7 @@ fun CounterWidgetContent(
                             modifier = GlanceModifier
                                 .defaultWeight()
                                 .background(colors.wash)
-                                .cornerRadius(11.dp)
+                                .cornerRadius(WidgetInnerRadius)
                                 .padding(vertical = Space.s)
                                 .clickable(
                                     actionRunCallback<AddToCounterAction>(
@@ -187,7 +187,7 @@ fun CounterWidgetContent(
                                 text = label,
                                 style = TextStyle(
                                     color = colors.action,
-                                    fontSize = 12.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),
                                 maxLines = 1,

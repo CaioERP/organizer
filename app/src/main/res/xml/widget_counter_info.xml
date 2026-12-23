@@ -5,6 +5,7 @@
     android:initialLayout="@layout/widget_preview_counter"
     android:minWidth="110dp"
     android:minHeight="110dp"
+    android:previewImage="@drawable/widget_preview_image_counter"
     android:previewLayout="@layout/widget_preview_counter"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"

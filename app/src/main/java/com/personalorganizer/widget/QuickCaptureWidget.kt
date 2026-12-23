@@ -1,12 +1,16 @@
 package com.personalorganizer.widget
 
 import android.content.Context
+import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -23,6 +27,7 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
@@ -77,45 +82,56 @@ fun QuickCaptureWidgetContent(
         )
         Spacer(modifier = GlanceModifier.height(8.dp))
         Row(modifier = GlanceModifier.fillMaxWidth()) {
-            Box(
+            CaptureButton(
+                iconRes = R.drawable.ic_widget_note,
+                label = context.getString(R.string.widget_capture_note),
                 modifier = GlanceModifier
                     .defaultWeight()
-                    .background(colors.wash)
-                    .cornerRadius(11.dp)
-                    .padding(vertical = Space.s)
                     .clickable(actionStartActivity(AppDeepLink.toIntent(context, AppDeepLink.NewNote))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = context.getString(R.string.widget_capture_note),
-                    style = TextStyle(
-                        color = colors.ink,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    maxLines = 1,
-                )
-            }
-            Spacer(modifier = GlanceModifier.width(6.dp))
-            Box(
+            )
+            Spacer(modifier = GlanceModifier.width(8.dp))
+            CaptureButton(
+                iconRes = R.drawable.ic_widget_link,
+                label = context.getString(R.string.widget_capture_link),
                 modifier = GlanceModifier
                     .defaultWeight()
-                    .background(colors.wash)
-                    .cornerRadius(11.dp)
-                    .padding(vertical = Space.s)
                     .clickable(actionStartActivity(AppDeepLink.toIntent(context, AppDeepLink.NewLink))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = context.getString(R.string.widget_capture_link),
-                    style = TextStyle(
-                        color = colors.action,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    maxLines = 1,
-                )
-            }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CaptureButton(
+    @DrawableRes iconRes: Int,
+    label: String,
+    modifier: GlanceModifier,
+) {
+    val colors = WidgetColors.current
+    Box(
+        modifier = modifier
+            .background(colors.wash)
+            .cornerRadius(WidgetInnerRadius)
+            .padding(vertical = Space.s),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                provider = ImageProvider(iconRes),
+                contentDescription = null,
+                modifier = GlanceModifier.size(16.dp),
+                colorFilter = ColorFilter.tint(colors.action),
+            )
+            Spacer(modifier = GlanceModifier.width(4.dp))
+            Text(
+                text = label,
+                style = TextStyle(
+                    color = colors.ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                maxLines = 1,
+            )
         }
     }
 }

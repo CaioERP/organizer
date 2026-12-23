@@ -3,12 +3,15 @@ package com.personalorganizer.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import androidx.annotation.DimenRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -16,6 +19,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.LocalContext
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
 import androidx.glance.color.ColorProvider as DayNightColorProvider
@@ -41,9 +45,9 @@ object WidgetPrefs {
 
 @Immutable
 data class WidgetColorPalette(
-    val paper: ColorProvider,
+    val surface: ColorProvider,
     val ink: ColorProvider,
-    val onInk: ColorProvider,
+    val onAction: ColorProvider,
     val soft: ColorProvider,
     val wash: ColorProvider,
     val action: ColorProvider,
@@ -60,9 +64,9 @@ private fun widgetColorProvider(mode: ThemeMode, day: Color, night: Color): Colo
     }
 
 fun widgetColorsFor(mode: ThemeMode): WidgetColorPalette = WidgetColorPalette(
-    paper = widgetColorProvider(mode, LightOrganizerColors.paper, DarkOrganizerColors.paper),
+    surface = widgetColorProvider(mode, LightOrganizerColors.surface, DarkOrganizerColors.surface),
     ink = widgetColorProvider(mode, LightOrganizerColors.ink, DarkOrganizerColors.ink),
-    onInk = widgetColorProvider(mode, Color.White, DarkOrganizerColors.paper),
+    onAction = widgetColorProvider(mode, LightOrganizerColors.onAction, DarkOrganizerColors.onAction),
     soft = widgetColorProvider(mode, LightOrganizerColors.soft, DarkOrganizerColors.soft),
     wash = widgetColorProvider(mode, LightOrganizerColors.surfaceHigh, DarkOrganizerColors.surfaceHigh),
     action = widgetColorProvider(mode, LightOrganizerColors.action, DarkOrganizerColors.action),
@@ -88,12 +92,38 @@ fun WidgetTheme(
     CompositionLocalProvider(LocalWidgetColors provides widgetColorsFor(mode), content = content)
 }
 
+/** Raio do fundo do widget: o do sistema (API 31+) ou o fallback fixo. */
+sealed interface WidgetRadius {
+    data class SystemResource(@DimenRes val resId: Int) : WidgetRadius
+    data class Fixed(val size: Dp) : WidgetRadius
+}
+
+private val FALLBACK_WIDGET_RADIUS = 16.dp
+
+/** Antes do Android 12 o launcher não define o raio e o recurso do sistema não existe. */
+fun widgetCornerRadius(sdkInt: Int): WidgetRadius =
+    if (sdkInt >= Build.VERSION_CODES.S) {
+        WidgetRadius.SystemResource(android.R.dimen.system_app_widget_background_radius)
+    } else {
+        WidgetRadius.Fixed(FALLBACK_WIDGET_RADIUS)
+    }
+
+private fun GlanceModifier.cornerRadius(radius: WidgetRadius): GlanceModifier =
+    when (radius) {
+        is WidgetRadius.SystemResource -> cornerRadius(radius.resId)
+        is WidgetRadius.Fixed -> cornerRadius(radius.size)
+    }
+
+/** Raio dos botões internos, uma etapa menor que o do fundo. */
+val WidgetInnerRadius = 8.dp
+
 @Composable
 fun widgetContainerModifier(): GlanceModifier =
     GlanceModifier
         .fillMaxSize()
-        .background(WidgetColors.current.paper)
-        .cornerRadius(24.dp)
+        .appWidgetBackground()
+        .background(WidgetColors.current.surface)
+        .cornerRadius(widgetCornerRadius(Build.VERSION.SDK_INT))
         .padding(12.dp)
 
 fun reconfigureIntent(context: Context, appWidgetId: Int): Intent =

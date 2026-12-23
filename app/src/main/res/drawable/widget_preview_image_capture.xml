@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Prévia estática para launchers sem previewLayout (API 26 a 30). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="72dp"
+    android:viewportWidth="120"
+    android:viewportHeight="72">
+    <path
+        android:fillColor="@color/widget_surface"
+        android:pathData="M16,0 H104 A16,16 0 0 1 120,16 V56 A16,16 0 0 1 104,72 H16 A16,16 0 0 1 0,56 V16 A16,16 0 0 1 16,0 Z" />
+    <path
+        android:fillColor="@color/widget_soft"
+        android:pathData="M15,14 H89 A3,3 0 0 1 92,17 V17 A3,3 0 0 1 89,20 H15 A3,3 0 0 1 12,17 V17 A3,3 0 0 1 15,14 Z" />
+    <path
+        android:fillColor="@color/widget_wash"
+        android:pathData="M20,34 H48 A8,8 0 0 1 56,42 V52 A8,8 0 0 1 48,60 H20 A8,8 0 0 1 12,52 V42 A8,8 0 0 1 20,34 Z" />
+    <path
+        android:fillColor="@color/widget_wash"
+        android:pathData="M72,34 H100 A8,8 0 0 1 108,42 V52 A8,8 0 0 1 100,60 H72 A8,8 0 0 1 64,52 V42 A8,8 0 0 1 72,34 Z" />
+</vector>
