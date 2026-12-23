@@ -11,6 +11,7 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -42,6 +43,12 @@ jobs:
         with:
           packages: platform-tools
 
+      - name: Run unit tests
+        shell: bash
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest -PreleaseVersion="${{ steps.version.outputs.version }}"
+
       - name: Decode release keystore
         shell: bash
         env:
@@ -57,7 +64,7 @@ jobs:
           mkdir -p release-keystore
           printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > release-keystore/release.jks
 
-      - name: Run unit tests and assemble release APK
+      - name: Assemble release APK
         shell: bash
         env:
           KEYSTORE_FILE: ${{ github.workspace }}/release-keystore/release.jks
@@ -65,8 +72,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleRelease -PreleaseVersion="${{ steps.version.outputs.version }}"
+          ./gradlew assembleRelease -PreleaseVersion="${{ steps.version.outputs.version }}"
 
       - name: Rename release APK
         shell: bash
