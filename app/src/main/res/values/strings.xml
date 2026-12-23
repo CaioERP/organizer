@@ -92,6 +92,7 @@
     <string name="categories_save">Salvar</string>
     <string name="categories_move_up">Subir</string>
     <string name="categories_move_down">Descer</string>
+    <string name="categories_drag_handle">Arrastar para reordenar</string>
     <string name="category_name_placeholder">Nome da categoria</string>
     <string name="category_prompt_label">Pergunta</string>
     <string name="category_type_label">Tipo de resposta</string>
@@ -158,6 +159,10 @@
     <string name="settings_rescue_time">Horário do segundo aviso</string>
     <string name="settings_rescue_suppressed">O lembrete diário está marcado para depois deste horário, então o segundo aviso não vai tocar.</string>
     <string name="settings_advanced">Avançado</string>
+    <string name="settings_time_hour_less">Uma hora a menos</string>
+    <string name="settings_time_hour_more">Uma hora a mais</string>
+    <string name="settings_time_minute_less">Cinco minutos a menos</string>
+    <string name="settings_time_minute_more">Cinco minutos a mais</string>
     <string name="settings_weekday_sun">domingo</string>
     <string name="settings_weekday_mon">segunda</string>
     <string name="settings_weekday_tue">terça</string>

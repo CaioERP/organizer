@@ -32,6 +32,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -548,6 +551,8 @@ fun TimePickerDialog(
                     value = hour,
                     prevValue = (hour + 23) % 24,
                     nextValue = (hour + 1) % 24,
+                    prevDescription = stringResource(R.string.settings_time_hour_less),
+                    nextDescription = stringResource(R.string.settings_time_hour_more),
                     onPrev = { hour = (hour + 23) % 24 },
                     onNext = { hour = (hour + 1) % 24 },
                 )
@@ -561,6 +566,8 @@ fun TimePickerDialog(
                     value = minute,
                     prevValue = (minute + 55) % 60,
                     nextValue = (minute + 5) % 60,
+                    prevDescription = stringResource(R.string.settings_time_minute_less),
+                    nextDescription = stringResource(R.string.settings_time_minute_more),
                     onPrev = { minute = (minute + 55) % 60 },
                     onNext = { minute = (minute + 5) % 60 },
                 )
@@ -584,6 +591,8 @@ private fun TimeStepperColumn(
     value: Int,
     prevValue: Int,
     nextValue: Int,
+    prevDescription: String,
+    nextDescription: String,
     onPrev: () -> Unit,
     onNext: () -> Unit,
 ) {
@@ -595,9 +604,13 @@ private fun TimeStepperColumn(
             text = String.format(Locale.ROOT, "%02d", prevValue),
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+            textAlign = TextAlign.Center,
             modifier = Modifier
-                .clickable(onClick = onPrev)
-                .padding(horizontal = 12.dp, vertical = 2.dp),
+                .semantics { contentDescription = prevDescription }
+                .clickable(role = Role.Button, onClick = onPrev)
+                .heightIn(min = 48.dp)
+                .widthIn(min = 48.dp)
+                .wrapContentSize(Alignment.Center),
         )
         Text(
             text = String.format(Locale.ROOT, "%02d", value),
@@ -608,9 +621,13 @@ private fun TimeStepperColumn(
             text = String.format(Locale.ROOT, "%02d", nextValue),
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+            textAlign = TextAlign.Center,
             modifier = Modifier
-                .clickable(onClick = onNext)
-                .padding(horizontal = 12.dp, vertical = 2.dp),
+                .semantics { contentDescription = nextDescription }
+                .clickable(role = Role.Button, onClick = onNext)
+                .heightIn(min = 48.dp)
+                .widthIn(min = 48.dp)
+                .wrapContentSize(Alignment.Center),
         )
     }
 }

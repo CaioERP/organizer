@@ -1,7 +1,13 @@
 package com.personalorganizer.feature.categories
 
 import android.content.Context
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -106,5 +112,27 @@ class CategoriesScreenTest {
         composeRule.onNodeWithText("Arquivadas").assertIsDisplayed()
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Restaurar"))
         composeRule.onNodeWithText("Restaurar").assertIsDisplayed()
+    }
+
+    @Test
+    fun activeRow_controlsHave48dpTouchTargetsAndDescriptions() {
+        runBlocking { repo.activateFromCatalog(listOf("agua", "humor")) }
+        val vm = CategoriesViewModel(repo)
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                CategoriesScreen(viewModel = vm, onBack = {}, onCreateNew = {}, onEdit = {})
+            }
+        }
+        composeRule.waitUntil(5_000) { vm.state.value.active.size == 2 }
+        composeRule.waitForIdle()
+
+        // Com duas ativas, a primeira só desce e a segunda só sobe.
+        composeRule.onNodeWithContentDescription("Descer").assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        composeRule.onNodeWithContentDescription("Subir").assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        composeRule.onAllNodesWithContentDescription("Arrastar para reordenar").assertCountEquals(2)
+        composeRule.onAllNodesWithContentDescription("Arrastar para reordenar")[0]
+            .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
     }
 }

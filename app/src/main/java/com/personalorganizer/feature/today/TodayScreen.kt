@@ -80,6 +80,8 @@ import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.contentColorOn
 import com.personalorganizer.ui.theme.isDarkTheme
 import com.personalorganizer.ui.theme.organizerColors
+import com.personalorganizer.ui.theme.overdueBadgeBackground
+import com.personalorganizer.ui.theme.overdueBadgeText
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -463,10 +465,10 @@ private fun ForTodaySection(
                     Text(
                         text = stringResource(R.string.reminder_overdue_days, rem.overdueDays),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.organizerColors.alert,
+                        color = MaterialTheme.organizerColors.overdueBadgeText,
                         modifier = Modifier
                             .clip(MaterialTheme.shapes.small)
-                            .background(MaterialTheme.organizerColors.alert.copy(alpha = 0.12f))
+                            .background(MaterialTheme.organizerColors.overdueBadgeBackground)
                             .padding(horizontal = Space.s, vertical = Space.xs),
                     )
                 }
@@ -513,7 +515,7 @@ private fun NoCategoriesCard(onChooseCategories: () -> Unit) {
                 onClick = onChooseCategories,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp),
+                    .heightIn(min = 48.dp),
                 shape = MaterialTheme.shapes.medium,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -547,7 +549,7 @@ private fun PausedCard(onUnpause: () -> Unit) {
                 onClick = onUnpause,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp),
+                    .heightIn(min = 48.dp),
                 shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
             ) {
@@ -735,7 +737,7 @@ private fun CompletedCheckInCard(
                 onClick = onEdit,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp),
+                    .heightIn(min = 48.dp),
                 shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
             ) {

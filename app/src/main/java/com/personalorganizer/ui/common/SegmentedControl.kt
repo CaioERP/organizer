@@ -48,7 +48,7 @@ fun <T> SegmentedControl(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .clip(MaterialTheme.shapes.small)
                     .background(if (isSelected) colors.surface else androidx.compose.ui.graphics.Color.Transparent)
                     .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(option) }),

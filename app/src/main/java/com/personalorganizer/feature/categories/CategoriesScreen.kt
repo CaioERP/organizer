@@ -212,6 +212,7 @@ private fun ActiveCategoryRow(
     var dragAccum by remember(category.id) { mutableFloatStateOf(0f) }
     val moveUpCd = stringResource(R.string.categories_move_up)
     val moveDownCd = stringResource(R.string.categories_move_down)
+    val dragHandleCd = stringResource(R.string.categories_drag_handle)
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -229,7 +230,7 @@ private fun ActiveCategoryRow(
         ) {
             Icon(
                 imageVector = OrganizerIcons.DragHandle,
-                contentDescription = null,
+                contentDescription = dragHandleCd,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .pointerInput(category.id, canMoveUp, canMoveDown) {
@@ -247,7 +248,7 @@ private fun ActiveCategoryRow(
                             }
                         }
                     }
-                    .padding(4.dp),
+                    .padding(12.dp),
             )
             Box(
                 modifier = Modifier
@@ -262,23 +263,17 @@ private fun ActiveCategoryRow(
                 modifier = Modifier.weight(1f),
             )
             if (canMoveUp) {
-                Text(
-                    text = "↑",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .semantics { contentDescription = moveUpCd }
-                        .clickable(onClick = onMoveUp)
-                        .padding(Space.s),
+                OrganizerIconButton(
+                    icon = OrganizerIcons.ArrowUp,
+                    contentDescription = moveUpCd,
+                    onClick = onMoveUp,
                 )
             }
             if (canMoveDown) {
-                Text(
-                    text = "↓",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .semantics { contentDescription = moveDownCd }
-                        .clickable(onClick = onMoveDown)
-                        .padding(Space.s),
+                OrganizerIconButton(
+                    icon = OrganizerIcons.ArrowDown,
+                    contentDescription = moveDownCd,
+                    onClick = onMoveDown,
                 )
             }
             TextButton(onClick = onArchive) {

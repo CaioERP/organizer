@@ -122,6 +122,8 @@ object OrganizerIcons {
     }
     val ExpandMore by lazy { icon("ExpandMore", "M6 9 L12 15 L18 9") }
     val ChevronRight by lazy { icon("ChevronRight", "M9 6 L15 12 L9 18") }
+    val ArrowUp by lazy { icon("ArrowUp", "M12 19 V5", "M6 11 L12 5 L18 11") }
+    val ArrowDown by lazy { icon("ArrowDown", "M12 5 V19", "M6 13 L12 19 L18 13") }
     val DragHandle by lazy { icon("DragHandle", "M5 8 H19", "M5 12 H19", "M5 16 H19") }
     val Clock by lazy {
         icon("Clock", "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 Z", "M12 7 V12 L15 14")
@@ -157,7 +159,7 @@ val OrganizerIcons.all: List<Pair<String, ImageVector>>
         "Delete" to Delete, "Add" to Add, "Minus" to Minus, "Clock" to Clock, "Today" to Today,
         "Days" to Days, "Brain" to Brain, "Progress" to Progress,
         "Star" to Star, "ExpandMore" to ExpandMore, "ChevronRight" to ChevronRight,
-        "DragHandle" to DragHandle,
+        "DragHandle" to DragHandle, "ArrowUp" to ArrowUp, "ArrowDown" to ArrowDown,
     )
 
 private const val STROKE_WIDTH = 1.75f
