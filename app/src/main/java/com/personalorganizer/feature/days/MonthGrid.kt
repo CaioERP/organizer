@@ -216,7 +216,7 @@ private fun CalendarDayCell(
     Box(
         modifier = modifier
             .clip(MaterialTheme.shapes.small)
-            .clickable(onClick = onClick),
+            .clickable(enabled = !isFuture, onClick = onClick),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val radius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
