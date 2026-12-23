@@ -203,6 +203,11 @@
     <string name="days_prev_month_cd">Mês anterior</string>
     <string name="days_next_month_cd">Próximo mês</string>
     <string name="days_legend_terrible">Péssimo</string>
+    <string name="days_legend_bad">Ruim</string>
+    <string name="days_legend_good">Bom</string>
+    <string name="days_summary_habits">%1$d de %2$d hábitos</string>
+    <string name="days_summary_open">Abrir o dia</string>
+    <string name="days_summary_no_checkin">Sem check-in neste dia</string>
     <string name="days_legend_normal">Normal</string>
     <string name="days_legend_great">Ótimo</string>
     <string name="days_legend_all_habits">Todos os hábitos</string>
@@ -211,10 +216,11 @@
     <string name="day_page_next_day_cd">Próximo dia</string>
     <string name="day_page_checkin_title">Check-in</string>
     <string name="day_page_edit">Editar</string>
-    <string name="day_page_fill">Preencher</string>
+    <string name="day_page_answer">Responder</string>
+    <string name="day_page_unanswered">sem resposta</string>
+    <string name="day_page_pause_day">Pausar este dia</string>
     <string name="day_page_paused_label">Dia de pausa</string>
     <string name="day_page_no_checkin">Nenhum registro de check-in neste dia.</string>
-    <string name="day_page_mark_pause">Marcar como pausa</string>
     <string name="day_page_unpause">Desfazer pausa</string>
 
     <!-- Progress -->
@@ -415,9 +421,9 @@
     <string name="day_section_dates">Datas</string>
     <string name="day_section_finished">Terminados</string>
     <string name="day_section_debts">Acertos</string>
-    <string name="day_section_finished_item">✓ Terminou: %1$s</string>
-    <string name="day_section_debt_paid_to_me">✓ %1$s pagou %2$s</string>
-    <string name="day_section_debt_paid_by_me">✓ Você pagou %1$s para %2$s</string>
+    <string name="day_section_finished_item">Terminou</string>
+    <string name="day_section_debt_paid_to_me">%1$s pagou %2$s</string>
+    <string name="day_section_debt_paid_by_me">Você pagou %1$s para %2$s</string>
     <string name="brain_search_lists_header">Listas</string>
     <string name="reminder_overdue_days">atrasado %1$dd</string>
     <string name="date_countdown_today">hoje</string>

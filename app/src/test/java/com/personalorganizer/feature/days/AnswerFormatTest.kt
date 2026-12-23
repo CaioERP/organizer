@@ -91,6 +91,14 @@ class AnswerFormatTest {
     }
 
     @Test
+    fun isUnanswered_trueForMissingOrEmptyAnswer_falseForSkippedOrValue() {
+        assertEquals(true, isUnanswered(null))
+        assertEquals(true, isUnanswered(Answer(value = null, skipped = false)))
+        assertEquals(false, isUnanswered(Answer(value = null, skipped = true)))
+        assertEquals(false, isUnanswered(Answer(AnswerValue.YesNo(true), skipped = false)))
+    }
+
+    @Test
     fun missing_isDash() {
         val c = cat(CategoryConfig.YesNo)
         assertEquals("—", formatAnswer(c, null))

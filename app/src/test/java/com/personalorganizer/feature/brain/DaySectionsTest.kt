@@ -75,7 +75,7 @@ class DaySectionsTest {
         composeRule.onNodeWithText("Retro do projeto").assertIsDisplayed()
         composeRule.onNodeWithText("Links").assertDoesNotExist()
         composeRule.onNodeWithText("Tarefas concluídas").assertIsDisplayed()
-        composeRule.onNodeWithText("✓ Trocar a lâmpada").assertIsDisplayed()
+        composeRule.onNodeWithText("Trocar a lâmpada").assertIsDisplayed()
     }
 
     @Test
@@ -191,7 +191,7 @@ class DaySectionsTest {
             }
         }
         composeRule.onNodeWithText("Lembretes").assertIsDisplayed()
-        composeRule.onNodeWithText("⏰ Dentista").assertIsDisplayed()
+        composeRule.onNodeWithText("Dentista").assertIsDisplayed()
     }
 
     @Test
@@ -242,8 +242,9 @@ class DaySectionsTest {
                 }
             }
         }
-        composeRule.onNodeWithText("✓ Vitamina").assertIsDisplayed()
-        composeRule.onNodeWithText("✓ Terminou: Duna").assertIsDisplayed()
+        composeRule.onNodeWithText("Vitamina").assertIsDisplayed()
+        composeRule.onNodeWithText("Duna").assertIsDisplayed()
+        composeRule.onNodeWithText("Terminou").assertIsDisplayed()
         composeRule.onNodeWithText("Ana: R$ 50,00 (almoço)").assertIsDisplayed()
     }
 }

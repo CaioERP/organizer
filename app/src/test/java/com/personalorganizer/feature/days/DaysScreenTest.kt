@@ -1,9 +1,12 @@
 package com.personalorganizer.feature.days
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.personalorganizer.data.repo.CalendarDay
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.ui.theme.OrganizerTheme
@@ -44,7 +47,8 @@ class DaysScreenTest {
                     state = DaysUiState(month = month, days = buildMonthDays(month, today), today = today),
                     onPreviousMonth = {},
                     onNextMonth = {},
-                    onOpenDay = {},
+                    onDayTap = {},
+                    onOpenSelected = {},
                 )
             }
         }
@@ -57,22 +61,89 @@ class DaysScreenTest {
     }
 
     @Test
-    fun screen_tapDayOpensDayRoute() {
-        val month = YearMonth.of(2026, 8)
-        val today = LocalDate.of(2026, 8, 19)
-        var opened: LocalDate? = null
+    fun legend_showsFiveMoodSteps() {
+        val month = YearMonth.of(2026, 12)
+        val today = LocalDate.of(2026, 12, 19)
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
                 DaysContent(
                     state = DaysUiState(month = month, days = buildMonthDays(month, today), today = today),
                     onPreviousMonth = {},
                     onNextMonth = {},
-                    onOpenDay = { opened = it },
+                    onDayTap = {},
+                    onOpenSelected = {},
                 )
             }
         }
-        // August 2026 has 6 weeks; ensure day 31 is displayed and clickable
-        composeRule.onNodeWithText("31").assertIsDisplayed().performClick()
-        assertEquals(LocalDate.of(2026, 8, 31), opened)
+        listOf("Péssimo", "Ruim", "Normal", "Bom", "Ótimo").forEach {
+            composeRule.onAllNodesWithText(it).assertCountEquals(1)
+        }
+    }
+
+    @Test
+    fun selectedDay_showsSummaryCard_andOpenButtonOpensIt() {
+        val month = YearMonth.of(2026, 12)
+        val today = LocalDate.of(2026, 12, 19)
+        val selected = LocalDate.of(2026, 12, 10)
+        var opened = 0
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                DaysContent(
+                    state = DaysUiState(
+                        month = month,
+                        days = buildMonthDays(month, today),
+                        today = today,
+                        selected = selected,
+                        summary = DaySummary(selected, moodLevel = 4, answered = 3, total = 5, items = listOf("Retro do projeto")),
+                    ),
+                    onPreviousMonth = {},
+                    onNextMonth = {},
+                    onDayTap = {},
+                    onOpenSelected = { opened++ },
+                )
+            }
+        }
+        composeRule.onNodeWithText("3 de 5 hábitos").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Retro do projeto").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Abrir o dia").performScrollTo().performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun noSelection_hidesSummaryCard() {
+        val month = YearMonth.of(2026, 12)
+        val today = LocalDate.of(2026, 12, 19)
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                DaysContent(
+                    state = DaysUiState(month = month, days = buildMonthDays(month, today), today = today),
+                    onPreviousMonth = {},
+                    onNextMonth = {},
+                    onDayTap = {},
+                    onOpenSelected = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Abrir o dia").assertDoesNotExist()
+    }
+
+    @Test
+    fun screen_tappingDayReportsTap() {
+        val month = YearMonth.of(2026, 8)
+        val today = LocalDate.of(2026, 8, 19)
+        var tapped: LocalDate? = null
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                DaysContent(
+                    state = DaysUiState(month = month, days = buildMonthDays(month, today), today = today),
+                    onPreviousMonth = {},
+                    onNextMonth = {},
+                    onDayTap = { tapped = it },
+                    onOpenSelected = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("12").assertIsDisplayed().performClick()
+        assertEquals(LocalDate.of(2026, 8, 12), tapped)
     }
 }

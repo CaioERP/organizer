@@ -48,12 +48,12 @@ class MonthGridTest {
     }
 
     @Test
-    fun dayBorderKind_todayPausedIsDashed() {
-        assertEquals(DayBorderKind.TODAY_PAUSED_DASHED, dayBorderKind(isToday = true, paused = true, hasFill = false))
-        assertEquals(DayBorderKind.TODAY_PAUSED_DASHED, dayBorderKind(isToday = true, paused = true, hasFill = true))
-        assertEquals(DayBorderKind.TODAY_SOLID, dayBorderKind(isToday = true, paused = false, hasFill = false))
-        assertEquals(DayBorderKind.PAUSED_DASHED, dayBorderKind(isToday = false, paused = true, hasFill = false))
-        assertEquals(DayBorderKind.EMPTY_OUTLINE, dayBorderKind(isToday = false, paused = false, hasFill = false))
-        assertEquals(DayBorderKind.NONE, dayBorderKind(isToday = false, paused = false, hasFill = true))
+    fun dayBorderKind_selectedPausedIsDashed() {
+        assertEquals(DayBorderKind.SELECTED_PAUSED_DASHED, dayBorderKind(selected = true, paused = true, hasFill = false))
+        assertEquals(DayBorderKind.SELECTED_PAUSED_DASHED, dayBorderKind(selected = true, paused = true, hasFill = true))
+        assertEquals(DayBorderKind.SELECTED_SOLID, dayBorderKind(selected = true, paused = false, hasFill = false))
+        assertEquals(DayBorderKind.PAUSED_DASHED, dayBorderKind(selected = false, paused = true, hasFill = false))
+        assertEquals(DayBorderKind.EMPTY_OUTLINE, dayBorderKind(selected = false, paused = false, hasFill = false))
+        assertEquals(DayBorderKind.NONE, dayBorderKind(selected = false, paused = false, hasFill = true))
     }
 }

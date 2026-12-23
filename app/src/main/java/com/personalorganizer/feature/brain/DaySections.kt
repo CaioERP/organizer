@@ -20,7 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,6 +63,7 @@ import java.time.LocalDate
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.common.ItemTypeBadge
+import com.personalorganizer.ui.common.ListItemRow
 
 @Composable
 fun BrainDaySections(
@@ -179,22 +181,9 @@ fun BrainDaySectionsContent(
                 count = completedTasks.size,
             )
             completedTasks.forEachIndexed { idx, task ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(Space.s),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "✓ ${task.title}",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                ListItemRow(icon = OrganizerIcons.Check, title = task.title)
                 if (idx < completedTasks.lastIndex) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(color = MaterialTheme.organizerColors.line)
                 }
             }
             Spacer(modifier = Modifier.height(14.dp))
@@ -207,21 +196,13 @@ fun BrainDaySectionsContent(
                 count = totalRem,
             )
             reminderLogs.forEach { (log, title) ->
-                val prefix = if (log.action == ReminderAction.DONE) "✓ " else "⏭ "
-                Text(
-                    text = "$prefix$title",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(vertical = Space.s),
+                ListItemRow(
+                    icon = if (log.action == ReminderAction.DONE) OrganizerIcons.Check else OrganizerIcons.Skip,
+                    title = title,
                 )
             }
             scheduledReminders.forEach { rem ->
-                Text(
-                    text = "⏰ ${rem.title}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(vertical = Space.s),
-                )
+                ListItemRow(icon = OrganizerIcons.Reminder, title = rem.title)
             }
             Spacer(modifier = Modifier.height(14.dp))
         }
@@ -233,12 +214,7 @@ fun BrainDaySectionsContent(
             )
             datesOnDay.forEach { d ->
                 val suffix = d.age?.let { " (${pluralStringResource(R.plurals.date_turns_years, it, it)})" }.orEmpty()
-                Text(
-                    text = "★ ${d.title}$suffix",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(vertical = Space.s),
-                )
+                ListItemRow(icon = OrganizerIcons.Star, title = "${d.title}$suffix")
             }
             Spacer(modifier = Modifier.height(14.dp))
         }
@@ -249,11 +225,10 @@ fun BrainDaySectionsContent(
                 count = finishedWatch.size,
             )
             finishedWatch.forEach { w ->
-                Text(
-                    text = stringResource(R.string.day_section_finished_item, w.title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(vertical = Space.s),
+                ListItemRow(
+                    icon = OrganizerIcons.Watch,
+                    title = w.title,
+                    supporting = stringResource(R.string.day_section_finished_item),
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))
@@ -265,7 +240,8 @@ fun BrainDaySectionsContent(
                 count = debtsOnDay.size,
             )
             debtsOnDay.forEach { debt ->
-                val text = if (debt.paidEpochDay == day.toEpochDay()) {
+                val paidOnDay = debt.paidEpochDay == day.toEpochDay()
+                val text = if (paidOnDay) {
                     if (debt.direction == DebtDirection.OWED_TO_ME) {
                         stringResource(
                             R.string.day_section_debt_paid_to_me,
@@ -283,28 +259,28 @@ fun BrainDaySectionsContent(
                     val desc = debt.description?.let { " ($it)" }.orEmpty()
                     "${debt.person}: ${formatMoney(debt.amountCents)}$desc"
                 }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(vertical = Space.s),
+                ListItemRow(
+                    icon = if (paidOnDay) OrganizerIcons.Check else OrganizerIcons.Debt,
+                    title = text,
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))
         }
 
-        OutlinedButton(
+        Button(
             onClick = { showAddDialog = true },
             shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.organizerColors.action,
+                contentColor = MaterialTheme.organizerColors.onAction,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp),
+                .height(56.dp),
         ) {
             Text(
                 text = stringResource(R.string.day_section_add_to_day),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onBackground,
             )
         }
     }
@@ -444,67 +420,21 @@ private fun DayNoteRow(
         null
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpenNote)
-            .padding(vertical = Space.s),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Space.s),
-            verticalAlignment = Alignment.Top,
-        ) {
-            ItemTypeBadge(OrganizerIcons.Note)
-            Column(modifier = Modifier.weight(1f)) {
-                if (displayTitle != null) {
-                    Text(
-                        text = displayTitle,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (!bodySnippet.isNullOrBlank()) {
-                    Text(
-                        text = bodySnippet,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                if (note.tags.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(top = 5.dp),
-                    ) {
-                        note.tags.forEach { tag ->
-                            Text(
-                                text = tag,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .clip(MaterialTheme.shapes.small)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .padding(horizontal = Space.s, vertical = 2.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
+    Column(modifier = Modifier.fillMaxWidth()) {
+        ListItemRow(
+            icon = OrganizerIcons.Note,
+            title = displayTitle.orEmpty(),
+            supporting = bodySnippet,
+            onClick = onOpenNote,
+        )
+        DayTags(note.tags)
         if (note.photos.isNotEmpty()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(start = 40.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(start = 48.dp, bottom = Space.s),
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
                 note.photos.forEach { photo ->
                     LocalPhotoThumbnail(
@@ -514,6 +444,29 @@ private fun DayNoteRow(
                     )
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DayTags(tags: List<String>) {
+    if (tags.isEmpty()) return
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        verticalArrangement = Arrangement.spacedBy(Space.xs),
+        modifier = Modifier.padding(start = 48.dp, bottom = Space.s),
+    ) {
+        tags.forEach { tag ->
+            Text(
+                text = tag,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.organizerColors.soft,
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.organizerColors.surfaceHigh)
+                    .padding(horizontal = Space.s, vertical = 2.dp),
+            )
         }
     }
 }
@@ -530,52 +483,13 @@ private fun DayLinkRow(
     val subtitle = link.description.takeIf { it.isNotBlank() }
         ?: if (!link.title.isNullOrBlank()) domain else null
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onOpen, onLongClick = onLongClick)
-            .padding(vertical = Space.s),
-        horizontalArrangement = Arrangement.spacedBy(Space.s),
-        verticalAlignment = Alignment.Top,
-    ) {
-        ItemTypeBadge(OrganizerIcons.Link)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = displayTitle,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            if (link.tags.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(top = 5.dp),
-                ) {
-                    link.tags.forEach { tag ->
-                        Text(
-                            text = tag,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(horizontal = Space.s, vertical = 2.dp),
-                        )
-                    }
-                }
-            }
-        }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        ListItemRow(
+            icon = OrganizerIcons.Link,
+            title = displayTitle,
+            supporting = subtitle,
+            modifier = Modifier.combinedClickable(onClick = onOpen, onLongClick = onLongClick),
+        )
+        DayTags(link.tags)
     }
 }

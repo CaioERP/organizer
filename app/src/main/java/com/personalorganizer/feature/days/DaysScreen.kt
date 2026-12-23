@@ -64,6 +64,7 @@ fun DaysScreen(
                 return DaysViewModel(
                     logicalDay = container.logicalDay,
                     dayOverview = container.dayOverview,
+                    summaryFor = { date -> daySummaryFlow(container, date) },
                 ) as T
             }
         },
@@ -77,7 +78,8 @@ fun DaysScreen(
         state = state,
         onPreviousMonth = vm::previousMonth,
         onNextMonth = vm::nextMonth,
-        onOpenDay = onOpenDay,
+        onDayTap = { date -> if (vm.onDayTap(date)) onOpenDay(date) },
+        onOpenSelected = { state.selected?.let(onOpenDay) },
     )
 }
 
@@ -87,7 +89,8 @@ fun DaysContent(
     state: DaysUiState,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onOpenDay: (LocalDate) -> Unit,
+    onDayTap: (LocalDate) -> Unit,
+    onOpenSelected: () -> Unit,
 ) {
     val prevCd = stringResource(R.string.days_prev_month_cd)
     val nextCd = stringResource(R.string.days_next_month_cd)
@@ -98,7 +101,7 @@ fun DaysContent(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = Space.screen, vertical = Space.l),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -122,27 +125,36 @@ fun DaysContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(Space.l))
 
         MonthGrid(
             month = state.month,
             days = state.days,
             today = state.today,
-            onDayClick = onOpenDay,
+            onDayClick = onDayTap,
+            selected = state.selected,
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(Space.l))
 
+        val moodColors = MaterialTheme.organizerColors.mood
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Space.m),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            LegendSwatch(color = MaterialTheme.organizerColors.mood[0], label = stringResource(R.string.days_legend_terrible))
-            LegendSwatch(color = MaterialTheme.organizerColors.mood[2], label = stringResource(R.string.days_legend_normal))
-            LegendSwatch(color = MaterialTheme.organizerColors.mood[4], label = stringResource(R.string.days_legend_great))
+            LegendSwatch(color = moodColors[0], label = stringResource(R.string.days_legend_terrible))
+            LegendSwatch(color = moodColors[1], label = stringResource(R.string.days_legend_bad))
+            LegendSwatch(color = moodColors[2], label = stringResource(R.string.days_legend_normal))
+            LegendSwatch(color = moodColors[3], label = stringResource(R.string.days_legend_good))
+            LegendSwatch(color = moodColors[4], label = stringResource(R.string.days_legend_great))
             LegendDot(label = stringResource(R.string.days_legend_all_habits))
             LegendPause(label = stringResource(R.string.days_legend_pause))
+        }
+
+        state.summary?.let { summary ->
+            Spacer(modifier = Modifier.height(Space.l))
+            DaySummaryCard(summary = summary, today = state.today, onOpen = onOpenSelected)
         }
     }
 }
@@ -151,11 +163,11 @@ fun DaysContent(
 private fun LegendSwatch(color: Color, label: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         Box(
             modifier = Modifier
-                .size(10.dp)
+                .size(12.dp)
                 .clip(MaterialTheme.shapes.small)
                 .background(color),
         )
@@ -171,7 +183,7 @@ private fun LegendSwatch(color: Color, label: String) {
 private fun LegendDot(label: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         Box(
             modifier = Modifier
@@ -192,7 +204,7 @@ private fun LegendPause(label: String) {
     val strokeColor = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         Canvas(modifier = Modifier.size(11.dp)) {
             val strokePx = 1.2.dp.toPx()

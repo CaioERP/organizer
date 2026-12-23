@@ -6,6 +6,10 @@ import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.feature.checkin.formatNumber
 
+/** Sem resposta: nada registrado (nem valor, nem "pulado"). */
+fun isUnanswered(answer: Answer?): Boolean =
+    answer == null || (!answer.skipped && answer.value == null)
+
 fun formatAnswer(category: Category, answer: Answer?): String {
     if (answer == null) return "—"
     if (answer.skipped) return "Pulado"

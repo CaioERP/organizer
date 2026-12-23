@@ -1,6 +1,7 @@
 package com.personalorganizer.feature.days
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import com.personalorganizer.data.repo.CalendarDay
 import com.personalorganizer.ui.theme.LightOrganizerColors
 import com.personalorganizer.ui.theme.OrganizerTextStyles
+import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.contentColorOn
 import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
@@ -85,6 +87,7 @@ fun MonthGrid(
     today: LocalDate,
     onDayClick: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
+    selected: LocalDate? = null,
 ) {
     val daysByDate = days.associateBy { it.date }
     val cells = monthCells(month)
@@ -92,11 +95,11 @@ fun MonthGrid(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
             weekdayHeaders.forEach { header ->
                 Text(
@@ -114,7 +117,7 @@ fun MonthGrid(
         weeks.forEach { week ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
                 week.forEach { date ->
                     if (date == null) {
@@ -129,6 +132,7 @@ fun MonthGrid(
                             date = date,
                             calendarDay = calDay,
                             isToday = date == today,
+                            isSelected = date == selected,
                             onClick = { onDayClick(date) },
                             modifier = Modifier
                                 .weight(1f)
@@ -145,8 +149,8 @@ internal enum class DayBorderKind {
     NONE,
     EMPTY_OUTLINE,
     PAUSED_DASHED,
-    TODAY_SOLID,
-    TODAY_PAUSED_DASHED,
+    SELECTED_SOLID,
+    SELECTED_PAUSED_DASHED,
 }
 
 internal fun dayIndicatorColor(
@@ -159,12 +163,12 @@ internal fun dayIndicatorColor(
 }
 
 internal fun dayBorderKind(
-    isToday: Boolean,
+    selected: Boolean,
     paused: Boolean,
     hasFill: Boolean,
 ): DayBorderKind = when {
-    isToday && paused -> DayBorderKind.TODAY_PAUSED_DASHED
-    isToday -> DayBorderKind.TODAY_SOLID
+    selected && paused -> DayBorderKind.SELECTED_PAUSED_DASHED
+    selected -> DayBorderKind.SELECTED_SOLID
     paused -> DayBorderKind.PAUSED_DASHED
     !hasFill -> DayBorderKind.EMPTY_OUTLINE
     else -> DayBorderKind.NONE
@@ -175,6 +179,7 @@ private fun CalendarDayCell(
     date: LocalDate,
     calendarDay: CalendarDay?,
     isToday: Boolean,
+    isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -200,10 +205,10 @@ private fun CalendarDayCell(
 
     val outlineColor = MaterialTheme.colorScheme.outline
     val pausedStrokeColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val todayStrokeColor = MaterialTheme.colorScheme.onBackground
+    val selectedStrokeColor = colors.ink
     val indicatorColor = dayIndicatorColor(moodLevel, MaterialTheme.colorScheme.onBackground, colors.mood)
     val borderKind = dayBorderKind(
-        isToday = isToday,
+        selected = isSelected,
         paused = paused,
         hasFill = fillColor != Color.Transparent,
     )
@@ -214,7 +219,7 @@ private fun CalendarDayCell(
             .clickable(onClick = onClick),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val radius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+            val radius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
             if (fillColor != Color.Transparent) {
                 drawRoundRect(
                     color = fillColor,
@@ -246,22 +251,22 @@ private fun CalendarDayCell(
                         style = Stroke(width = strokePx, pathEffect = dashEffect),
                     )
                 }
-                DayBorderKind.TODAY_SOLID -> {
+                DayBorderKind.SELECTED_SOLID -> {
                     val strokePx = 2.dp.toPx()
                     val inset = strokePx / 2f
                     drawRoundRect(
-                        color = todayStrokeColor,
+                        color = selectedStrokeColor,
                         topLeft = Offset(inset, inset),
                         size = Size(size.width - strokePx, size.height - strokePx),
                         cornerRadius = radius,
                         style = Stroke(width = strokePx),
                     )
                 }
-                DayBorderKind.TODAY_PAUSED_DASHED -> {
+                DayBorderKind.SELECTED_PAUSED_DASHED -> {
                     val strokePx = 2.dp.toPx()
                     val inset = strokePx / 2f
                     drawRoundRect(
-                        color = todayStrokeColor,
+                        color = selectedStrokeColor,
                         topLeft = Offset(inset, inset),
                         size = Size(size.width - strokePx, size.height - strokePx),
                         cornerRadius = radius,
@@ -275,10 +280,20 @@ private fun CalendarDayCell(
             text = date.dayOfMonth.toString(),
             style = OrganizerTextStyles.numeric.copy(fontSize = 13.sp),
             fontWeight = if (isToday) FontWeight.Bold else null,
-            color = textColor,
+            color = if (isToday) contentColorOn(colors.highlight) else textColor,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 5.dp, top = 3.dp),
+                .padding(start = Space.xs, top = 2.dp)
+                .then(
+                    if (isToday) {
+                        Modifier
+                            .clip(MaterialTheme.shapes.small)
+                            .background(colors.highlight)
+                            .padding(horizontal = Space.xs, vertical = 1.dp)
+                    } else {
+                        Modifier
+                    },
+                ),
         )
 
         if (allHabitsDone || hasMarkers) {

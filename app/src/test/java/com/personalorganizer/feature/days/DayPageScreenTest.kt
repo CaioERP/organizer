@@ -5,6 +5,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import com.personalorganizer.domain.model.Category
+import com.personalorganizer.domain.model.CategoryConfig
+import com.personalorganizer.domain.model.Frequency
+import com.personalorganizer.domain.model.GoalDirection
 import androidx.compose.ui.test.performClick
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.ui.theme.OrganizerTheme
@@ -44,7 +48,7 @@ class DayPageScreenTest {
             }
         }
         composeRule.onNodeWithText("Check-in").assertDoesNotExist()
-        composeRule.onNodeWithText("Marcar como pausa").assertDoesNotExist()
+        composeRule.onNodeWithText("Pausar este dia").assertDoesNotExist()
         composeRule.onNodeWithText("Desfazer pausa").assertDoesNotExist()
         composeRule.onNodeWithText("Lembretes futuros").assertIsDisplayed()
     }
@@ -72,8 +76,7 @@ class DayPageScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Quinta").assertIsDisplayed()
-        composeRule.onNodeWithText("17 de dezembro").assertIsDisplayed()
+        composeRule.onNodeWithText("Quinta, 17 de dezembro").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Dia anterior").performClick()
         composeRule.onNodeWithContentDescription("Próximo dia").performClick()
         assertEquals(listOf(LocalDate.of(2026, 12, 16), LocalDate.of(2026, 12, 18)), navigated)
@@ -101,7 +104,79 @@ class DayPageScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Sexta").assertIsDisplayed()
-        composeRule.onNodeWithText("19 de dezembro de 2025").assertIsDisplayed()
+        composeRule.onNodeWithText("Sexta, 19 de dezembro de 2025").assertIsDisplayed()
+    }
+
+    @Test
+    fun dayPage_topBarHasBackPreviousNext() {
+        var back = 0
+        val navigated = mutableListOf<LocalDate>()
+        val day = LocalDate.of(2026, 12, 17)
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                DayPageContent(
+                    state = DayPageUiState(day, emptyList(), true, false, true, true, false),
+                    onEditCheckIn = {},
+                    onNavigateDay = { navigated.add(it) },
+                    onSetPaused = {},
+                    onBack = { back++ },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Voltar").assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription("Dia anterior").assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription("Próximo dia").assertIsDisplayed().performClick()
+        assertEquals(1, back)
+        assertEquals(listOf(day.minusDays(1), day.plusDays(1)), navigated)
+    }
+
+    @Test
+    fun dayPage_unansweredHabit_showsSemResposta() {
+        val day = LocalDate.of(2026, 12, 17)
+        val cat = Category(
+            id = 1L,
+            catalogKey = null,
+            name = "Sono",
+            emoji = "😴",
+            colorIndex = 0,
+            prompt = "?",
+            config = CategoryConfig.Number("h", 7.0, GoalDirection.AT_LEAST),
+            frequency = Frequency.Daily,
+            sortOrder = 0,
+            createdDay = day,
+            archivedRanges = emptyList(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                DayPageContent(
+                    state = DayPageUiState(day, listOf(cat to null), false, false, true, true, false),
+                    onEditCheckIn = {},
+                    onNavigateDay = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("sem resposta").assertIsDisplayed()
+        composeRule.onNodeWithText("Responder").assertIsDisplayed()
+    }
+
+    @Test
+    fun dayPage_pauseIsInOverflowMenu() {
+        var paused: Boolean? = null
+        val day = LocalDate.of(2026, 12, 17)
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                DayPageContent(
+                    state = DayPageUiState(day, emptyList(), true, false, true, true, false),
+                    onEditCheckIn = {},
+                    onNavigateDay = {},
+                    onSetPaused = { paused = it },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Pausar este dia").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Mais opções").performClick()
+        composeRule.onNodeWithText("Pausar este dia").assertIsDisplayed().performClick()
+        assertEquals(true, paused)
     }
 }

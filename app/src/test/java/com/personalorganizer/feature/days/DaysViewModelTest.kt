@@ -78,6 +78,54 @@ class DaysViewModelTest {
     }
 
     @Test
+    fun firstTapSelects_secondTapOpens() = runTest {
+        val vm = DaysViewModel(logicalDay, overview)
+        val day = LocalDate.of(2026, 12, 10)
+        assertFalse(vm.onDayTap(day))
+        assertEquals(day, vm.state.first { it.selected == day }.selected)
+        assertTrue(vm.onDayTap(day))
+    }
+
+    @Test
+    fun tapOnAnotherDay_movesSelection() = runTest {
+        val vm = DaysViewModel(logicalDay, overview)
+        val a = LocalDate.of(2026, 12, 10)
+        val b = LocalDate.of(2026, 12, 11)
+        vm.onDayTap(a)
+        assertFalse(vm.onDayTap(b))
+        assertEquals(b, vm.state.first { it.selected == b }.selected)
+    }
+
+    @Test
+    fun futureDay_isNotSelectable() = runTest {
+        val vm = DaysViewModel(logicalDay, overview)
+        val future = LocalDate.of(2026, 12, 25)
+        assertFalse(vm.onDayTap(future))
+        assertFalse(vm.onDayTap(future))
+        assertEquals(null, vm.state.first { it.days.size == 31 }.selected)
+    }
+
+    @Test
+    fun changingMonth_clearsSelection() = runTest {
+        val vm = DaysViewModel(logicalDay, overview)
+        val day = LocalDate.of(2026, 12, 10)
+        vm.onDayTap(day)
+        vm.state.first { it.selected == day }
+        vm.previousMonth()
+        val nov = vm.state.first { it.month == YearMonth.of(2026, 11) && it.days.size == 30 }
+        assertEquals(null, nov.selected)
+    }
+
+    @Test
+    fun selectedDay_loadsSummaryFromSource() = runTest {
+        val day = LocalDate.of(2026, 12, 10)
+        val summary = DaySummary(day, moodLevel = 4, answered = 2, total = 5, items = listOf("Nota"))
+        val vm = DaysViewModel(logicalDay, overview, summaryFor = { kotlinx.coroutines.flow.flowOf(summary) })
+        vm.onDayTap(day)
+        assertEquals(summary, vm.state.first { it.summary != null }.summary)
+    }
+
+    @Test
     fun refresh_afterRollover_updatesTodayAndFutureFlag() = runTest {
         val vm = DaysViewModel(logicalDay, overview)
         val dec19 = LocalDate.of(2026, 12, 19)
