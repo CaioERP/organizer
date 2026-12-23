@@ -24,6 +24,8 @@ data class CategoryTemplate(
 
 const val YES_NO_NOTE_MAX_CHARS = 280
 
+const val DAY_SUMMARY_KEY = "resumo"
+
 object Catalog {
     val all: List<CategoryTemplate> = listOf(
         CategoryTemplate(
@@ -151,15 +153,6 @@ object Catalog {
             config = CategoryConfig.Text(140),
         ),
         CategoryTemplate(
-            key = "resumo",
-            group = CatalogGroup.ROUTINE,
-            name = "Resumo do dia",
-            emoji = "✎",
-            colorIndex = 3,
-            prompt = "Resuma o dia em uma frase",
-            config = CategoryConfig.Text(140),
-        ),
-        CategoryTemplate(
             key = "acordar_cedo",
             group = CatalogGroup.ROUTINE,
             name = "Acordar cedo",
@@ -205,6 +198,15 @@ object Catalog {
             prompt = "Gastou só com o necessário?",
             config = CategoryConfig.YesNo,
             noteLabel = "Com o quê?",
+        ),
+        CategoryTemplate(
+            key = "resumo",
+            group = CatalogGroup.ROUTINE,
+            name = "Resumo do dia",
+            emoji = "✎",
+            colorIndex = 3,
+            prompt = "Resuma o dia em uma frase",
+            config = CategoryConfig.Text(140),
         ),
     )
 

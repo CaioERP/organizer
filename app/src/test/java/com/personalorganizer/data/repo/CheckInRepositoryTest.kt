@@ -226,4 +226,18 @@ class CheckInRepositoryTest {
         val state = checkIns.observeDay(today).first()
         assertEquals(AnswerValue.YesNo(false, "salada"), state.answers[cat.id]?.value)
     }
+
+
+    @Test
+    fun observeDay_putsDaySummaryLast() = runTest {
+        val settings = createSettings(backgroundScope)
+        val checkIns = CheckInRepository(db, logicalDay, categories, settings)
+        categories.activateFromCatalog(listOf("resumo"))
+        categories.activateFromCatalog(listOf("agua"))
+        categories.activateFromCatalog(listOf("humor"))
+
+        val state = checkIns.observeDay(LocalDate.of(2026, 12, 19)).first()
+
+        assertEquals(listOf("agua", "humor", "resumo"), state.categories.map { it.catalogKey })
+    }
 }

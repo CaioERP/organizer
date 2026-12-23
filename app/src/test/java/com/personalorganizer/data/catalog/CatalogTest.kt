@@ -70,4 +70,11 @@ class CatalogTest {
         assertNull(Catalog.noteLabelFor("agua"))
         assertNull(Catalog.noteLabelFor(null))
     }
+
+
+    @Test
+    fun daySummary_isLastInCatalog() {
+        assertEquals(DAY_SUMMARY_KEY, Catalog.all.last().key)
+        assertEquals("resumo", DAY_SUMMARY_KEY)
+    }
 }

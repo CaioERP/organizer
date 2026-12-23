@@ -10,6 +10,7 @@ import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.domain.model.Answer
 import com.personalorganizer.domain.model.AnswerType
 import com.personalorganizer.domain.model.AnswerValue
+import com.personalorganizer.data.catalog.DAY_SUMMARY_KEY
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.appJson
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +34,9 @@ data class DayState(
 
 class OutsideCheckInWindow : IllegalStateException("Day is outside the allowed check-in window")
 
+fun List<Category>.withDaySummaryLast(): List<Category> =
+    filter { it.catalogKey != DAY_SUMMARY_KEY } + filter { it.catalogKey == DAY_SUMMARY_KEY }
+
 class CheckInRepository(
     private val db: AppDatabase,
     private val logicalDay: LogicalDay,
@@ -52,7 +56,7 @@ class CheckInRepository(
             }
             DayState(
                 day = day,
-                categories = dayCategories,
+                categories = dayCategories.withDaySummaryLast(),
                 answers = answersMap,
                 completed = dayEntity?.checkInCompletedAt != null,
                 paused = dayEntity?.paused == true,
