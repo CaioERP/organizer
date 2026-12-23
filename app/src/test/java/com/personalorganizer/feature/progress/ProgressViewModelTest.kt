@@ -19,7 +19,11 @@ import com.personalorganizer.domain.streak.DayMark
 import com.personalorganizer.domain.streak.StreakUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -46,6 +50,7 @@ class ProgressViewModelTest {
     val tempFolder = TemporaryFolder()
 
     private val testDispatcher = UnconfinedTestDispatcher()
+    private val createdVms = mutableListOf<ProgressViewModel>()
     private val sp = ZoneId.of("America/Sao_Paulo")
     private var currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
     private lateinit var db: AppDatabase
@@ -72,9 +77,23 @@ class ProgressViewModelTest {
 
     @After
     fun tearDown() {
+        // Espera os coletores do viewModelScope (Main.immediate) terminarem antes de trocar o Main:
+        // senão uma retomada vinda da thread do Room usa Dispatchers.Main durante o setMain/resetMain
+        // ('Dispatchers.Main is used concurrently with setting it').
+        runBlocking {
+            createdVms.forEach { vm ->
+                val job = vm.viewModelScope.coroutineContext[Job]
+                job?.cancel()
+                withTimeoutOrNull(5_000) { job?.join() }
+            }
+        }
+        createdVms.clear()
         db.close()
         Dispatchers.resetMain()
     }
+
+    private fun createVm(streaks: StreakRepository) =
+        ProgressViewModel(logicalDay, streaks, overview).also { createdVms.add(it) }
 
     private suspend fun setupRepos(
         scope: kotlinx.coroutines.CoroutineScope,
@@ -99,7 +118,7 @@ class ProgressViewModelTest {
         val humor = categories.observeAll().first().single()
         checkIns.answer(LocalDate.of(2026, 12, 19), humor.id, AnswerValue.Scale(5))
 
-        val vm = ProgressViewModel(logicalDay, streaks, overview)
+        val vm = createVm(streaks)
         val state = vm.state.first { it.moodStrip.size == 35 }
         assertEquals(35, state.moodStrip.size)
         // 19/dez/2026 é sábado: é o último slot da grade (5 semanas de domingo a sábado).
@@ -113,7 +132,7 @@ class ProgressViewModelTest {
         val (_, streaks) = setupRepos(backgroundScope)
         categories.activateFromCatalog(listOf("agua"))
 
-        val vm = ProgressViewModel(logicalDay, streaks, overview)
+        val vm = createVm(streaks)
         val state = vm.state.first { it.habits.size == 1 }
         assertTrue(state.moodStrip.isEmpty())
     }
@@ -127,7 +146,7 @@ class ProgressViewModelTest {
         checkIns.answer(LocalDate.of(2026, 12, 18), cat.id, AnswerValue.YesNo(true))
 
         currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
-        val vm = ProgressViewModel(logicalDay, streaks, overview)
+        val vm = createVm(streaks)
         val state = vm.state.first { it.habits.size == 1 }
         val row = state.habits.single()
         assertEquals(14, row.last14.size)
@@ -154,7 +173,7 @@ class ProgressViewModelTest {
         checkIns.answer(LocalDate.of(2026, 12, 17), id, AnswerValue.YesNo(true))
 
         currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
-        val vm = ProgressViewModel(logicalDay, streaks, overview)
+        val vm = createVm(streaks)
         val state = vm.state.first { it.habits.size == 1 }
         val row = state.habits.single()
         assertEquals(StreakUnit.WEEKS, row.streak.unit)
@@ -165,7 +184,7 @@ class ProgressViewModelTest {
     @Test
     fun firstUse_emptyButNoCrash() = runTest {
         val (_, streaks) = setupRepos(backgroundScope, firstDay = null)
-        val vm = ProgressViewModel(logicalDay, streaks, overview)
+        val vm = createVm(streaks)
         val state = vm.state.value
         assertEquals(0, state.checkIn.current)
         assertEquals(0, state.checkIn.best)
@@ -194,7 +213,7 @@ class ProgressViewModelTest {
         checkIns.answer(dec19, humor.id, AnswerValue.Scale(5))
         checkIns.answer(dec19, runId, AnswerValue.YesNo(true))
 
-        val vm = ProgressViewModel(logicalDay, streaks, overview)
+        val vm = createVm(streaks)
         val before = vm.state.first { it.moodStrip.size == 35 && it.habits.size == 1 }
         assertEquals(5, before.moodStrip.last())
         assertEquals(DayMark.DONE, before.habits.single().last14.last())

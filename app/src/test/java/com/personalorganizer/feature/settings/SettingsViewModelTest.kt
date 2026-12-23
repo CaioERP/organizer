@@ -17,7 +17,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -90,7 +92,14 @@ class SettingsViewModelTest {
 
     @After
     fun tearDown() {
-        createdVms.forEach { it.viewModelScope.cancel() }
+        // Cancela e espera: só cancelar deixa uma retomada em voo usando Dispatchers.Main durante o resetMain.
+        runBlocking {
+            createdVms.forEach { vm ->
+                val job = vm.viewModelScope.coroutineContext[Job]
+                job?.cancel()
+                withTimeoutOrNull(5_000) { job?.join() }
+            }
+        }
         createdVms.clear()
         dsScope.cancel()
         db.close()
