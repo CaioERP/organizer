@@ -2,6 +2,7 @@ package com.personalorganizer
 
 import android.app.Application
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.personalorganizer.data.backup.PendingRestore
 import com.personalorganizer.core.reminders.NotificationHelper
 import com.personalorganizer.widget.WidgetUpdater
@@ -13,7 +14,7 @@ import kotlinx.coroutines.launch
 
 class App : Application() {
     lateinit var container: AppContainer
-        private set
+        @VisibleForTesting internal set
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

@@ -586,7 +586,7 @@ class ReadmeScreenshots {
 
     @Test
     fun capture21_bloqueio() {
-        show(ThemeMode.LIGHT) { LockScreen(onUnlock = {}) }
+        show(ThemeMode.LIGHT) { LockScreen(onUnlock = {}, onBack = {}) }
         capture("21-bloqueio")
     }
 

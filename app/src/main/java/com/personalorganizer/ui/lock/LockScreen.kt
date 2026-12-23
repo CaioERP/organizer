@@ -1,5 +1,7 @@
 package com.personalorganizer.ui.lock
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,11 +32,13 @@ import com.personalorganizer.ui.theme.Space
 
 /**
  * Camada opaca sobre o app. [onUnlock] é chamado quando a tela aparece (abre o prompt sozinho)
- * e quando o usuário toca em "Desbloquear" depois de cancelar.
+ * e quando o usuário toca em "Desbloquear" depois de cancelar. [onBack] trata o Voltar (manda a
+ * task para trás) em vez de desempilhar as telas escondidas.
  */
 @Composable
-fun LockScreen(onUnlock: () -> Unit) {
+fun LockScreen(onUnlock: () -> Unit, onBack: () -> Unit) {
     LaunchedEffect(Unit) { onUnlock() }
+    BackHandler(onBack = onBack)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -83,3 +87,6 @@ fun LockScreen(onUnlock: () -> Unit) {
         }
     }
 }
+
+/** O deep link só chega ao [com.personalorganizer.ui.nav.AppNav] com o app descoberto; antes disso fica guardado. */
+fun <T : Any> deepLinkForNav(covered: Boolean, pending: T?): T? = if (covered) null else pending

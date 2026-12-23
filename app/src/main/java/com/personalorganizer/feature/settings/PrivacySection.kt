@@ -1,7 +1,5 @@
 package com.personalorganizer.feature.settings
 
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -16,12 +14,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.core.lock.BiometricGate
+import com.personalorganizer.core.lock.LockAuthCoordinator
 import com.personalorganizer.core.lock.LockAvailability
 import com.personalorganizer.ui.common.ListItemRow
 import com.personalorganizer.ui.common.SectionTitle
@@ -54,16 +52,10 @@ fun PrivacySection(container: AppContainer) {
                 onCheckedChange = { wantsOn ->
                     if (!wantsOn) {
                         scope.launch { container.lockPreferences.setEnabled(false) }
-                    } else {
-                        val activity = context.findFragmentActivity()
-                        if (activity != null && canUse) {
-                            BiometricGate.authenticate(
-                                activity = activity,
-                                title = activity.getString(R.string.settings_app_lock_prompt_title),
-                                onSuccess = { scope.launch { container.lockPreferences.setEnabled(true) } },
-                                onCancel = {},
-                            )
-                        }
+                    } else if (canUse) {
+                        // O prompt vive na Activity e o resultado grava a preferência no appScope:
+                        // girar a tela com o prompt aberto não perde a confirmação.
+                        container.lockAuth.request(LockAuthCoordinator.Purpose.Enable)
                     }
                 },
             )
@@ -84,13 +76,4 @@ fun PrivacySection(container: AppContainer) {
             modifier = Modifier.padding(bottom = Space.s),
         )
     }
-}
-
-private fun Context.findFragmentActivity(): FragmentActivity? {
-    var current: Context? = this
-    while (current is ContextWrapper) {
-        if (current is FragmentActivity) return current
-        current = current.baseContext
-    }
-    return null
 }

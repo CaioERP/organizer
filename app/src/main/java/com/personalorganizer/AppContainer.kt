@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import com.personalorganizer.core.ProcessRestarter
 import com.personalorganizer.core.lock.AppLockController
+import com.personalorganizer.core.lock.LockAuthCoordinator
 import com.personalorganizer.core.lock.LockPreferences
 import com.personalorganizer.core.reminders.BrainReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduler
@@ -72,6 +73,7 @@ open class AppContainer(
     val settings: SettingsRepository = SettingsRepository(dataStore)
     val lockPreferences: LockPreferences = LockPreferences(dataStore)
     val appLock: AppLockController = AppLockController(elapsedRealtime = SystemClock::elapsedRealtime)
+    val lockAuth: LockAuthCoordinator = LockAuthCoordinator(appLock, lockPreferences, appScope)
     val categories: CategoryRepository = CategoryRepository(db, logicalDay)
     val checkIns: CheckInRepository = CheckInRepository(db, logicalDay, categories, settings)
     val streaks: StreakRepository = StreakRepository(db, logicalDay, categories, settings)

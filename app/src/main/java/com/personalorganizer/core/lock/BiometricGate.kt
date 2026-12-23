@@ -32,33 +32,35 @@ object BiometricGate {
         }
 
     /**
-     * Abre o prompt do sistema. [onSuccess] só roda com autenticação válida; qualquer erro ou
-     * cancelamento chama [onCancel]. Uma digital que não casou não encerra o prompt.
+     * Cria o prompt ligado ao ciclo de vida da [activity]. Chame no `onCreate`: depois de girar a
+     * tela, o prompt ainda aberto reencontra o callback da Activity nova. [onSuccess] só roda com
+     * autenticação válida; qualquer erro ou cancelamento chama [onCancel]. Uma digital que não casou
+     * não encerra o prompt.
      */
-    fun authenticate(
+    fun createPrompt(
         activity: FragmentActivity,
-        title: String = activity.getString(R.string.lock_prompt_title),
         onSuccess: () -> Unit,
         onCancel: () -> Unit,
-    ) {
-        val prompt = BiometricPrompt(
-            activity,
-            ContextCompat.getMainExecutor(activity),
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    onSuccess()
-                }
+    ): BiometricPrompt = BiometricPrompt(
+        activity,
+        ContextCompat.getMainExecutor(activity),
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                onSuccess()
+            }
 
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    onCancel()
-                }
-            },
-        )
-        val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(title)
-            .setSubtitle(activity.getString(R.string.lock_prompt_subtitle))
-            .setAllowedAuthenticators(AUTHENTICATORS)
-            .build()
-        prompt.authenticate(info)
-    }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                onCancel()
+            }
+        },
+    )
+
+    fun promptInfo(
+        activity: FragmentActivity,
+        title: String = activity.getString(R.string.lock_prompt_title),
+    ): BiometricPrompt.PromptInfo = BiometricPrompt.PromptInfo.Builder()
+        .setTitle(title)
+        .setSubtitle(activity.getString(R.string.lock_prompt_subtitle))
+        .setAllowedAuthenticators(AUTHENTICATORS)
+        .build()
 }
