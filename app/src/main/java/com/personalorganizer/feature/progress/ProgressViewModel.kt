@@ -3,6 +3,7 @@ package com.personalorganizer.feature.progress
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.core.time.weekStart
 import com.personalorganizer.data.repo.DayOverviewRepository
 import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.domain.model.Category
@@ -18,6 +19,13 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import java.time.LocalDate
+
+/** Semanas (domingo a sábado) mostradas no calendário de humor. */
+const val MOOD_WEEKS = 5
+
+/** Primeiro dia da grade de humor: o domingo de quatro semanas antes da semana de [today]. */
+fun moodGridStart(today: LocalDate): LocalDate = today.weekStart().minusWeeks((MOOD_WEEKS - 1).toLong())
 
 data class HabitRow(
     val category: Category,
@@ -26,6 +34,7 @@ data class HabitRow(
 )
 
 data class ProgressUiState(
+    val today: LocalDate,
     val checkIn: Streak,
     val moodStrip: List<Int?>,
     val habits: List<HabitRow>,
@@ -43,9 +52,9 @@ class ProgressViewModel(
         .flatMapLatest { today ->
             streaks.observeSummary().map { summary ->
                 val moodStrip = if (summary.humorActive) {
-                    val from30 = today.minusDays(29)
-                    val levels = dayOverview.moodLevels(from30, today)
-                    (0L..29L).map { offset -> levels[from30.plusDays(offset)] }
+                    val gridStart = moodGridStart(today)
+                    val levels = dayOverview.moodLevels(gridStart, today)
+                    (0L until MOOD_WEEKS * 7L).map { offset -> levels[gridStart.plusDays(offset)] }
                 } else {
                     emptyList()
                 }
@@ -67,6 +76,7 @@ class ProgressViewModel(
                 }
 
                 ProgressUiState(
+                    today = today,
                     checkIn = summary.checkIn,
                     moodStrip = moodStrip,
                     habits = habitRows,
@@ -78,6 +88,7 @@ class ProgressViewModel(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = ProgressUiState(
+                today = logicalDay.today(),
                 checkIn = Streak(current = 0, best = 0, unit = StreakUnit.DAYS),
                 moodStrip = emptyList(),
                 habits = emptyList(),

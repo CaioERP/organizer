@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.progress
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -11,11 +12,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,10 +29,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -38,11 +44,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.domain.streak.DayMark
+import com.personalorganizer.domain.streak.Streak
+import com.personalorganizer.ui.common.SectionTitle
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.theme.contentColorOn
 import com.personalorganizer.domain.streak.StreakUnit
 import com.personalorganizer.ui.theme.OrganizerTextStyles
-import com.personalorganizer.ui.theme.numericText
 import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.theme.Space
+import java.time.LocalDate
+import java.time.Month
 
 @Composable
 fun ProgressScreen(container: AppContainer) {
@@ -73,7 +84,7 @@ fun ProgressContent(state: ProgressUiState) {
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = Space.screen, vertical = Space.l),
     ) {
         Text(
             text = stringResource(R.string.progress_title),
@@ -81,111 +92,165 @@ fun ProgressContent(state: ProgressUiState) {
             color = MaterialTheme.colorScheme.onBackground,
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(Space.l))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Space.s),
-        ) {
-            HeroStatCard(
-                value = "🔥 ${state.checkIn.current}",
-                label = stringResource(R.string.progress_checkin_streak_label),
-                modifier = Modifier.weight(1f),
-            )
-            HeroStatCard(
-                value = state.checkIn.best.toString(),
-                label = stringResource(R.string.progress_best_streak_label),
-                modifier = Modifier.weight(1f),
-            )
-        }
+        StreakBlock(streak = state.checkIn)
 
         if (state.moodStrip.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(20.dp))
-            Text(
-                text = stringResource(R.string.progress_mood_30_days),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                state.moodStrip.forEach { level ->
-                    val bg = if (level != null) {
-                        MaterialTheme.organizerColors.mood[(level - 1).coerceIn(0, 4)]
-                    } else {
-                        MaterialTheme.colorScheme.outline
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(18.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .background(bg),
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.height(Space.xl))
+            SectionTitle(text = stringResource(R.string.progress_mood_5_weeks))
+            MoodCalendar(today = state.today, levels = state.moodStrip)
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(Space.xl))
 
-        Text(
-            text = stringResource(R.string.progress_habits_14_days),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
+        SectionTitle(text = stringResource(R.string.progress_habits_14_days))
 
         if (state.habits.isEmpty()) {
             Text(
                 text = stringResource(R.string.progress_no_habits),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
+                color = MaterialTheme.organizerColors.soft,
+                modifier = Modifier.padding(vertical = Space.s),
             )
         } else {
             state.habits.forEachIndexed { index, row ->
                 HabitProgressRow(row = row)
                 if (index < state.habits.lastIndex) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(color = MaterialTheme.organizerColors.line)
                 }
             }
         }
     }
 }
 
+/** Sequência de check-in e recorde num bloco só: o número grande e uma linha de apoio. */
 @Composable
-private fun HeroStatCard(
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier,
-) {
+private fun StreakBlock(streak: Streak) {
+    val colors = MaterialTheme.organizerColors
+    val days = streak.current
+    val text = pluralStringResource(R.plurals.streak_days_in_a_row, days, days)
+    val number = days.toString()
+    val headline = buildAnnotatedString {
+        if (text.startsWith(number)) {
+            withStyle(OrganizerTextStyles.numericLarge.toSpanStyle()) { append(number) }
+            withStyle(MaterialTheme.typography.titleMedium.toSpanStyle()) {
+                append(text.removePrefix(number))
+            }
+        } else {
+            append(text)
+        }
+    }
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = modifier,
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.line),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(Space.l)) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineLarge.merge(OrganizerTextStyles.numeric),
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(
+            modifier = Modifier.padding(Space.l),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.m),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(colors.highlight),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = OrganizerIcons.Flame,
+                    contentDescription = null,
+                    tint = contentColorOn(colors.highlight),
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            Column {
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = stringResource(R.string.progress_streak_best, streak.best),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.soft,
+                )
+            }
         }
+    }
+}
+
+/** Calendário de humor: [MOOD_WEEKS] semanas (domingo a sábado), uma por linha, com o mês à esquerda. */
+@Composable
+private fun MoodCalendar(today: LocalDate, levels: List<Int?>) {
+    val colors = MaterialTheme.organizerColors
+    val gridStart = moodGridStart(today)
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        for (week in 0 until MOOD_WEEKS) {
+            val weekFirst = gridStart.plusWeeks(week.toLong())
+            val label = monthLabel(weekFirst, isFirstRow = week == 0)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label.orEmpty(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.soft,
+                    modifier = Modifier.width(32.dp),
+                )
+                for (col in 0 until 7) {
+                    val day = weekFirst.plusDays(col.toLong())
+                    val level = levels.getOrNull(week * 7 + col)
+                    val cellModifier = Modifier
+                        .weight(1f)
+                        .height(32.dp)
+                        .testTag("mood_cell")
+                        .clip(MaterialTheme.shapes.small)
+                    when {
+                        day.isAfter(today) -> Box(cellModifier)
+                        level != null -> Box(
+                            cellModifier.background(colors.mood[(level - 1).coerceIn(0, colors.mood.lastIndex)]),
+                        )
+                        else -> Box(cellModifier.background(colors.line))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Mês abreviado na primeira linha e na linha que contém o dia 1; as demais ficam sem rótulo. */
+private fun monthLabel(weekFirst: LocalDate, isFirstRow: Boolean): String? {
+    val firstOfMonth = (0L..6L).map { weekFirst.plusDays(it) }.firstOrNull { it.dayOfMonth == 1 }
+    val month = when {
+        firstOfMonth != null -> firstOfMonth.month
+        isFirstRow -> weekFirst.month
+        else -> return null
+    }
+    return when (month) {
+        Month.JANUARY -> "jan"
+        Month.FEBRUARY -> "fev"
+        Month.MARCH -> "mar"
+        Month.APRIL -> "abr"
+        Month.MAY -> "mai"
+        Month.JUNE -> "jun"
+        Month.JULY -> "jul"
+        Month.AUGUST -> "ago"
+        Month.SEPTEMBER -> "set"
+        Month.OCTOBER -> "out"
+        Month.NOVEMBER -> "nov"
+        Month.DECEMBER -> "dez"
     }
 }
 
 @Composable
 private fun HabitProgressRow(row: HabitRow) {
-    val categoryColor = MaterialTheme.organizerColors.category[row.category.colorIndex.coerceIn(0, MaterialTheme.organizerColors.category.lastIndex)]
+    val colors = MaterialTheme.organizerColors
+    val categoryColor = colors.category[row.category.colorIndex.coerceIn(0, colors.category.lastIndex)]
     val weekDone = row.streak.weekDone
     val weekTarget = row.streak.weekTarget
     val isWeekly = row.streak.unit == StreakUnit.WEEKS &&
@@ -194,71 +259,68 @@ private fun HabitProgressRow(row: HabitRow) {
 
     val rightText = when {
         isWeekly -> AnnotatedString(
-            stringResource(
-                R.string.progress_week_count,
-                weekDone,
-                weekTarget,
-            ),
+            stringResource(R.string.progress_week_count, weekDone, weekTarget),
         )
-        row.streak.current > 0 -> numericText("🔥 ", "${row.streak.current}")
+        row.streak.current > 0 -> AnnotatedString(
+            pluralStringResource(R.plurals.streak_days_in_a_row, row.streak.current, row.streak.current),
+        )
         else -> AnnotatedString(stringResource(R.string.progress_record, row.streak.best))
-    }
-
-    val rightColor = if (!isWeekly && row.streak.current > 0) {
-        MaterialTheme.colorScheme.onBackground
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp),
+            .padding(vertical = Space.m),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .testTag("habit_dot_${row.category.id}")
+                    .clip(CircleShape)
+                    .background(categoryColor),
+            )
             Text(
                 text = "${row.category.emoji} ${row.category.name}",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
             )
             Text(
                 text = rightText,
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                color = rightColor,
+                style = MaterialTheme.typography.bodyMedium.merge(OrganizerTextStyles.numeric),
+                color = colors.soft,
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(Space.s))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
             row.last14.forEach { mark ->
                 val shape = MaterialTheme.shapes.small
-                val boxModifier = when (mark) {
-                    DayMark.DONE -> Modifier
-                        .weight(1f)
-                        .height(14.dp)
-                        .clip(shape)
-                        .background(categoryColor)
-                    DayMark.MISSED -> Modifier
-                        .weight(1f)
-                        .height(14.dp)
-                        .clip(shape)
-                        .background(MaterialTheme.colorScheme.outline)
-                    DayMark.SKIP -> Modifier
-                        .weight(1f)
-                        .height(14.dp)
-                        .clip(shape)
-                        .background(Color.Transparent)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                val base = Modifier
+                    .weight(1f)
+                    .height(16.dp)
+                    .clip(shape)
+                val cell = when (mark) {
+                    DayMark.DONE -> base
+                        .testTag("habit_cell_done")
+                        .background(colors.action)
+                    DayMark.MISSED -> base
+                        .testTag("habit_cell_missed")
+                        .background(colors.line)
+                    DayMark.SKIP -> base
+                        .testTag("habit_cell_skip")
+                        .border(1.dp, colors.line, shape)
                 }
-                Box(modifier = boxModifier)
+                Box(modifier = cell)
             }
         }
     }

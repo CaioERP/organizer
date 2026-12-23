@@ -93,15 +93,18 @@ class ProgressViewModelTest {
     }
 
     @Test
-    fun moodStrip_has30Slots() = runTest {
+    fun moodStrip_has35Slots_alignedToSundayWeeks() = runTest {
         val (checkIns, streaks) = setupRepos(backgroundScope)
         categories.activateFromCatalog(listOf("humor"))
         val humor = categories.observeAll().first().single()
         checkIns.answer(LocalDate.of(2026, 12, 19), humor.id, AnswerValue.Scale(5))
 
         val vm = ProgressViewModel(logicalDay, streaks, overview)
-        val state = vm.state.first { it.moodStrip.size == 30 }
-        assertEquals(30, state.moodStrip.size)
+        val state = vm.state.first { it.moodStrip.size == 35 }
+        assertEquals(35, state.moodStrip.size)
+        // 19/dez/2026 é sábado: é o último slot da grade (5 semanas de domingo a sábado).
+        assertEquals(LocalDate.of(2026, 12, 19), state.today)
+        assertEquals(LocalDate.of(2026, 11, 15), moodGridStart(state.today))
         assertEquals(5, state.moodStrip.last())
     }
 
@@ -192,7 +195,7 @@ class ProgressViewModelTest {
         checkIns.answer(dec19, runId, AnswerValue.YesNo(true))
 
         val vm = ProgressViewModel(logicalDay, streaks, overview)
-        val before = vm.state.first { it.moodStrip.size == 30 && it.habits.size == 1 }
+        val before = vm.state.first { it.moodStrip.size == 35 && it.habits.size == 1 }
         assertEquals(5, before.moodStrip.last())
         assertEquals(DayMark.DONE, before.habits.single().last14.last())
         assertEquals(1, before.habits.single().streak.weekDone)
@@ -201,12 +204,13 @@ class ProgressViewModelTest {
         vm.refresh()
 
         val after = vm.state.first {
-            it.moodStrip.size == 30 &&
-                it.moodStrip[29] == null &&
+            it.moodStrip.size == 35 &&
+                it.today == LocalDate.of(2026, 12, 20) &&
                 it.habits.singleOrNull()?.streak?.weekDone == 0
         }
-        assertEquals(5, after.moodStrip[28])
-        assertEquals(null, after.moodStrip[29])
+        // Domingo 20/dez abre a grade em 22/nov: 19/dez é o slot 27 e 20/dez o 28.
+        assertEquals(5, after.moodStrip[27])
+        assertEquals(null, after.moodStrip[28])
         assertEquals(DayMark.DONE, after.habits.single().last14[12])
         assertEquals(DayMark.SKIP, after.habits.single().last14[13])
         assertEquals(0, after.habits.single().streak.weekDone)
