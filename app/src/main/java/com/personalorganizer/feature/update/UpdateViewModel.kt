@@ -2,6 +2,10 @@ package com.personalorganizer.feature.update
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.personalorganizer.data.backup.SafetyBackup
+import com.personalorganizer.data.reset.DataResetter
+import com.personalorganizer.data.reset.ResetBackupFailedException
+import com.personalorganizer.data.reset.ResetMode
 import com.personalorganizer.update.ApkVerificationException
 import com.personalorganizer.update.CheckResult
 import com.personalorganizer.update.ReleaseInfo
@@ -28,6 +32,9 @@ class UpdateViewModel(
     private val installer: UpdateInstaller,
     private val failureMessage: String,
     private val verificationFailureMessage: String,
+    private val backupFailureMessage: String,
+    private val safetyBackup: SafetyBackup,
+    private val dataReset: DataResetter,
 ) : ViewModel() {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -36,11 +43,17 @@ class UpdateViewModel(
 
     private var downloadJob: Job? = null
     private var pendingRelease: ReleaseInfo? = null
+    private var pendingReset: ResetMode? = null
     private var pendingPermissionResume = false
 
-    fun start(release: ReleaseInfo? = repo.available.value) {
+    /**
+     * Baixa e instala. Com [reset] != null, depois de verificar o APK faz uma cópia de segurança e apaga os dados
+     * (conforme o modo) antes de instalar. Se a cópia falhar, nada é apagado nem instalado.
+     */
+    fun start(release: ReleaseInfo? = repo.available.value, reset: ResetMode? = null) {
         val target = release ?: return
         pendingRelease = target
+        pendingReset = reset
         if (!installer.canInstall()) {
             _state.value = UpdateState.NeedsPermission
             return
@@ -49,7 +62,15 @@ class UpdateViewModel(
         _state.value = UpdateState.Downloading(0f)
         downloadJob = viewModelScope.launch {
             try {
-                installer.downloadAndInstall(target) { progress ->
+                installer.downloadAndInstall(
+                    release = target,
+                    beforeInstall = {
+                        if (reset != null) {
+                            if (!safetyBackup.create()) throw ResetBackupFailedException()
+                            dataReset.reset(reset)
+                        }
+                    },
+                ) { progress ->
                     _state.value = UpdateState.Downloading(progress)
                 }
                 _state.value = UpdateState.Idle
@@ -60,6 +81,8 @@ class UpdateViewModel(
                 throw e
             } catch (_: ApkVerificationException) {
                 _state.value = UpdateState.Failed(verificationFailureMessage)
+            } catch (_: ResetBackupFailedException) {
+                _state.value = UpdateState.Failed(backupFailureMessage)
             } catch (_: Throwable) {
                 _state.value = UpdateState.Failed(failureMessage)
             }
@@ -81,7 +104,7 @@ class UpdateViewModel(
         if (pendingPermissionResume && _state.value is UpdateState.NeedsPermission) {
             pendingPermissionResume = false
             if (installer.canInstall()) {
-                start(pendingRelease ?: repo.available.value)
+                start(pendingRelease ?: repo.available.value, pendingReset)
             }
         }
     }

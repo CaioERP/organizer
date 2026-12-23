@@ -202,6 +202,96 @@ class UpdateInstallerTest {
     }
 
     @Test
+    fun beforeInstall_runsAfterDownloadAndVerifyAndBeforeInstall() = runTest {
+        val cacheDir = tempFolder.newFolder("updates")
+        val tokens = TokenStore(InMemoryPreferencesDataStore(), PassthroughCipher())
+        val events = mutableListOf<String>()
+        val installer = UpdateInstaller(
+            downloader = object : ApkDownloader {
+                override suspend fun download(url: String, token: String?, target: File, onProgress: (Float) -> Unit) {
+                    events += "download"
+                    target.parentFile?.mkdirs()
+                    target.writeBytes(byteArrayOf(1, 2, 3))
+                }
+            },
+            tokens = tokens,
+            verifier = object : ApkVerifier {
+                override fun verify(apkFile: File): Boolean {
+                    events += "verify"
+                    return true
+                }
+            },
+            sessionInstaller = object : ApkSessionInstaller {
+                override fun install(apkFile: File) {
+                    events += "install"
+                }
+            },
+            updatesDir = cacheDir,
+            canInstallCheck = { true },
+            openSettingsAction = {},
+        )
+
+        installer.downloadAndInstall(sampleRelease(), beforeInstall = { events += "beforeInstall" }) {}
+
+        assertEquals(listOf("download", "verify", "beforeInstall", "install"), events)
+    }
+
+    @Test
+    fun beforeInstall_doesNotRunWhenVerificationFails() = runTest {
+        val cacheDir = tempFolder.newFolder("updates")
+        val tokens = TokenStore(InMemoryPreferencesDataStore(), PassthroughCipher())
+        val downloader = FakeApkDownloader { _, _, target, _ ->
+            target.parentFile?.mkdirs()
+            target.writeBytes(byteArrayOf(1, 2, 3, 4))
+        }
+        val sessionInstaller = FakeSessionInstaller()
+        val installer = UpdateInstaller(
+            downloader = downloader,
+            tokens = tokens,
+            verifier = FakeApkVerifier(valid = false),
+            sessionInstaller = sessionInstaller,
+            updatesDir = cacheDir,
+            canInstallCheck = { true },
+            openSettingsAction = {},
+        )
+        var beforeInstallCalls = 0
+
+        assertFailsWith<ApkVerificationException> {
+            installer.downloadAndInstall(sampleRelease(), beforeInstall = { beforeInstallCalls++ }) {}
+        }
+
+        assertEquals(0, beforeInstallCalls)
+        assertEquals(0, sessionInstaller.calls)
+    }
+
+    @Test
+    fun beforeInstall_failureAbortsInstallAndCleansUp() = runTest {
+        val cacheDir = tempFolder.newFolder("updates")
+        val tokens = TokenStore(InMemoryPreferencesDataStore(), PassthroughCipher())
+        val downloader = FakeApkDownloader { _, _, target, _ ->
+            target.parentFile?.mkdirs()
+            target.writeBytes(byteArrayOf(1, 2, 3, 4))
+        }
+        val sessionInstaller = FakeSessionInstaller()
+        val installer = UpdateInstaller(
+            downloader = downloader,
+            tokens = tokens,
+            verifier = FakeApkVerifier(valid = true),
+            sessionInstaller = sessionInstaller,
+            updatesDir = cacheDir,
+            canInstallCheck = { true },
+            openSettingsAction = {},
+        )
+
+        assertFailsWith<IOException> {
+            installer.downloadAndInstall(sampleRelease(), beforeInstall = { throw IOException("backup failed") }) {}
+        }
+
+        assertEquals(0, sessionInstaller.calls)
+        assertFalse(File(cacheDir, "update.apk").exists())
+    }
+
+    @Test
     fun copyStreamWithLimit_reportsProgressAndWritesBytes() {
         val target = File(tempFolder.newFolder("dl"), "update.apk")
         val data = ByteArray(1000) { it.toByte() }

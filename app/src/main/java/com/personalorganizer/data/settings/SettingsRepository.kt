@@ -111,6 +111,24 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         }
     }
 
+    /** Recomeça a contagem dos dias: o primeiro dia passa a ser [today]. Não mexe no resto dos ajustes. */
+    suspend fun restartDays(today: LocalDate) {
+        dataStore.edit { prefs ->
+            prefs[Keys.FIRST_DAY_EPOCH] = today.toEpochDay()
+        }
+    }
+
+    /** Volta à configuração inicial: remove todas as chaves, menos a data da última checagem de atualização. */
+    suspend fun clearAllExceptUpdateCheck() {
+        dataStore.edit { prefs ->
+            val lastUpdateCheck = prefs[Keys.LAST_UPDATE_CHECK_AT]
+            prefs.clear()
+            if (lastUpdateCheck != null) {
+                prefs[Keys.LAST_UPDATE_CHECK_AT] = lastUpdateCheck
+            }
+        }
+    }
+
     suspend fun setUserName(name: String) {
         val cleaned = name.trim().take(USER_NAME_MAX_CHARS).trim()
         dataStore.edit { prefs ->

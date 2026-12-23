@@ -4,6 +4,9 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.lifecycle.viewModelScope
+import com.personalorganizer.data.backup.SafetyBackup
+import com.personalorganizer.data.reset.DataResetter
+import com.personalorganizer.data.reset.ResetMode
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.update.ApkDownloader
 import com.personalorganizer.update.ApkSessionInstaller
@@ -95,6 +98,9 @@ class UpdateViewModelTest {
     private suspend fun createSetup(
         canInstall: () -> Boolean = { true },
         verifyResult: Boolean = true,
+        safetyBackup: SafetyBackup = SafetyBackup { true },
+        dataReset: DataResetter = DataResetter { },
+        onInstall: () -> Unit = {},
         downloadHandler: suspend (File, (Float) -> Unit) -> Unit = { target, onProgress ->
             target.parentFile?.mkdirs()
             target.writeBytes(byteArrayOf(1, 2, 3))
@@ -128,7 +134,9 @@ class UpdateViewModelTest {
                 override fun verify(apkFile: File) = verifyResult
             },
             sessionInstaller = object : ApkSessionInstaller {
-                override fun install(apkFile: File) {}
+                override fun install(apkFile: File) {
+                    onInstall()
+                }
             },
             updatesDir = tempFolder.newFolder("updates"),
             canInstallCheck = canInstall,
@@ -139,6 +147,9 @@ class UpdateViewModelTest {
             installer = installer,
             failureMessage = "Não foi possível baixar a atualização. Tente de novo.",
             verificationFailureMessage = "A atualização baixada não é deste app ou não tem a mesma assinatura. Instalação cancelada.",
+            backupFailureMessage = BACKUP_FAILURE,
+            safetyBackup = safetyBackup,
+            dataReset = dataReset,
         ).also { createdVms.add(it) }
         return Triple(vm, repo, settingsOpened)
     }
@@ -212,6 +223,116 @@ class UpdateViewModelTest {
     }
 
     @Test
+    fun withReset_runsBackupThenResetBetweenVerifyAndInstall(): Unit = runBlocking {
+        val events = mutableListOf<String>()
+        val (vm, _, _) = createSetup(
+            safetyBackup = SafetyBackup {
+                events += "backup"
+                true
+            },
+            dataReset = DataResetter { mode -> events += "reset:$mode" },
+            onInstall = { events += "install" },
+        )
+
+        vm.start(reset = ResetMode.EVERYTHING)
+        withTimeout(5_000) { vm.state.first { it is UpdateState.Idle } }
+
+        assertEquals(listOf("backup", "reset:EVERYTHING", "install"), events)
+    }
+
+    @Test
+    fun withReset_whenBackupFails_doesNotResetNorInstall(): Unit = runBlocking {
+        val events = mutableListOf<String>()
+        val (vm, _, _) = createSetup(
+            safetyBackup = SafetyBackup { false },
+            dataReset = DataResetter { events += "reset" },
+            onInstall = { events += "install" },
+        )
+
+        vm.start(reset = ResetMode.RECORDS)
+        val failed = withTimeout(5_000) { vm.state.first { it is UpdateState.Failed } } as UpdateState.Failed
+
+        assertEquals(BACKUP_FAILURE, failed.message)
+        assertEquals(emptyList(), events)
+    }
+
+    @Test
+    fun withReset_whenVerificationFails_doesNotBackUpNorReset(): Unit = runBlocking {
+        val events = mutableListOf<String>()
+        val (vm, _, _) = createSetup(
+            verifyResult = false,
+            safetyBackup = SafetyBackup {
+                events += "backup"
+                true
+            },
+            dataReset = DataResetter { events += "reset" },
+            onInstall = { events += "install" },
+        )
+
+        vm.start(reset = ResetMode.RECORDS)
+        withTimeout(5_000) { vm.state.first { it is UpdateState.Failed } }
+
+        assertEquals(emptyList(), events)
+    }
+
+    @Test
+    fun withReset_whenDownloadFails_doesNotBackUpNorReset(): Unit = runBlocking {
+        val events = mutableListOf<String>()
+        val (vm, _, _) = createSetup(
+            downloadHandler = { _, _ -> throw IOException("Offline") },
+            safetyBackup = SafetyBackup {
+                events += "backup"
+                true
+            },
+            dataReset = DataResetter { events += "reset" },
+        )
+
+        vm.start(reset = ResetMode.EVERYTHING)
+        val failed = withTimeout(5_000) { vm.state.first { it is UpdateState.Failed } } as UpdateState.Failed
+
+        assertEquals("Não foi possível baixar a atualização. Tente de novo.", failed.message)
+        assertEquals(emptyList(), events)
+    }
+
+    @Test
+    fun withoutReset_neitherBackupNorResetRun(): Unit = runBlocking {
+        val events = mutableListOf<String>()
+        val (vm, _, _) = createSetup(
+            safetyBackup = SafetyBackup {
+                events += "backup"
+                true
+            },
+            dataReset = DataResetter { events += "reset" },
+            onInstall = { events += "install" },
+        )
+
+        vm.start()
+        withTimeout(5_000) { vm.state.first { it is UpdateState.Idle } }
+
+        assertEquals(listOf("install"), events)
+    }
+
+    @Test
+    fun resetChoice_survivesTheInstallPermissionDetour(): Unit = runBlocking {
+        var allowed = false
+        val events = mutableListOf<String>()
+        val (vm, _, _) = createSetup(
+            canInstall = { allowed },
+            dataReset = DataResetter { mode -> events += "reset:$mode" },
+        )
+
+        vm.start(reset = ResetMode.RECORDS)
+        assertIs<UpdateState.NeedsPermission>(vm.state.value)
+
+        vm.requestInstallPermission()
+        allowed = true
+        vm.onResume()
+        withTimeout(5_000) { vm.state.first { it is UpdateState.Idle } }
+
+        assertEquals(listOf("reset:RECORDS"), events)
+    }
+
+    @Test
     fun updateSettingsViewModel_mapsRateLimit429AndTokenActions() = runTest {
         val settings = SettingsRepository(InMemoryPreferencesDataStore())
         val tokens = TokenStore(InMemoryPreferencesDataStore(), PassthroughCipher())
@@ -249,5 +370,9 @@ class UpdateViewModelTest {
         } finally {
             settingsVm.viewModelScope.cancel()
         }
+    }
+
+    private companion object {
+        const val BACKUP_FAILURE = "Não deu para fazer a cópia de segurança. Nada foi apagado."
     }
 }

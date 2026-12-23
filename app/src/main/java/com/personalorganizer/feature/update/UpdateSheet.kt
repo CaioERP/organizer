@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -24,11 +27,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -39,6 +44,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.data.reset.ResetMode
 import com.personalorganizer.update.ReleaseInfo
 import com.personalorganizer.ui.theme.Space
 
@@ -83,6 +89,7 @@ fun UpdateSheet(
     val context = LocalContext.current
     val failureMsg = stringResource(R.string.update_download_failed)
     val verificationFailureMsg = stringResource(R.string.update_verification_failed)
+    val backupFailureMsg = stringResource(R.string.reset_backup_failed)
     val vm: UpdateViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -92,6 +99,9 @@ fun UpdateSheet(
                     installer = container.updateInstaller,
                     failureMessage = failureMsg,
                     verificationFailureMessage = verificationFailureMsg,
+                    backupFailureMessage = backupFailureMsg,
+                    safetyBackup = container.safetyBackup,
+                    dataReset = container.dataReset,
                 ) as T
             }
         },
@@ -113,7 +123,7 @@ fun UpdateSheet(
         UpdateSheetContent(
             release = release,
             state = state,
-            onStart = { vm.start(release) },
+            onStart = { reset -> vm.start(release, reset) },
             onCancelDownload = vm::cancelDownload,
             onContinuePermission = vm::requestInstallPermission,
             onDismissError = vm::dismissError,
@@ -126,12 +136,30 @@ fun UpdateSheet(
 fun UpdateSheetContent(
     release: ReleaseInfo,
     state: UpdateState,
-    onStart: () -> Unit,
+    onStart: (ResetMode?) -> Unit,
     onCancelDownload: () -> Unit,
     onContinuePermission: () -> Unit,
     onDismissError: () -> Unit,
     onClose: () -> Unit,
 ) {
+    var resetOnUpdate by rememberSaveable { mutableStateOf(false) }
+    var confirmingReset by rememberSaveable { mutableStateOf(false) }
+    val requestInstall: () -> Unit = {
+        if (resetOnUpdate) confirmingReset = true else onStart(null)
+    }
+
+    if (confirmingReset) {
+        ResetConfirmDialog(
+            title = stringResource(R.string.reset_dialog_title_update),
+            confirmLabel = stringResource(R.string.reset_dialog_confirm_update),
+            onDismiss = { confirmingReset = false },
+            onConfirm = { mode ->
+                confirmingReset = false
+                onStart(mode)
+            },
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -158,6 +186,11 @@ fun UpdateSheetContent(
 
         when (state) {
             UpdateState.Idle -> {
+                ResetOnUpdateOption(
+                    checked = resetOnUpdate,
+                    onCheckedChange = { resetOnUpdate = it },
+                )
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Space.s),
@@ -170,7 +203,7 @@ fun UpdateSheetContent(
                         Text(stringResource(R.string.checkin_close))
                     }
                     Button(
-                        onClick = onStart,
+                        onClick = requestInstall,
                         modifier = Modifier.weight(1f),
                         shape = MaterialTheme.shapes.medium,
                     ) {
@@ -239,6 +272,11 @@ fun UpdateSheetContent(
                     color = MaterialTheme.colorScheme.error,
                 )
                 Spacer(modifier = Modifier.height(14.dp))
+                ResetOnUpdateOption(
+                    checked = resetOnUpdate,
+                    onCheckedChange = { resetOnUpdate = it },
+                )
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Space.s),
@@ -254,7 +292,7 @@ fun UpdateSheetContent(
                         Text(stringResource(R.string.checkin_close))
                     }
                     Button(
-                        onClick = onStart,
+                        onClick = requestInstall,
                         modifier = Modifier.weight(1f),
                         shape = MaterialTheme.shapes.medium,
                     ) {
@@ -262,6 +300,33 @@ fun UpdateSheetContent(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Linha com caixa de seleção "Recomeçar do zero ao atualizar" (linha inteira clicável, 48 dp). */
+@Composable
+private fun ResetOnUpdateOption(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange),
+        horizontalArrangement = Arrangement.spacedBy(Space.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.reset_update_option_title),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.reset_update_option_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

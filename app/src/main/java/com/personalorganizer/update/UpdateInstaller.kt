@@ -386,7 +386,15 @@ class UpdateInstaller(
 
     private val installMutex = Mutex()
 
-    suspend fun downloadAndInstall(release: ReleaseInfo, onProgress: (Float) -> Unit) = installMutex.withLock {
+    /**
+     * Baixa, verifica e instala. [beforeInstall] roda depois da verificação do APK e antes da instalação: se lançar,
+     * nada é instalado. Fica antes de [onProgress] para a chamada com lambda final continuar sendo o progresso.
+     */
+    suspend fun downloadAndInstall(
+        release: ReleaseInfo,
+        beforeInstall: suspend () -> Unit = {},
+        onProgress: (Float) -> Unit,
+    ) = installMutex.withLock {
         val token = tokens.get()?.takeIf { it.isNotBlank() }
         val url = if (token != null) release.apkApiUrl else release.apkUrl
         val target = File(updatesDir, "update.apk")
@@ -417,6 +425,9 @@ class UpdateInstaller(
                         StandardCopyOption.REPLACE_EXISTING,
                     )
                 }
+            }
+            beforeInstall()
+            withContext(Dispatchers.IO) {
                 sessionInstaller.install(target)
             }
         } catch (e: CancellationException) {

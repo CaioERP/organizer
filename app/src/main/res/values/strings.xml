@@ -504,4 +504,19 @@
     <string name="swipe_reminder_deleted_message">Lembrete apagado</string>
     <string name="swipe_debt_paid_message">Acerto pago</string>
     <string name="swipe_debt_deleted_message">Acerto apagado</string>
+    <!-- Plano 12: recomeçar -->
+    <string name="reset_update_option_title">Recomeçar do zero ao atualizar</string>
+    <string name="reset_update_option_subtitle">Fase de testes: apaga os dados depois do download. Antes é feita uma cópia de segurança.</string>
+    <string name="reset_dialog_title_update">Apagar dados e atualizar?</string>
+    <string name="reset_dialog_title_settings">Apagar dados e recomeçar?</string>
+    <string name="reset_mode_records">Só os registros (mantém hábitos e ajustes)</string>
+    <string name="reset_mode_everything">Tudo (volta à configuração inicial)</string>
+    <string name="reset_dialog_confirm_update">Apagar e atualizar</string>
+    <string name="reset_dialog_confirm_settings">Apagar</string>
+    <string name="reset_dialog_cancel">Cancelar</string>
+    <string name="reset_settings_item">Apagar dados e recomeçar</string>
+    <string name="reset_settings_item_hint">Faz uma cópia de segurança antes e reinicia o app.</string>
+    <string name="reset_settings_running">Apagando…</string>
+    <string name="reset_backup_failed">Não deu para fazer a cópia de segurança. Nada foi apagado.</string>
+    <string name="reset_failed">Não deu para apagar os dados. Tente de novo.</string>
 </resources>

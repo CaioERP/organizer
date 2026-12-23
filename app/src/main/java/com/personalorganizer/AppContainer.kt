@@ -7,6 +7,7 @@ import com.personalorganizer.core.reminders.BrainReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.data.backup.SafetyBackup
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.net.HttpLinkTitleFetcher
 import com.personalorganizer.data.net.LinkTitleFetcher
@@ -32,6 +33,7 @@ import com.personalorganizer.data.repo.brainBSearchSources
 import com.personalorganizer.data.repo.brainOnThisDayCounter
 import com.personalorganizer.data.repo.brainReminderMarkerSource
 import com.personalorganizer.data.repo.defaultBrainSearchSources
+import com.personalorganizer.data.reset.DataReset
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.data.settings.settingsDataStore
 import com.personalorganizer.update.HttpReleaseApi
@@ -39,6 +41,7 @@ import com.personalorganizer.update.ReleaseApi
 import com.personalorganizer.update.TokenStore
 import com.personalorganizer.update.UpdateInstaller
 import com.personalorganizer.update.UpdateRepository
+import com.personalorganizer.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -105,6 +108,18 @@ open class AppContainer(
                 scheduleRollover()
             }
         }
+    }
+    /** Cópia de segurança completa antes de apagar dados. O padrão `false` faz o reset abortar. */
+    open val safetyBackup: SafetyBackup = SafetyBackup { false }
+    val dataReset: DataReset by lazy {
+        DataReset(
+            db = db,
+            photoStoreDir = File(appContext.filesDir, "photos"),
+            settings = settings,
+            logicalDay = logicalDay,
+            reminders = reminders,
+            refreshWidgets = { WidgetUpdater.updateAll(appContext) },
+        )
     }
     val tokenStore: TokenStore = TokenStore(appContext)
     val releaseApi: ReleaseApi = HttpReleaseApi()

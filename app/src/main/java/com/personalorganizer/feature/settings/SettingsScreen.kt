@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import com.personalorganizer.feature.update.ResetDataSection
 import com.personalorganizer.feature.update.UpdateTokenSection
 import com.personalorganizer.ui.common.ListItemRow
 import com.personalorganizer.ui.common.SectionTitle
@@ -149,7 +150,12 @@ fun SettingsScreen(
             }
         },
         updatesSection = updatesSection ?: { UpdateSettingsSection(container = container) },
-        advancedSection = { UpdateTokenSection(container = container) },
+        advancedSection = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                UpdateTokenSection(container = container)
+                ResetDataSection(container = container)
+            }
+        },
     )
 }
 
