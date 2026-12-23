@@ -321,6 +321,15 @@ fun AppNav(
                     onOpenList = { listId ->
                         navController.navigate(ListDetailRoute(listId))
                     },
+                    onOpenProgress = {
+                        navController.navigate(ProgressRoute) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                 )
             }
             composable<DaysRoute> {

@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -207,9 +208,10 @@ fun QuickAddFab(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.primary,
-        shadowElevation = 6.dp,
+        shadowElevation = 3.dp,
         modifier = modifier
-            .size(54.dp)
+            .size(56.dp)
+            .testTag("quick_add_fab")
             .clip(MaterialTheme.shapes.medium)
             .semantics { contentDescription = cd }
             .clickable(onClick = onClick),

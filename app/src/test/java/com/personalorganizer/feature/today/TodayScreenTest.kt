@@ -1,7 +1,21 @@
 package com.personalorganizer.feature.today
 
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
+
+import com.personalorganizer.ui.theme.DarkOrganizerColors
+import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -36,7 +50,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
-import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class TodayScreenTest {
@@ -132,15 +145,147 @@ class TodayScreenTest {
     }
 
     @Test
-    fun streakChips_checkInFirst() {
+    fun streakRow_isSingleLine_andOpensProgress() {
         val water = sampleCategory(1L, "Água", "💧")
+        var opened = 0
         val state = TodayUiState(
             today = today,
             day = DayState(today, listOf(water), emptyMap(), completed = false, paused = false),
             missedDays = emptyList(),
             streaks = StreakSummary(
-                checkIn = Streak(current = 12, best = 12, unit = StreakUnit.DAYS),
+                checkIn = Streak(current = 16, best = 16, unit = StreakUnit.DAYS),
                 habits = listOf(HabitStreak(water, Streak(current = 5, best = 5, unit = StreakUnit.DAYS))),
+            ),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                    onOpenProgress = { opened++ },
+                )
+            }
+        }
+        composeRule.onAllNodesWithText("16 dias seguidos").assertCountEquals(1)
+        composeRule.onNodeWithText("16 dias seguidos").assertIsDisplayed()
+        // Os chips por hábito não existem mais.
+        composeRule.onNodeWithText("💧 5 água").assertDoesNotExist()
+        composeRule.onNodeWithText("16 dias seguidos").performClick()
+        kotlin.test.assertEquals(1, opened)
+    }
+
+    @Test
+    fun streakRow_hiddenWithoutActiveStreak() {
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("0 dias seguidos").assertDoesNotExist()
+        composeRule.onNodeWithTag("streak_row").assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pendingCheckInCard_inDarkTheme_usesSurfaceHigh() {
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.DARK) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        val card = composeRule.onNodeWithTag("pending_checkin_card")
+        val bitmap = card.captureToImage().asAndroidBitmap()
+        // Faixa sem texto: no centro horizontal, 6 dp acima da borda inferior.
+        val px = bitmap.getPixel(bitmap.width / 2, bitmap.height - (6 * bitmap.density / 160))
+        kotlin.test.assertEquals(
+            DarkOrganizerColors.surfaceHigh.toArgb(),
+            px,
+            "No escuro o cartão do check-in usa surfaceHigh (não a placa clara de primary)",
+        )
+        // E não é o elemento mais claro da tela.
+        kotlin.test.assertTrue(DarkOrganizerColors.surfaceHigh.luminance() < DarkOrganizerColors.ink.luminance())
+    }
+
+    @Test
+    fun pendingCheckInCard_inLightTheme_isActionFilled() {
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("pending_checkin_card").assertIsDisplayed()
+        composeRule.onNodeWithText("Preencher agora").assertIsDisplayed()
+    }
+
+    @Test
+    fun fab_is56dp_andLabelledAdicionar() {
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                    onQuickAdd = {},
+                )
+            }
+        }
+        val fab = composeRule.onNodeWithTag("quick_add_fab")
+        fab.assertWidthIsEqualTo(56.dp)
+        fab.assertHeightIsEqualTo(56.dp)
+        fab.assertContentDescriptionEquals("Adicionar")
+    }
+
+    @Test
+    fun paraHoje_checkboxIsAlignedToScreenMargin() {
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+            dueReminders = listOf(
+                DueReminder(id = 1L, title = "Regar plantas", note = null, due = today, time = null, overdueDays = 0),
             ),
         )
         composeRule.setContent {
@@ -153,9 +298,12 @@ class TodayScreenTest {
                 )
             }
         }
-        val checkInBounds = composeRule.onNodeWithText("🔥 12 check-in").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val waterBounds = composeRule.onNodeWithText("💧 5 água").assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertTrue(checkInBounds.left < waterBounds.left)
+        val title = composeRule.onNodeWithText("Para hoje").getUnclippedBoundsInRoot()
+        val box = composeRule.onNode(isToggleable()).getUnclippedBoundsInRoot()
+        // A área de toque (48 dp) pode começar antes da margem, mas o desenho da caixa (24 dp,
+        // centralizado) tem de começar na margem do título.
+        val drawnLeft = box.left + (box.right - box.left - 20.dp) / 2
+        kotlin.test.assertEquals(title.left.value, drawnLeft.value, 0.6f)
     }
 
     @Test
@@ -327,7 +475,7 @@ class TodayScreenTest {
         composeRule.onNodeWithText("atrasado 2d").assertIsDisplayed()
         composeRule.onNodeWithText("Aniversário da mãe em 5 dias · faz 58 anos").assertIsDisplayed()
 
-        composeRule.onNode(androidx.compose.ui.test.isToggleable()).performClick()
+        composeRule.onNode(isToggleable()).performClick()
         kotlin.test.assertEquals(42L, doneId)
     }
 

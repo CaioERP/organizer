@@ -3,7 +3,6 @@ package com.personalorganizer.feature.today
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +11,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +25,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -40,10 +43,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -54,7 +55,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.data.repo.DueReminder
-import com.personalorganizer.data.repo.HabitStreak
 import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.OnThisDay
 import com.personalorganizer.data.repo.OnThisDayCount
@@ -62,7 +62,6 @@ import com.personalorganizer.data.repo.OnThisDayKind
 import com.personalorganizer.data.repo.UpcomingDate
 import com.personalorganizer.domain.reminders.DateCountdown
 import com.personalorganizer.domain.reminders.ImportantDates
-import com.personalorganizer.domain.streak.StreakUnit
 import com.personalorganizer.feature.brain.BrainItemRow
 import com.personalorganizer.feature.brain.QuickAddFab
 import com.personalorganizer.feature.brain.QuickCaptureSheet
@@ -74,18 +73,19 @@ import com.personalorganizer.feature.brain.watch.WatchEditorSheet
 import com.personalorganizer.feature.checkin.questions.MoodFace
 import com.personalorganizer.feature.update.UpdateAvailableBanner
 import com.personalorganizer.feature.update.UpdateSheet
-import com.personalorganizer.ui.theme.numericText
+import com.personalorganizer.ui.common.SectionTitle
+import com.personalorganizer.ui.common.alignCheckboxToMargin
+import com.personalorganizer.ui.theme.OrganizerTextStyles
+import com.personalorganizer.ui.theme.contentColorOn
+import com.personalorganizer.ui.theme.isDarkTheme
 import com.personalorganizer.ui.theme.organizerColors
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.util.Locale
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.common.OrganizerIconButton
-
-private val ptBr: Locale = Locale.forLanguageTag("pt-BR")
 
 @Composable
 fun TodayScreen(
@@ -100,6 +100,7 @@ fun TodayScreen(
     onNewReminder: () -> Unit = {},
     onNewDate: () -> Unit = {},
     onOpenList: (Long) -> Unit = {},
+    onOpenProgress: () -> Unit = {},
 ) {
     val vm: TodayViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
@@ -151,6 +152,7 @@ fun TodayScreen(
         onOpenLink = { link -> openUrlExternally(container.appContext, link.url) },
         onEditLink = onEditLink,
         onMarkReminderDone = vm::markReminderDone,
+        onOpenProgress = onOpenProgress,
     )
 
     if (showQuickCapture) {
@@ -241,6 +243,7 @@ fun TodayContent(
     onMarkReminderDone: (Long) -> Unit = {},
     availableUpdateVersion: String? = null,
     onSeeUpdateNotes: () -> Unit = {},
+    onOpenProgress: () -> Unit = {},
 ) {
     Box(
         modifier = Modifier
@@ -252,7 +255,7 @@ fun TodayContent(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 84.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 88.dp),
         ) {
         Text(
             text = formatLongDate(state.today),
@@ -301,8 +304,8 @@ fun TodayContent(
         }
 
         if (state.missedDays.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(14.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(modifier = Modifier.height(Space.m))
+            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 state.missedDays.forEach { missedDay ->
                     MissedDayCard(
                         day = missedDay,
@@ -313,7 +316,7 @@ fun TodayContent(
         }
 
         if (state.dueReminders.isNotEmpty() || state.upcomingDates.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(Space.xxl))
             ForTodaySection(
                 dueReminders = state.dueReminders,
                 upcomingDates = state.upcomingDates,
@@ -321,15 +324,17 @@ fun TodayContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
-        StreakChipsRow(
-            checkInCurrent = state.streaks.checkIn.current,
-            habits = state.streaks.habits,
-        )
+        if (state.streaks.checkIn.current > 0) {
+            Spacer(modifier = Modifier.height(Space.l))
+            StreakRow(
+                days = state.streaks.checkIn.current,
+                onClick = onOpenProgress,
+            )
+        }
 
         val memory = state.onThisDay
         if (memory != null) {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(Space.l))
             OnThisDayCard(
                 onThisDay = memory,
                 todayYear = state.today.year,
@@ -338,23 +343,18 @@ fun TodayContent(
         }
 
         if (state.savedToday.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(Space.xxl))
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
             ) {
-                Text(
-                    text = stringResource(R.string.today_saved_today),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+                SectionTitle(text = stringResource(R.string.today_saved_today))
                 Text(
                     text = state.savedToday.size.toString(),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium.merge(OrganizerTextStyles.numeric),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Space.xs),
                 )
             }
             state.savedToday.forEachIndexed { idx, item ->
@@ -388,66 +388,60 @@ private fun ForTodaySection(
     upcomingDates: List<UpcomingDate>,
     onMarkReminderDone: (Long) -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(horizontal = Space.l, vertical = Space.m)) {
-            Text(
-                text = stringResource(R.string.today_for_today),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            dueReminders.forEach { rem ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Space.s),
-                ) {
-                    Checkbox(
-                        checked = false,
-                        onCheckedChange = { if (it) onMarkReminderDone(rem.id) },
-                    )
-                    Text(
-                        text = rem.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (rem.overdueDays > 0) {
-                        Text(
-                            text = stringResource(R.string.reminder_overdue_days, rem.overdueDays),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.organizerColors.alert,
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .background(MaterialTheme.organizerColors.alert.copy(alpha = 0.12f))
-                                .padding(horizontal = Space.s, vertical = 2.dp),
-                        )
-                    }
-                }
-            }
-            upcomingDates.forEach { date ->
-                val countdownText = when (val c = ImportantDates.countdown(date.daysUntil)) {
-                    DateCountdown.Today -> stringResource(R.string.date_countdown_today)
-                    DateCountdown.Tomorrow -> stringResource(R.string.date_countdown_tomorrow)
-                    is DateCountdown.InDays -> pluralStringResource(R.plurals.date_countdown_in_days, c.days, c.days)
-                }
-                val parts = buildList {
-                    add("${date.title} $countdownText")
-                    date.age?.let { add(pluralStringResource(R.plurals.date_turns_years, it, it)) }
-                }
-                Text(
-                    text = parts.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (date.daysUntil == 0) MaterialTheme.organizerColors.alert else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 4.dp),
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SectionTitle(text = stringResource(R.string.today_for_today))
+        dueReminders.forEach { rem ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .alignCheckboxToMargin(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = false,
+                    onCheckedChange = { if (it) onMarkReminderDone(rem.id) },
                 )
+                Text(
+                    text = rem.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = Space.s),
+                )
+                if (rem.overdueDays > 0) {
+                    Text(
+                        text = stringResource(R.string.reminder_overdue_days, rem.overdueDays),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.organizerColors.alert,
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.organizerColors.alert.copy(alpha = 0.12f))
+                            .padding(horizontal = Space.s, vertical = Space.xs),
+                    )
+                }
             }
+        }
+        upcomingDates.forEach { date ->
+            val countdownText = when (val c = ImportantDates.countdown(date.daysUntil)) {
+                DateCountdown.Today -> stringResource(R.string.date_countdown_today)
+                DateCountdown.Tomorrow -> stringResource(R.string.date_countdown_tomorrow)
+                is DateCountdown.InDays -> pluralStringResource(R.plurals.date_countdown_in_days, c.days, c.days)
+            }
+            val parts = buildList {
+                add("${date.title} $countdownText")
+                date.age?.let { add(pluralStringResource(R.plurals.date_turns_years, it, it)) }
+            }
+            Text(
+                text = parts.joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (date.daysUntil == 0) MaterialTheme.organizerColors.alert else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .wrapContentHeight(Alignment.CenterVertically),
+            )
         }
     }
 }
@@ -527,13 +521,25 @@ private fun PendingCheckInCard(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val menuCd = stringResource(R.string.today_menu_cd)
+    val colors = MaterialTheme.organizerColors
+    val dark = MaterialTheme.isDarkTheme
+    // Único bloco cheio da tela. Claro: tinta de ação com texto claro. Escuro: surfaceHigh,
+    // para não virar uma placa clara; o botão cheio carrega a cor de ação.
+    val container = if (dark) colors.surfaceHigh else colors.action
+    val content = if (dark) colors.ink else colors.onAction
+    val barFill = if (dark) colors.action else colors.onAction
+    val buttonContainer = if (dark) colors.action else colors.onAction
+    val buttonContent = if (dark) colors.onAction else colors.action
 
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.fillMaxWidth(),
+        color = container,
+        contentColor = content,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("pending_checkin_card"),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(Space.l)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -542,23 +548,23 @@ private fun PendingCheckInCard(
                 Text(
                     text = stringResource(R.string.today_checkin_card_title),
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = content,
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
                     Text(
                         text = stringResource(R.string.step_of, answeredCount, totalCount),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodyMedium.merge(OrganizerTextStyles.numeric),
+                        color = content.copy(alpha = 0.8f),
                     )
                     Box {
                         OrganizerIconButton(
                             icon = OrganizerIcons.More,
                             contentDescription = menuCd,
                             onClick = { menuExpanded = true },
-                            tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
+                            tint = content.copy(alpha = 0.8f),
                         )
                         DropdownMenu(
                             expanded = menuExpanded,
@@ -576,36 +582,34 @@ private fun PendingCheckInCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(Space.s))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
                 repeat(totalCount) { i ->
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(6.dp)
+                            .height(Space.xs + Space.xs / 2)
                             .clip(MaterialTheme.shapes.small)
-                            .background(
-                                if (i < answeredCount) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f),
-                            ),
+                            .background(if (i < answeredCount) barFill else content.copy(alpha = 0.18f)),
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(Space.l))
 
             Button(
                 onClick = onStart,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp),
+                    .height(56.dp),
                 shape = MaterialTheme.shapes.medium,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.onPrimary,
-                    contentColor = MaterialTheme.colorScheme.primary,
+                    containerColor = buttonContainer,
+                    contentColor = buttonContent,
                 ),
             ) {
                 Text(
@@ -731,59 +735,47 @@ private fun MissedDayCard(
     }
 }
 
+/** Linha tocável de 56 dp com a sequência de check-in; leva a Progresso. */
 @Composable
-private fun StreakChipsRow(
-    checkInCurrent: Int,
-    habits: List<HabitStreak>,
+private fun StreakRow(
+    days: Int,
+    onClick: () -> Unit,
 ) {
-    val visibleHabits = habits
-        .filter { it.streak.current > 0 || it.streak.unit == StreakUnit.WEEKS }
-        .sortedByDescending { it.streak.current }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .heightIn(min = 56.dp)
+            .testTag("streak_row")
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.m),
     ) {
-        StreakChip(
-            text = numericText("🔥 ", "$checkInCurrent", " ${stringResource(R.string.today_streak_checkin)}"),
-        )
-        visibleHabits.forEach { item ->
-            val label = if (
-                item.streak.unit == StreakUnit.WEEKS &&
-                item.streak.weekDone != null &&
-                item.streak.weekTarget != null
-            ) {
-                numericText(
-                    "${item.category.emoji} ",
-                    stringResource(R.string.today_streak_week, item.streak.weekDone, item.streak.weekTarget),
-                    "",
-                )
-            } else {
-                numericText(
-                    "${item.category.emoji} ",
-                    "${item.streak.current}",
-                    " ${item.category.name.lowercase(ptBr)}",
-                )
-            }
-            StreakChip(text = label)
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(MaterialTheme.shapes.small)
+                .background(MaterialTheme.organizerColors.highlight),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = OrganizerIcons.Flame,
+                contentDescription = null,
+                tint = contentColorOn(MaterialTheme.organizerColors.highlight),
+                modifier = Modifier.size(20.dp),
+            )
         }
-    }
-}
-
-@Composable
-private fun StreakChip(text: AnnotatedString) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = Color.Transparent,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
-    ) {
         Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+            text = pluralStringResource(R.plurals.streak_days_in_a_row, days, days),
+            style = MaterialTheme.typography.bodyLarge.merge(OrganizerTextStyles.numeric),
             color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = OrganizerIcons.Next,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp),
         )
     }
 }

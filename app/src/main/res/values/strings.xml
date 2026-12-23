@@ -63,8 +63,10 @@
     <string name="today_menu_cd">Mais opções</string>
     <string name="today_missed_day">Você não preencheu %1$s</string>
     <string name="today_missed_fill">Preencher</string>
-    <string name="today_streak_checkin">check-in</string>
-    <string name="today_streak_week">%1$d/%2$d semana</string>
+    <plurals name="streak_days_in_a_row">
+        <item quantity="one">%d dia seguido</item>
+        <item quantity="other">%d dias seguidos</item>
+    </plurals>
     <string name="today_no_categories">Nenhuma categoria para hoje</string>
     <string name="today_choose_categories">Escolher categorias</string>
     <string name="today_on_this_day_one_year">Há 1 ano</string>
