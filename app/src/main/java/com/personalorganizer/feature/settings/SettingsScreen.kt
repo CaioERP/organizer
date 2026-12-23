@@ -150,6 +150,7 @@ fun SettingsScreen(
             }
         },
         privacySection = { PrivacySection(container = container) },
+        backupSection = { BackupSection(container = container) },
         updatesSection = updatesSection ?: { UpdateSettingsSection(container = container) },
         advancedSection = {
             Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
@@ -174,6 +175,7 @@ fun SettingsContent(
     updatesSection: (@Composable () -> Unit)? = null,
     advancedSection: (@Composable () -> Unit)? = null,
     privacySection: (@Composable () -> Unit)? = null,
+    backupSection: (@Composable () -> Unit)? = null,
     onSetUserName: (String) -> Unit = {},
 ) {
     var editingDailyTime by remember { mutableStateOf(false) }
@@ -373,6 +375,13 @@ fun SettingsContent(
         // Privacy
         if (privacySection != null) {
             privacySection()
+            Spacer(modifier = Modifier.height(Space.xl))
+        }
+
+        // Backup
+        if (backupSection != null) {
+            SectionTitle(stringResource(R.string.settings_section_backup))
+            backupSection()
             Spacer(modifier = Modifier.height(Space.xl))
         }
 

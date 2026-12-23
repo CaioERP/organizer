@@ -11,6 +11,9 @@ import com.personalorganizer.core.reminders.ReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.backup.SafetyBackup
+import com.personalorganizer.data.backup.BackupPreferences
+import com.personalorganizer.data.backup.BackupService
+import com.personalorganizer.data.backup.backupDataStore
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.net.HttpLinkTitleFetcher
 import com.personalorganizer.data.net.LinkTitleFetcher
@@ -114,8 +117,19 @@ open class AppContainer(
             }
         }
     }
-    /** Cópia de segurança completa antes de apagar dados. O padrão `false` faz o reset abortar. */
-    open val safetyBackup: SafetyBackup = SafetyBackup { false }
+    val backupPreferences: BackupPreferences by lazy { BackupPreferences(appContext.backupDataStore) }
+    val backups: BackupService by lazy {
+        BackupService(
+            context = appContext,
+            db = db,
+            prefs = backupPreferences,
+            appVersion = BuildConfig.VERSION_NAME,
+            clock = clock,
+            zone = zone,
+        )
+    }
+    /** Cópia de segurança completa antes de apagar dados (o próprio serviço de backup). */
+    open val safetyBackup: SafetyBackup get() = backups
     val dataReset: DataReset by lazy {
         DataReset(
             db = db,

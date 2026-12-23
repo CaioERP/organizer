@@ -530,4 +530,30 @@
     <string name="lock_action_unlock">Desbloquear</string>
     <string name="lock_prompt_title">Desbloquear o Organizer</string>
     <string name="lock_prompt_subtitle">Use a digital ou o PIN do aparelho</string>
+    <!-- Plano 12: backup -->
+    <string name="backup_error_folder_access">Sem acesso à pasta. Escolha de novo.</string>
+    <string name="backup_error_write">Não deu para salvar o backup automático.</string>
+    <string name="settings_section_backup">Backup</string>
+    <string name="backup_export_now">Exportar agora</string>
+    <string name="backup_export_now_desc">Salva tudo num arquivo ZIP: hábitos, notas, fotos e ajustes.</string>
+    <string name="backup_export_done">Backup salvo</string>
+    <string name="backup_export_failed">Não deu para salvar o backup</string>
+    <string name="backup_restore_file">Restaurar de um arquivo</string>
+    <string name="backup_restore_file_desc">Escolha um backup do Organizer.</string>
+    <string name="backup_restore_internal">Restaurar a cópia feita antes de apagar (%1$s)</string>
+    <string name="backup_restore_confirm_title">Restaurar backup</string>
+    <string name="backup_restore_confirm">Restaurar o backup de %1$s? Tudo o que está no app agora será substituído.</string>
+    <string name="backup_restore_confirm_action">Restaurar e reabrir</string>
+    <string name="backup_restore_not_a_backup">Este arquivo não é um backup do Organizer</string>
+    <string name="backup_restore_newer">Backup de uma versão mais nova. Atualize o app primeiro.</string>
+    <string name="backup_restore_corrupted">O backup está corrompido</string>
+    <string name="backup_restore_read_failed">Não deu para ler o arquivo</string>
+    <string name="backup_folder_failed">Não deu para usar esta pasta</string>
+    <string name="backup_auto_weekly">Backup automático semanal</string>
+    <string name="backup_auto_weekly_desc">Salva uma cópia por semana na pasta que você escolher.</string>
+    <string name="backup_folder_label">Pasta: %1$s</string>
+    <string name="backup_folder_chosen">Pasta escolhida</string>
+    <string name="backup_folder_change">Toque para trocar</string>
+    <string name="backup_last_auto">Último backup: %1$s</string>
+    <string name="backup_last_auto_never">Ainda não houve backup automático.</string>
 </resources>

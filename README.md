@@ -39,6 +39,7 @@ Aplicativo Android 100% offline que combina check-in diário de hábitos por cat
 ### Backup
 - **Auto Backup do Android**: inclui banco de dados, preferências e DataStore (excluindo o arquivo de token seguro `datastore/secure.preferences_pb`).
 - **Transferência entre dispositivos**: inclui também as fotos das notas (`files/photos/`), enquanto o backup em nuvem mantém apenas os dados leves por causa do limite de 25 MB do Android.
+- **Backup e restauração pelo app** (Ajustes > Backup): exporta tudo (hábitos, notas, fotos e ajustes) para um ZIP, restaura de um ZIP depois de validar o arquivo, e pode salvar um backup automático por semana numa pasta que você escolhe. O token do GitHub nunca entra no backup.
 
 ### Modo escuro
 - Suporte a tema **Claro**, **Escuro** ou **Seguir o sistema**.
