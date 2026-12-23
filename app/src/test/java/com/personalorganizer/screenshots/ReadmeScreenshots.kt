@@ -120,6 +120,7 @@ class ReadmeScreenshots {
     private suspend fun seedSampleData() {
         val startDay = LocalDate.of(2026, 12, 1)
         container.settings.completeOnboarding(startDay)
+        container.settings.setUserName("Ana")
         container.settings.setReminder(LocalTime.of(21, 0), java.time.DayOfWeek.entries.toSet())
 
         // Activate categories from catalog
@@ -467,7 +468,7 @@ class ReadmeScreenshots {
             OrganizerTheme(ThemeMode.LIGHT) {
                 SettingsScreen(
                     container = container,
-                    onBack = {},
+                    onBack = null,
                     onOpenCategories = {},
                 )
             }
