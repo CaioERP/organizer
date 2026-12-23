@@ -455,7 +455,9 @@ class ReadmeScreenshots {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Acertos").performScrollTo().performClick()
+        // "Acertos" now lives in the "Mais" menu of the filter row.
+        composeRule.onNodeWithText("Mais").performScrollTo().performClick()
+        composeRule.onNodeWithText("Acertos").performClick()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("A receber").fetchSemanticsNodes().isNotEmpty()
         }
