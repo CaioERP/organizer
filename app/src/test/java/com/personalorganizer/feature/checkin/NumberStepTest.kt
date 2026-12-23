@@ -44,6 +44,32 @@ class NumberStepTest {
     }
 
     @Test
+    fun stepNumber_keepsThreeDecimals() {
+        assertEquals(1.625, stepNumber(1.125, 0.5, up = true))
+        assertEquals(0.625, stepNumber(1.125, 0.5, up = false))
+    }
+
+    @Test
+    fun stepNumber_quickAddHasNoFloatingPointResidue() {
+        assertEquals(0.3, stepNumber(0.1, 0.2, up = true))
+    }
+
+    @Test
+    fun numberBase_blankTextCountsAsZero() {
+        assertEquals(0.0, numberBase("", stored = 7.0))
+        assertEquals(0.0, numberBase("   ", stored = 7.0))
+        assertEquals(0.5, stepNumber(numberBase("", stored = 7.0), 0.5, up = true))
+        assertEquals(500.0, stepNumber(numberBase("", stored = 1000.0), 500.0, up = true))
+    }
+
+    @Test
+    fun numberBase_usesTypedTextThenStoredValue() {
+        assertEquals(2.5, numberBase("2,5", stored = 7.0))
+        assertEquals(7.0, numberBase("abc", stored = 7.0))
+        assertEquals(null, numberBase("abc", stored = null))
+    }
+
+    @Test
     fun formatted_usesCommaAsDecimalSeparator() {
         assertEquals("7,5", formatNumber(stepNumber(7.0, 0.5, true)))
     }

@@ -1,8 +1,8 @@
 package com.personalorganizer.feature.checkin
 
 import com.personalorganizer.domain.model.CategoryConfig
-import kotlin.math.max
-import kotlin.math.round
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 /** Passo dos botões − e +: o menor `quickStep`, ou um padrão pela unidade. */
 fun numberStepFor(config: CategoryConfig.Number): Double {
@@ -16,8 +16,20 @@ fun numberStepFor(config: CategoryConfig.Number): Double {
     }
 }
 
-/** Soma ou subtrai [step] de [current] (nulo conta como 0), sem passar de 0 para baixo nem deixar resíduo de ponto flutuante. */
+/**
+ * Soma ou subtrai [step] de [current] (nulo conta como 0), sem passar de 0 para baixo nem deixar resíduo de
+ * ponto flutuante. A conta é decimal e guarda até 3 casas, para não perder valores como `1,125 + 0,5`.
+ */
 fun stepNumber(current: Double?, step: Double, up: Boolean): Double {
-    val raw = (current ?: 0.0) + if (up) step else -step
-    return round(max(0.0, raw) * 100.0) / 100.0
+    val base = BigDecimal.valueOf(current ?: 0.0)
+    val delta = BigDecimal.valueOf(step)
+    val raw = if (up) base.add(delta) else base.subtract(delta)
+    return raw.max(BigDecimal.ZERO).setScale(3, RoundingMode.HALF_UP).toDouble()
 }
+
+/**
+ * Valor de partida dos botões −, + e dos atalhos: o texto do campo se for um número, 0 se o campo foi
+ * apagado (texto em branco) e o valor já gravado quando o texto não é um número.
+ */
+fun numberBase(text: String, stored: Double?): Double? =
+    if (text.isBlank()) 0.0 else parseDecimalPtBr(text) ?: stored

@@ -44,6 +44,7 @@ import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.domain.model.GoalDirection
 import com.personalorganizer.feature.checkin.formatNumber
+import com.personalorganizer.feature.checkin.numberBase
 import com.personalorganizer.feature.checkin.numberStepFor
 import com.personalorganizer.feature.checkin.parseDecimalPtBr
 import com.personalorganizer.feature.checkin.stepNumber
@@ -115,7 +116,7 @@ fun NumberQuestion(
             StepButton(
                 icon = OrganizerIcons.Minus,
                 description = stringResource(R.string.checkin_decrease),
-                onClick = { commit(stepNumber(parseDecimalPtBr(text) ?: currentValue?.value, step, up = false)) },
+                onClick = { commit(stepNumber(numberBase(text, currentValue?.value), step, up = false)) },
             )
             Row(
                 modifier = Modifier.weight(1f),
@@ -150,7 +151,7 @@ fun NumberQuestion(
                                 Text(
                                     text = stringResource(R.string.checkin_number_placeholder),
                                     style = numberStyle,
-                                    color = colors.line,
+                                    color = colors.soft,
                                 )
                             }
                             inner()
@@ -169,7 +170,7 @@ fun NumberQuestion(
             StepButton(
                 icon = OrganizerIcons.Add,
                 description = stringResource(R.string.checkin_increase),
-                onClick = { commit(stepNumber(parseDecimalPtBr(text) ?: currentValue?.value, step, up = true)) },
+                onClick = { commit(stepNumber(numberBase(text, currentValue?.value), step, up = true)) },
             )
         }
 
@@ -192,7 +193,7 @@ fun NumberQuestion(
                         label = "+${withUnit(quick, config.unit)}",
                         filled = false,
                         onClick = {
-                            commit((parseDecimalPtBr(text) ?: currentValue?.value ?: 0.0) + quick)
+                            commit(stepNumber(numberBase(text, currentValue?.value), quick, up = true))
                         },
                     )
                 }
