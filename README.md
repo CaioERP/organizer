@@ -51,7 +51,11 @@ Aplicativo Android 100% offline que combina check-in diário de hábitos por cat
 
 | Progresso | Cérebro | Lembretes | Acertos | Ajustes |
 | :---: | :---: | :---: | :---: | :---: |
-| ![Progresso](docs/screenshots/06-progresso.png) | ![Cérebro](docs/screenshots/07-cerebro.png) | ![Lembretes](docs/screenshots/08-lembretes.png) | ![Acertos](docs/screenshots/09-acertos.png) | ![Ajustes](docs/screenshots/10-configuracoes.png) |
+| ![Progresso](docs/screenshots/06-progresso.png) | ![Cérebro](docs/screenshots/07-cerebro.png) | ![Lembretes](docs/screenshots/08-lembretes.png) | ![Acertos](docs/screenshots/09-acertos.png) | ![Ajustes](docs/screenshots/10-ajustes.png) |
+
+| Barra de navegação | Check-in (escuro) | Ajustes (escuro) |
+| :---: | :---: | :---: |
+| ![Hoje com a barra de navegação](docs/screenshots/11-hoje-nav.png) | ![Check-in escuro](docs/screenshots/13-checkin-escuro.png) | ![Ajustes escuro](docs/screenshots/19-ajustes-escuro.png) |
 
 ## Instalação
 

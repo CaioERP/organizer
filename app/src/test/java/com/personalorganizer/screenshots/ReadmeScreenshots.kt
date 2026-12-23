@@ -1,7 +1,11 @@
 package com.personalorganizer.screenshots
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -36,6 +40,7 @@ import com.personalorganizer.feature.days.DaysScreen
 import com.personalorganizer.feature.progress.ProgressScreen
 import com.personalorganizer.feature.settings.SettingsScreen
 import com.personalorganizer.feature.today.TodayScreen
+import com.personalorganizer.ui.nav.AppNav
 import com.personalorganizer.ui.theme.OrganizerTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -465,7 +470,7 @@ class ReadmeScreenshots {
     }
 
     @Test
-    fun capture10_configuracoes() {
+    fun capture10_ajustes() {
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
                 SettingsScreen(
@@ -475,6 +480,110 @@ class ReadmeScreenshots {
                 )
             }
         }
-        capture("10-configuracoes")
+        capture("10-ajustes")
+    }
+
+    // ---- G13: dark, font scale 1.3 and the full scaffold ----
+
+    private fun show(mode: ThemeMode, fontScale: Float = 1f, content: @Composable () -> Unit) {
+        composeRule.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
+                OrganizerTheme(mode) { content() }
+            }
+        }
+    }
+
+    @Composable
+    private fun TodayContent() = TodayScreen(container = container, onOpenCheckIn = {}, onOpenCategories = {})
+
+    @Composable
+    private fun CheckInContent() = CheckInScreen(day = today, container = container, onClose = {})
+
+    @Composable
+    private fun DaysContent() = DaysScreen(container = container, onOpenDay = {})
+
+    @Composable
+    private fun BrainContent() = BrainScreen(
+        container = container,
+        onNewNote = {},
+        onOpenNote = {},
+        onNewLink = {},
+        onEditLink = {},
+    )
+
+    @Composable
+    private fun SettingsContent() = SettingsScreen(container = container, onBack = null, onOpenCategories = {})
+
+    private fun awaitToday() {
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Check-in do dia").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun capture11_hojeComNavegacao() {
+        show(ThemeMode.LIGHT) { AppNav(container = container) }
+        awaitToday()
+        capture("11-hoje-nav")
+    }
+
+    @Test
+    fun capture12_hojeFonteGrande() {
+        show(ThemeMode.LIGHT, FONT_SCALE) { TodayContent() }
+        awaitToday()
+        capture("12-hoje-fonte-grande")
+    }
+
+    @Test
+    fun capture13_checkinEscuro() {
+        show(ThemeMode.DARK) { CheckInContent() }
+        capture("13-checkin-escuro")
+    }
+
+    @Test
+    fun capture14_checkinFonteGrande() {
+        show(ThemeMode.LIGHT, FONT_SCALE) { CheckInContent() }
+        capture("14-checkin-fonte-grande")
+    }
+
+    @Test
+    fun capture15_diasEscuro() {
+        show(ThemeMode.DARK) { DaysContent() }
+        capture("15-dias-escuro")
+    }
+
+    @Test
+    fun capture16_diasFonteGrande() {
+        show(ThemeMode.LIGHT, FONT_SCALE) { DaysContent() }
+        capture("16-dias-fonte-grande")
+    }
+
+    @Test
+    fun capture17_cerebroEscuro() {
+        show(ThemeMode.DARK) { BrainContent() }
+        capture("17-cerebro-escuro")
+    }
+
+    @Test
+    fun capture18_cerebroFonteGrande() {
+        show(ThemeMode.LIGHT, FONT_SCALE) { BrainContent() }
+        capture("18-cerebro-fonte-grande")
+    }
+
+    @Test
+    fun capture19_ajustesEscuro() {
+        show(ThemeMode.DARK) { SettingsContent() }
+        capture("19-ajustes-escuro")
+    }
+
+    @Test
+    fun capture20_ajustesFonteGrande() {
+        show(ThemeMode.LIGHT, FONT_SCALE) { SettingsContent() }
+        capture("20-ajustes-fonte-grande")
+    }
+
+    private companion object {
+        const val FONT_SCALE = 1.3f
     }
 }
