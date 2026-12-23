@@ -74,6 +74,7 @@ import com.personalorganizer.feature.checkin.questions.MoodFace
 import com.personalorganizer.feature.update.UpdateAvailableBanner
 import com.personalorganizer.feature.update.UpdateSheet
 import com.personalorganizer.ui.common.SectionTitle
+import com.personalorganizer.ui.common.StreakCountText
 import com.personalorganizer.ui.common.alignCheckboxToMargin
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.contentColorOn
@@ -337,6 +338,7 @@ fun TodayContent(
             Spacer(modifier = Modifier.height(Space.l))
             StreakRow(
                 days = state.streaks.checkIn.current,
+                dayKey = state.today.toEpochDay(),
                 onClick = onOpenProgress,
             )
         }
@@ -786,6 +788,7 @@ private fun MissedDayCard(
 @Composable
 private fun StreakRow(
     days: Int,
+    dayKey: Long,
     onClick: () -> Unit,
 ) {
     Row(
@@ -812,8 +815,9 @@ private fun StreakRow(
                 modifier = Modifier.size(20.dp),
             )
         }
-        Text(
-            text = pluralStringResource(R.plurals.streak_days_in_a_row, days, days),
+        StreakCountText(
+            days = days,
+            dayKey = dayKey,
             style = MaterialTheme.typography.bodyLarge.merge(OrganizerTextStyles.numeric),
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),

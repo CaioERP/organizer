@@ -3,6 +3,7 @@ package com.personalorganizer.feature.brain.tasks
 import com.personalorganizer.ui.icons.OrganizerIcons
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.personalorganizer.R
 import com.personalorganizer.data.repo.TaskItem
+import com.personalorganizer.ui.common.rememberConfirmHaptic
+import com.personalorganizer.ui.theme.Motion
 import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.theme.Space
 
@@ -146,6 +149,16 @@ private fun TaskRow(
     onClick: () -> Unit,
 ) {
     val done = task.completedDay != null
+    val confirmHaptic = rememberConfirmHaptic()
+    val titleColor by animateColorAsState(
+        targetValue = if (done) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.onBackground
+        },
+        animationSpec = Motion.tween(Motion.MEDIUM),
+        label = "taskTitleColor",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -156,7 +169,10 @@ private fun TaskRow(
     ) {
         Checkbox(
             checked = done,
-            onCheckedChange = { onToggle() },
+            onCheckedChange = { checked ->
+                if (checked) confirmHaptic()
+                onToggle()
+            },
         )
         Column(
             modifier = Modifier
@@ -174,11 +190,7 @@ private fun TaskRow(
                         fontWeight = FontWeight.Bold,
                         textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
                     ),
-                    color = if (done) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onBackground
-                    },
+                    color = titleColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),

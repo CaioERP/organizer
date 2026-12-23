@@ -38,6 +38,7 @@ import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.common.OrganizerIconButton
 import com.personalorganizer.ui.common.SegmentedControl
 import com.personalorganizer.ui.common.alignCheckboxToMargin
+import com.personalorganizer.ui.common.rememberConfirmHaptic
 import com.personalorganizer.data.db.ReminderEntity
 import com.personalorganizer.data.repo.UpcomingDate
 import com.personalorganizer.domain.reminders.DateCountdown
@@ -144,6 +145,7 @@ private fun ReminderRow(
     val dueDate = LocalDate.ofEpochDay(dueEpoch)
     val overdueDays = ChronoUnit.DAYS.between(dueDate, today).toInt().coerceAtLeast(0)
     var menuExpanded by remember { mutableStateOf(false) }
+    val confirmHaptic = rememberConfirmHaptic()
 
     Row(
         modifier = Modifier
@@ -155,7 +157,12 @@ private fun ReminderRow(
     ) {
         Checkbox(
             checked = false,
-            onCheckedChange = { if (it) onMarkDone() },
+            onCheckedChange = {
+                if (it) {
+                    confirmHaptic()
+                    onMarkDone()
+                }
+            },
             modifier = Modifier.alignCheckboxToMargin(),
         )
         Column(modifier = Modifier.weight(1f)) {

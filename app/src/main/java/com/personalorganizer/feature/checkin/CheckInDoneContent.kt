@@ -23,16 +23,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
+import com.personalorganizer.ui.common.StreakCountText
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.contentColorOn
 import com.personalorganizer.ui.theme.organizerColors
+import java.time.LocalDate
 
 /** Tela final do check-in: resumo do que foi respondido e a sequência. */
 @Composable
@@ -41,6 +42,7 @@ fun CheckInDoneContent(
     onAddNote: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    dayKey: Long = LocalDate.now().toEpochDay(),
 ) {
     val colors = MaterialTheme.organizerColors
     Column(
@@ -96,12 +98,9 @@ fun CheckInDoneContent(
                         tint = colors.ink,
                         modifier = Modifier.size(24.dp),
                     )
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.streak_days_in_a_row,
-                            summary.streakDays,
-                            summary.streakDays,
-                        ),
+                    StreakCountText(
+                        days = summary.streakDays,
+                        dayKey = dayKey,
                         style = MaterialTheme.typography.titleMedium.merge(OrganizerTextStyles.numeric),
                         color = MaterialTheme.colorScheme.onBackground,
                     )

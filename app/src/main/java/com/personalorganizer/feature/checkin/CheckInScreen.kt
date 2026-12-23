@@ -1,5 +1,11 @@
 package com.personalorganizer.feature.checkin
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +47,7 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.data.catalog.Catalog
 import com.personalorganizer.domain.model.AnswerValue
+import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.feature.checkin.questions.ChoiceQuestion
 import com.personalorganizer.feature.checkin.questions.NumberQuestion
@@ -52,6 +60,8 @@ import java.time.LocalDate
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.common.OrganizerIconButton
+import com.personalorganizer.ui.common.rememberConfirmHaptic
+import com.personalorganizer.ui.theme.Motion
 
 @Composable
 fun CheckInScreen(
@@ -73,7 +83,7 @@ fun CheckInScreen(
 
     val summary = state.doneSummary
     if (summary != null) {
-        CheckInDoneContent(summary = summary, onAddNote = onAddNote, onClose = onClose)
+        CheckInDoneContent(summary = summary, onAddNote = onAddNote, onClose = onClose, dayKey = day.toEpochDay())
     } else {
         CheckInContent(
             state = state,
@@ -100,6 +110,7 @@ fun CheckInContent(
     val category = state.questions.getOrNull(state.index)
     val total = state.questions.size
     val isLast = total > 0 && state.index == total - 1
+    val confirmHaptic = rememberConfirmHaptic()
 
     Column(
         modifier = Modifier
@@ -152,11 +163,105 @@ fun CheckInContent(
 
         Spacer(modifier = Modifier.height(Space.xl))
 
-        Column(
+        val slidePx = with(LocalDensity.current) { Space.xl.roundToPx() }
+        AnimatedContent(
+            targetState = state.index,
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState()),
+                .fillMaxWidth(),
+            transitionSpec = {
+                val direction = if (targetState >= initialState) 1 else -1
+                (
+                    slideInHorizontally(Motion.tween(Motion.MEDIUM)) { direction * slidePx } +
+                        fadeIn(Motion.tween(Motion.MEDIUM))
+                    ) togetherWith (
+                    slideOutHorizontally(Motion.tween(Motion.MEDIUM)) { -direction * slidePx } +
+                        fadeOut(Motion.tween(Motion.MEDIUM))
+                    )
+            },
+            label = "checkinStep",
+        ) { stepIndex ->
+            val step = state.questions.getOrNull(stepIndex)
+            if (step != null) {
+                CheckInStep(category = step, state = state, onAnswer = onAnswer)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(Space.l))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            OutlinedButton(
+                onClick = onSkip,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(56.dp),
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.5.dp, MaterialTheme.organizerColors.line),
+            ) {
+                Text(
+                    text = stringResource(R.string.checkin_skip),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+
+            if (isLast) {
+                Button(
+                    onClick = {
+                        confirmHaptic()
+                        onComplete()
+                    },
+                    modifier = Modifier
+                        .weight(2f)
+                        .height(56.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.organizerColors.action,
+                        contentColor = MaterialTheme.organizerColors.onAction,
+                    ),
+                ) {
+                    Text(
+                        text = stringResource(R.string.checkin_complete),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            } else if (category.config !is CategoryConfig.Scale) {
+                Button(
+                    onClick = onNext,
+                    modifier = Modifier
+                        .weight(2f)
+                        .height(56.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.organizerColors.action,
+                        contentColor = MaterialTheme.organizerColors.onAction,
+                    ),
+                ) {
+                    Text(
+                        text = stringResource(R.string.checkin_next),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckInStep(
+    category: Category,
+    state: CheckInUiState,
+    onAnswer: (AnswerValue) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+    ) {
             if (category.emoji.isNotBlank()) {
                 Text(text = category.emoji, fontSize = 32.sp)
                 Spacer(modifier = Modifier.height(Space.s))
@@ -210,65 +315,5 @@ fun CheckInContent(
                     onAnswer = onAnswer,
                 )
             }
-        }
-
-        Spacer(modifier = Modifier.height(Space.l))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Space.s),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedButton(
-                onClick = onSkip,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(56.dp),
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.5.dp, MaterialTheme.organizerColors.line),
-            ) {
-                Text(
-                    text = stringResource(R.string.checkin_skip),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-
-            if (isLast) {
-                Button(
-                    onClick = onComplete,
-                    modifier = Modifier
-                        .weight(2f)
-                        .height(56.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.organizerColors.action,
-                        contentColor = MaterialTheme.organizerColors.onAction,
-                    ),
-                ) {
-                    Text(
-                        text = stringResource(R.string.checkin_complete),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            } else if (category.config !is CategoryConfig.Scale) {
-                Button(
-                    onClick = onNext,
-                    modifier = Modifier
-                        .weight(2f)
-                        .height(56.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.organizerColors.action,
-                        contentColor = MaterialTheme.organizerColors.onAction,
-                    ),
-                ) {
-                    Text(
-                        text = stringResource(R.string.checkin_next),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            }
-        }
     }
 }

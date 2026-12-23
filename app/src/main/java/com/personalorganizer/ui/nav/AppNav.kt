@@ -24,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -64,9 +63,13 @@ import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import com.personalorganizer.ui.theme.Space
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -75,6 +78,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.theme.Motion
 import com.personalorganizer.ui.theme.contentColorOn
 import com.personalorganizer.ui.theme.organizerColors
 
@@ -274,6 +278,10 @@ fun AppNav(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding),
+            enterTransition = { fadeIn(Motion.tween(Motion.SHORT)) },
+            exitTransition = { fadeOut(Motion.tween(Motion.SHORT)) },
+            popEnterTransition = { fadeIn(Motion.tween(Motion.SHORT)) },
+            popExitTransition = { fadeOut(Motion.tween(Motion.SHORT)) },
         ) {
             composable<OnboardingRoute> {
                 OnboardingScreen(
@@ -516,22 +524,40 @@ private fun OrganizerBottomBar(
 ) {
     val colors = MaterialTheme.organizerColors
     Surface(color = MaterialTheme.colorScheme.surface) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .selectableGroup(),
+                .navigationBarsPadding(),
         ) {
+            val pillWidth = 56.dp
+            val tabWidth = maxWidth / BottomTab.entries.size
+            // Uma única pílula desliza entre as abas, em vez de cada aba acender a sua.
+            val pillX by animateDpAsState(
+                targetValue = tabWidth * selectedTab.ordinal + (tabWidth - pillWidth) / 2,
+                animationSpec = Motion.tween(Motion.MEDIUM),
+                label = "tabPill",
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = pillX, y = Space.s)
+                    .size(width = pillWidth, height = 32.dp)
+                    .clip(CircleShape)
+                    .background(colors.highlight),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+            ) {
             BottomTab.entries.forEach { tab ->
                 val selected = tab == selectedTab
-                val pillColor by animateColorAsState(
-                    targetValue = if (selected) colors.highlight else Color.Transparent,
-                    animationSpec = tween(durationMillis = 200),
-                    label = "tabPill",
-                )
                 val labelColor = if (selected) colors.ink else colors.soft
                 // O ícone fica sobre o marca-texto: no tema escuro a tinta clara não teria contraste.
-                val iconColor = if (selected) contentColorOn(colors.highlight) else colors.soft
+                val iconColor by animateColorAsState(
+                    targetValue = if (selected) contentColorOn(colors.highlight) else colors.soft,
+                    animationSpec = Motion.tween(Motion.MEDIUM),
+                    label = "tabIcon",
+                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -546,10 +572,7 @@ private fun OrganizerBottomBar(
                     verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically),
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(width = 56.dp, height = 32.dp)
-                            .clip(CircleShape)
-                            .background(pillColor),
+                        modifier = Modifier.size(width = pillWidth, height = 32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -566,6 +589,7 @@ private fun OrganizerBottomBar(
                         maxLines = 1,
                     )
                 }
+            }
             }
         }
     }
