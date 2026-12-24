@@ -5,6 +5,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,27 +59,63 @@ import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.theme.Space
 
+/**
+ * Devolve o gesto de "Quitar tudo" de uma pessoa: quita, mostra o aviso com "Desfazer" por 5 s e
+ * reabre se o usuário tocar. O escopo é de quem chama (não da linha), para que o prazo do
+ * "Desfazer" não se perca quando a linha sai da tela ao rolar.
+ */
 @Composable
-fun DebtsScreen(
-    summary: DebtSummary,
-    groups: List<PersonDebts>,
-    paidDebts: List<DebtEntity>,
-    onMarkPaid: (Long) -> Unit,
-    onReopen: (Long) -> Unit,
-    onEdit: (DebtEntity) -> Unit,
+fun rememberDebtSettler(
     onSettleAll: suspend (personKey: String) -> List<Long>,
     onReopenAll: (List<Long>) -> Unit,
     snackbarHostState: SnackbarHostState,
-    modifier: Modifier = Modifier,
+): (PersonDebts) -> Unit {
+    val scope = rememberCoroutineScope()
+    val resources = LocalContext.current.resources
+    val currentSettleAll by rememberUpdatedState(onSettleAll)
+    val currentReopenAll by rememberUpdatedState(onReopenAll)
+    return remember(scope, resources, snackbarHostState) {
+        { group: PersonDebts ->
+            scope.launch {
+                val ids = currentSettleAll(group.personKey)
+                if (ids.isEmpty()) return@launch
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val result = withTimeoutOrNull(UNDO_WINDOW_MS) {
+                    snackbarHostState.showSnackbar(
+                        message = resources.getString(R.string.debt_settled_message, group.person),
+                        actionLabel = resources.getString(R.string.debt_undo),
+                        duration = SnackbarDuration.Indefinite,
+                    )
+                }
+                // Só fechamos nós mesmos no tempo esgotado: depois de um descarte, o snackbar atual é de outro gesto.
+                if (result == null) snackbarHostState.currentSnackbarData?.dismiss()
+                if (result == SnackbarResult.ActionPerformed) currentReopenAll(ids)
+            }
+            Unit
+        }
+    }
+}
+
+/**
+ * Resumo, dívidas por pessoa e quitadas como itens preguiçosos (cada linha com chave própria).
+ * Os estados de expandir (`paidExpanded`, `expandedKey`) pertencem a quem chama.
+ */
+fun LazyListScope.debtsItems(
+    summary: DebtSummary,
+    groups: List<PersonDebts>,
+    paidDebts: List<DebtEntity>,
+    paidExpanded: Boolean,
+    onTogglePaidExpanded: () -> Unit,
+    expandedKey: String?,
+    onToggleGroup: (personKey: String) -> Unit,
+    onMarkPaid: (Long) -> Unit,
+    onReopen: (Long) -> Unit,
+    onEdit: (DebtEntity) -> Unit,
+    onSettleGroup: (PersonDebts) -> Unit,
     onSwipePaid: ((Long) -> Unit)? = null,
     onSwipeDelete: ((Long) -> Unit)? = null,
 ) {
-    var paidExpanded by remember { mutableStateOf(false) }
-    var expandedKey by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    val resources = LocalContext.current.resources
-
-    Column(modifier = modifier.fillMaxWidth()) {
+    item(key = "debts_summary", contentType = "summary") {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -94,63 +135,94 @@ fun DebtsScreen(
                 modifier = Modifier.weight(1f),
             )
         }
+    }
 
-        Spacer(modifier = Modifier.height(Space.m))
-        SectionTitle(stringResource(R.string.debts_section_open))
+    item(key = "debts_open_title", contentType = "section_title") {
+        Column {
+            Spacer(modifier = Modifier.height(Space.m))
+            SectionTitle(stringResource(R.string.debts_section_open))
+        }
+    }
 
-        if (groups.isEmpty()) {
+    if (groups.isEmpty()) {
+        item(key = "debts_empty", contentType = "empty") {
             EmptyState(
                 icon = OrganizerIcons.Debt,
                 message = stringResource(R.string.debts_empty),
             )
-        } else {
-            groups.forEachIndexed { idx, group ->
-                PersonGroup(
+        }
+    } else {
+        groups.forEachIndexed { idx, group ->
+            val expanded = expandedKey == group.personKey
+            item(key = "debt_group_${group.personKey}", contentType = "debt_group") {
+                PersonGroupHeader(
                     group = group,
-                    expanded = expandedKey == group.personKey,
-                    onToggle = {
-                        expandedKey = if (expandedKey == group.personKey) null else group.personKey
-                    },
-                    onMarkPaid = onMarkPaid,
-                    onEdit = onEdit,
-                    onSwipePaid = onSwipePaid,
-                    onSwipeDelete = onSwipeDelete,
-                    onSettleAll = {
-                        scope.launch {
-                            val ids = onSettleAll(group.personKey)
-                            if (ids.isEmpty()) return@launch
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            val result = withTimeoutOrNull(UNDO_WINDOW_MS) {
-                                snackbarHostState.showSnackbar(
-                                    message = resources.getString(R.string.debt_settled_message, group.person),
-                                    actionLabel = resources.getString(R.string.debt_undo),
-                                    duration = SnackbarDuration.Indefinite,
-                                )
-                            }
-                            // Só fechamos nós mesmos no tempo esgotado: depois de um descarte, o snackbar atual é de outro gesto.
-                            if (result == null) snackbarHostState.currentSnackbarData?.dismiss()
-                            if (result == SnackbarResult.ActionPerformed) onReopenAll(ids)
-                        }
-                    },
+                    expanded = expanded,
+                    onToggle = { onToggleGroup(group.personKey) },
                 )
-                if (idx < groups.lastIndex) {
+            }
+            if (expanded) {
+                items(
+                    items = group.items,
+                    key = { debt -> "debt_${debt.id}" },
+                    contentType = { "debt" },
+                ) { debt ->
+                    Box(modifier = Modifier.padding(start = Space.xxxl)) {
+                        if (onSwipePaid == null && onSwipeDelete == null) {
+                            OpenDebtRow(debt, onEdit, onMarkPaid)
+                        } else {
+                            SwipeRow(
+                                onSwipeRight = onSwipePaid?.let { paid -> { paid(debt.id) } },
+                                onSwipeLeft = onSwipeDelete?.let { delete -> { delete(debt.id) } },
+                                rightLabel = stringResource(R.string.swipe_debt_pay),
+                                leftLabel = stringResource(R.string.swipe_debt_delete),
+                            ) { OpenDebtRow(debt, onEdit, onMarkPaid) }
+                        }
+                    }
+                }
+                item(key = "debt_settle_${group.personKey}", contentType = "debt_settle") {
+                    TextButton(
+                        onClick = { onSettleGroup(group) },
+                        modifier = Modifier
+                            .padding(start = Space.xxxl)
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.debt_settle_all, group.person),
+                            color = MaterialTheme.organizerColors.action,
+                        )
+                    }
+                }
+            }
+            if (idx < groups.lastIndex) {
+                item(key = "debt_divider_${group.personKey}", contentType = "divider") {
                     HorizontalDivider(color = MaterialTheme.organizerColors.line)
                 }
             }
         }
+    }
 
-        if (paidDebts.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = stringResource(R.string.debts_section_paid, paidDebts.size),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clickable { paidExpanded = !paidExpanded }
-                    .padding(vertical = Space.s),
-            )
-            if (paidExpanded) {
-                paidDebts.forEachIndexed { idx, debt ->
+    if (paidDebts.isNotEmpty()) {
+        item(key = "debts_paid_header", contentType = "paid_header") {
+            Column {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.debts_section_paid, paidDebts.size),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clickable(onClick = onTogglePaidExpanded)
+                        .padding(vertical = Space.s),
+                )
+            }
+        }
+        if (paidExpanded) {
+            itemsIndexed(
+                items = paidDebts,
+                key = { _, debt -> "paid_${debt.id}" },
+                contentType = { _, _ -> "paid_debt" },
+            ) { idx, debt ->
+                Column {
                     DebtRow(
                         debt = debt,
                         actionLabel = stringResource(R.string.debt_reopen),
@@ -169,15 +241,10 @@ fun DebtsScreen(
 private const val UNDO_WINDOW_MS = 5_000L
 
 @Composable
-private fun PersonGroup(
+private fun PersonGroupHeader(
     group: PersonDebts,
     expanded: Boolean,
     onToggle: () -> Unit,
-    onMarkPaid: (Long) -> Unit,
-    onEdit: (DebtEntity) -> Unit,
-    onSwipePaid: ((Long) -> Unit)?,
-    onSwipeDelete: ((Long) -> Unit)?,
-    onSettleAll: () -> Unit,
 ) {
     val colors = MaterialTheme.organizerColors
     ListItemRow(
@@ -217,34 +284,6 @@ private fun PersonGroup(
             )
         },
     )
-    if (expanded) {
-        Column(modifier = Modifier.padding(start = Space.xxxl)) {
-            group.items.forEach { debt ->
-                // key: ao sair uma linha, o estado do gesto não pode passar para a vizinha.
-                key(debt.id) {
-                    if (onSwipePaid == null && onSwipeDelete == null) {
-                        OpenDebtRow(debt, onEdit, onMarkPaid)
-                    } else {
-                        SwipeRow(
-                            onSwipeRight = onSwipePaid?.let { paid -> { paid(debt.id) } },
-                            onSwipeLeft = onSwipeDelete?.let { delete -> { delete(debt.id) } },
-                            rightLabel = stringResource(R.string.swipe_debt_pay),
-                            leftLabel = stringResource(R.string.swipe_debt_delete),
-                        ) { OpenDebtRow(debt, onEdit, onMarkPaid) }
-                    }
-                }
-            }
-            TextButton(
-                onClick = onSettleAll,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.debt_settle_all, group.person),
-                    color = colors.action,
-                )
-            }
-        }
-    }
 }
 
 @Composable

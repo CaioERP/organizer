@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,60 +36,61 @@ import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.Space
 
-@Composable
-fun ListsOverview(
+/** Cartões das listas, um item preguiçoso por lista; o espaço entre eles é o mesmo de antes. */
+fun LazyListScope.listsItems(
     lists: List<Pair<ListEntity, Pair<Int, Int>>>,
     onOpenList: (Long) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Space.s),
-    ) {
-        if (lists.isEmpty()) {
+    if (lists.isEmpty()) {
+        item(key = "lists_empty", contentType = "empty") {
             EmptyState(
                 icon = OrganizerIcons.List,
                 message = stringResource(R.string.lists_empty),
             )
-            return
         }
+        return
+    }
 
-        lists.forEach { (list, counts) ->
-            val (checked, total) = counts
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.medium)
-                    .clickable { onOpenList(list.id) },
+    itemsIndexed(
+        items = lists,
+        key = { _, (list, _) -> "list_${list.id}" },
+        contentType = { _, _ -> "list" },
+    ) { index, (list, counts) ->
+        val (checked, total) = counts
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = if (index == 0) 0.dp else Space.s)
+                .clip(MaterialTheme.shapes.medium)
+                .clickable { onOpenList(list.id) },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = Space.l, vertical = Space.l),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = Space.l, vertical = Space.l),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
                     verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(Space.s),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        if (!list.emoji.isNullOrBlank()) {
-                            Text(text = list.emoji, fontSize = 20.sp)
-                        }
-                        Text(
-                            text = list.name,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
+                    if (!list.emoji.isNullOrBlank()) {
+                        Text(text = list.emoji, fontSize = 20.sp)
                     }
                     Text(
-                        text = stringResource(R.string.list_count_progress, checked, total),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = list.name,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground,
                     )
                 }
+                Text(
+                    text = stringResource(R.string.list_count_progress, checked, total),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

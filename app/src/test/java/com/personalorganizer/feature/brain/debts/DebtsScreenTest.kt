@@ -1,6 +1,11 @@
 package com.personalorganizer.feature.brain.debts
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +29,36 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
+
+/** Hospeda `debtsItems` numa LazyColumn, como a tela do Cérebro faz. */
+@Composable
+private fun DebtsHost(
+    summary: DebtSummary,
+    groups: List<PersonDebts>,
+    paidDebts: List<DebtEntity>,
+    onSettleAll: suspend (String) -> List<Long>,
+    onReopenAll: (List<Long>) -> Unit,
+    snackbarHostState: SnackbarHostState,
+) {
+    var paidExpanded by rememberSaveable { mutableStateOf(false) }
+    var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val settle = rememberDebtSettler(onSettleAll, onReopenAll, snackbarHostState)
+    LazyColumn {
+        debtsItems(
+            summary = summary,
+            groups = groups,
+            paidDebts = paidDebts,
+            paidExpanded = paidExpanded,
+            onTogglePaidExpanded = { paidExpanded = !paidExpanded },
+            expandedKey = expandedKey,
+            onToggleGroup = { key -> expandedKey = if (expandedKey == key) null else key },
+            onMarkPaid = {},
+            onReopen = {},
+            onEdit = {},
+            onSettleGroup = settle,
+        )
+    }
+}
 
 @RunWith(RobolectricTestRunner::class)
 class DebtsScreenTest {
@@ -52,13 +87,10 @@ class DebtsScreenTest {
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
                 Box {
-                    DebtsScreen(
+                    DebtsHost(
                         summary = DebtSummary(5000L, 0L, emptyList()),
                         groups = listOf(group),
                         paidDebts = emptyList(),
-                        onMarkPaid = {},
-                        onReopen = {},
-                        onEdit = {},
                         onSettleAll = { key ->
                             settled += key
                             listOf(1L, 2L)
@@ -97,13 +129,10 @@ class DebtsScreenTest {
         val group = PersonDebts("ana", "Ana", 0L, items)
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
-                DebtsScreen(
+                DebtsHost(
                     summary = DebtSummary(0L, 0L, emptyList()),
                     groups = listOf(group),
                     paidDebts = emptyList(),
-                    onMarkPaid = {},
-                    onReopen = {},
-                    onEdit = {},
                     onSettleAll = { emptyList() },
                     onReopenAll = {},
                     snackbarHostState = remember { SnackbarHostState() },

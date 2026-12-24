@@ -76,15 +76,17 @@ import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.domain.watch.WatchStatus
 import com.personalorganizer.feature.brain.debts.DebtEditorSheet
-import com.personalorganizer.feature.brain.debts.DebtsScreen
+import com.personalorganizer.feature.brain.debts.debtsItems
+import com.personalorganizer.feature.brain.debts.rememberDebtSettler
 import com.personalorganizer.feature.brain.lists.ListEditorDialog
-import com.personalorganizer.feature.brain.lists.ListsOverview
-import com.personalorganizer.feature.brain.reminders.RemindersList
+import com.personalorganizer.feature.brain.lists.listsItems
+import com.personalorganizer.feature.brain.reminders.remindersItems
 import com.personalorganizer.feature.brain.reminders.RemindersSubTab
 import com.personalorganizer.feature.brain.tasks.TaskEditorSheet
-import com.personalorganizer.feature.brain.tasks.TasksList
+import com.personalorganizer.feature.brain.tasks.tasksItems
 import com.personalorganizer.feature.brain.watch.WatchEditorSheet
-import com.personalorganizer.feature.brain.watch.WatchList
+import com.personalorganizer.feature.brain.watch.WatchRatingDialog
+import com.personalorganizer.feature.brain.watch.watchItems
 import com.personalorganizer.feature.today.formatLongDate
 import androidx.annotation.StringRes
 import com.personalorganizer.data.repo.DebtSummary
@@ -379,6 +381,13 @@ fun BrainContent(
         .map { (day, items) -> day to items.filter { brainItemKey(it) !in hidden } }
         .filter { (_, items) -> items.isNotEmpty() }
     val (debtSummary, debtGroups) = withoutHiddenDebts(state.debtSummary, state.debtGroups, hidden)
+    // Estado de expandir/diálogo das listas: fica aqui (e não dentro das linhas preguiçosas)
+    // para sobreviver à rotação e a rolar a linha para fora da tela.
+    var completedExpanded by rememberSaveable { mutableStateOf(false) }
+    var paidDebtsExpanded by rememberSaveable { mutableStateOf(false) }
+    var expandedDebtKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var ratingTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val settleDebts = rememberDebtSettler(onSettleDebts, onReopenDebts, snackbarHostState)
     val clearSearchCd = stringResource(R.string.brain_search_clear_cd)
     val isSearching = state.query.isNotBlank()
     // Filtros do menu "Mais" ficam além da borda direita: ao selecioná-los, a faixa rola até o fim
@@ -455,10 +464,11 @@ fun BrainContent(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
-                    item {
-                        TasksList(
+                    tasksItems(
                             pending = pendingTasks,
                             completed = completedTasks,
+                            completedExpanded = completedExpanded,
+                            onToggleCompletedExpanded = { completedExpanded = !completedExpanded },
                             onToggleComplete = onToggleTaskComplete,
                             onEdit = onEditTask,
                             onSwipeComplete = swipe?.let { s ->
@@ -473,16 +483,14 @@ fun BrainContent(
                                     announce(R.string.swipe_task_deleted_message)
                                 }
                             },
-                        )
-                    }
+                    )
                 }
             } else if (!isSearching && state.filter == BrainFilter.REMINDERS) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
-                    item {
-                        RemindersList(
+                    remindersItems(
                             today = state.today,
                             reminders = reminders,
                             dates = state.dates,
@@ -504,55 +512,51 @@ fun BrainContent(
                                     announce(R.string.swipe_reminder_deleted_message)
                                 }
                             },
-                        )
-                    }
+                    )
                 }
             } else if (!isSearching && state.filter == BrainFilter.LISTS) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
-                    item {
-                        ListsOverview(
-                            lists = state.lists,
-                            onOpenList = onOpenList,
-                        )
-                    }
+                    listsItems(
+                        lists = state.lists,
+                        onOpenList = onOpenList,
+                    )
                 }
             } else if (!isSearching && state.filter == BrainFilter.WATCH) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
-                    item {
-                        WatchList(
-                            items = state.watchItems,
-                            selectedStatus = state.watchStatusFilter,
-                            selectedKind = state.watchKindFilter,
-                            onSelectStatus = onSelectWatchStatus,
-                            onSelectKind = onSelectWatchKind,
-                            onChangeStatus = onChangeWatchStatus,
-                            onRate = onRateWatch,
-                            onEdit = onEditWatch,
-                        )
-                    }
+                    watchItems(
+                        items = state.watchItems,
+                        selectedStatus = state.watchStatusFilter,
+                        selectedKind = state.watchKindFilter,
+                        onSelectStatus = onSelectWatchStatus,
+                        onSelectKind = onSelectWatchKind,
+                        onChangeStatus = onChangeWatchStatus,
+                        onRequestRating = { ratingTargetId = it },
+                        onEdit = onEditWatch,
+                    )
                 }
             } else if (!isSearching && state.filter == BrainFilter.DEBTS) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
-                    item {
-                        DebtsScreen(
+                    debtsItems(
                             summary = debtSummary,
                             groups = debtGroups,
                             paidDebts = state.paidDebts,
+                            paidExpanded = paidDebtsExpanded,
+                            onTogglePaidExpanded = { paidDebtsExpanded = !paidDebtsExpanded },
+                            expandedKey = expandedDebtKey,
+                            onToggleGroup = { key -> expandedDebtKey = if (expandedDebtKey == key) null else key },
                             onMarkPaid = onMarkDebtPaid,
                             onReopen = onReopenDebt,
                             onEdit = onEditDebt,
-                            onSettleAll = onSettleDebts,
-                            onReopenAll = onReopenDebts,
-                            snackbarHostState = snackbarHostState,
+                            onSettleGroup = settleDebts,
                             onSwipePaid = swipe?.let { s ->
                                 { id ->
                                     s.payDebt(id)
@@ -565,8 +569,7 @@ fun BrainContent(
                                     announce(R.string.swipe_debt_deleted_message)
                                 }
                             },
-                        )
-                    }
+                    )
                 }
             } else if (feed.isEmpty()) {
                 Box(
@@ -620,6 +623,12 @@ fun BrainContent(
                 }
             }
         }
+
+        WatchRatingDialog(
+            targetId = ratingTargetId,
+            onRate = onRateWatch,
+            onDismiss = { ratingTargetId = null },
+        )
 
         SnackbarHost(
             hostState = snackbarHostState,

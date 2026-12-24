@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -47,22 +49,22 @@ import com.personalorganizer.domain.watch.WatchStatus
 import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.theme.Space
 
-@Composable
-fun WatchList(
+/**
+ * Filtros e itens de "Ver/Assistir" como itens preguiçosos. A nota que abre ao concluir um item
+ * pertence a quem chama (ver [WatchRatingDialog]): `onRequestRating` pede para abri-la.
+ */
+fun LazyListScope.watchItems(
     items: List<WatchItemEntity>,
     selectedStatus: WatchStatus?,
     selectedKind: WatchKind?,
     onSelectStatus: (WatchStatus?) -> Unit,
     onSelectKind: (WatchKind?) -> Unit,
     onChangeStatus: (WatchItemEntity, WatchStatus) -> Unit,
-    onRate: (Long, Int?) -> Unit,
+    onRequestRating: (Long) -> Unit,
     onEdit: (WatchItemEntity) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    var kindMenuExpanded by remember { mutableStateOf(false) }
-    var ratingTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
-
-    Column(modifier = modifier.fillMaxWidth()) {
+    item(key = "watch_filters", contentType = "filters") {
+        var kindMenuExpanded by remember { mutableStateOf(false) }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -110,21 +112,29 @@ fun WatchList(
                 }
             }
         }
+    }
 
-        if (items.isEmpty()) {
+    if (items.isEmpty()) {
+        item(key = "watch_empty", contentType = "empty") {
             EmptyState(
                 icon = OrganizerIcons.Watch,
                 message = stringResource(R.string.watch_empty),
             )
-        } else {
-            items.forEachIndexed { idx, item ->
+        }
+    } else {
+        itemsIndexed(
+            items = items,
+            key = { _, item -> "watch_${item.id}" },
+            contentType = { _, _ -> "watch" },
+        ) { idx, item ->
+            Column {
                 WatchRow(
                     item = item,
                     onClick = { onEdit(item) },
                     onSelectStatus = { next ->
                         onChangeStatus(item, next)
                         if (next == WatchStatus.DONE && item.status != WatchStatus.DONE) {
-                            ratingTargetId = item.id
+                            onRequestRating(item.id)
                         }
                     },
                 )
@@ -134,11 +144,18 @@ fun WatchList(
             }
         }
     }
+}
 
-    val targetId = ratingTargetId
+/** Pergunta a nota (1 a 5) do item concluído; `targetId == null` não mostra nada. */
+@Composable
+fun WatchRatingDialog(
+    targetId: Long?,
+    onRate: (Long, Int?) -> Unit,
+    onDismiss: () -> Unit,
+) {
     if (targetId != null) {
         AlertDialog(
-            onDismissRequest = { ratingTargetId = null },
+            onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.watch_rating_title)) },
             text = {
                 Row(
@@ -148,7 +165,7 @@ fun WatchList(
                     (1..5).forEach { stars ->
                         TextButton(onClick = {
                             onRate(targetId, stars)
-                            ratingTargetId = null
+                            onDismiss()
                         }) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -166,7 +183,7 @@ fun WatchList(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { ratingTargetId = null }) {
+                TextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.watch_rating_skip))
                 }
             },
