@@ -1,5 +1,7 @@
 package com.personalorganizer.ui.nav
 
+import com.personalorganizer.testing.waitForText
+import com.personalorganizer.testing.waitUntilIdle
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
@@ -111,17 +113,6 @@ class AppNavTest {
         )
     }
 
-    /**
-     * As configurações chegam do DataStore em outra thread, então `waitForIdle()` não basta: espera a tela
-     * que depende delas aparecer.
-     */
-    private fun waitForText(text: String) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.waitForIdle()
-    }
-
     @After
     fun tearDown() {
         // db and dsScope are closed by dbCleanupRule after composeRule disposes ViewModels.
@@ -135,7 +126,7 @@ class AppNavTest {
                 AppNav(container = container)
             }
         }
-        waitForText("Dias")
+        composeRule.waitForText("Dias")
         composeRule.onAllNodesWithText("Hoje").onFirst().assertIsDisplayed()
         composeRule.onNodeWithText("Dias").assertIsDisplayed()
         composeRule.onNodeWithText("Cérebro").assertIsDisplayed()
@@ -149,7 +140,7 @@ class AppNavTest {
                 AppNav(container = container)
             }
         }
-        waitForText("Vamos montar seu dia")
+        composeRule.waitForText("Vamos montar seu dia")
         composeRule.onNodeWithText("Dias").assertDoesNotExist()
         composeRule.onNodeWithText("Vamos montar seu dia").assertIsDisplayed()
     }
@@ -162,7 +153,7 @@ class AppNavTest {
                 AppNav(container = container)
             }
         }
-        waitForText("Dias")
+        composeRule.waitForText("Dias")
         composeRule.onAllNodesWithText("Hoje").onFirst().assertIsDisplayed()
         composeRule.onNodeWithText("Vamos montar seu dia").assertDoesNotExist()
     }
@@ -184,8 +175,8 @@ class AppNavTest {
                 )
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) { consumed }
-        composeRule.waitForIdle()
+        composeRule.waitUntilIdle { consumed }
+        composeRule.waitForText("Concluir o dia")
         kotlin.test.assertTrue(consumed)
         composeRule.onNodeWithText("Concluir o dia").assertIsDisplayed()
     }
@@ -203,7 +194,7 @@ class AppNavTest {
                 )
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) { consumed }
+        composeRule.waitUntilIdle { consumed }
         composeRule.waitForIdle()
         kotlin.test.assertTrue(consumed)
         composeRule.onNodeWithText("Vamos montar seu dia").assertIsDisplayed()
@@ -224,7 +215,7 @@ class AppNavTest {
                 )
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) { consumed }
+        composeRule.waitUntilIdle { consumed }
         composeRule.waitForIdle()
         kotlin.test.assertTrue(consumed)
         composeRule.onNodeWithText("Vamos montar seu dia").assertIsDisplayed()
@@ -249,7 +240,7 @@ class AppNavTest {
                 )
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) { consumed }
+        composeRule.waitUntilIdle { consumed }
         composeRule.waitForIdle()
         kotlin.test.assertTrue(consumed)
         composeRule.onAllNodesWithText("Hoje").onFirst().assertIsDisplayed()
@@ -264,7 +255,7 @@ class AppNavTest {
                 AppNav(container = container)
             }
         }
-        waitForText("Dias")
+        composeRule.waitForText("Dias")
         listOf("Hoje", "Dias", "Cérebro", "Progresso", "Ajustes").forEach {
             composeRule.onAllNodesWithText(it).onFirst().assertIsDisplayed()
         }
@@ -280,6 +271,8 @@ class AppNavTest {
 
     @Test
     fun appNav_saveLinkBeforeOnboarding_opensAfterOnboarding() {
+        // Leitura lenta de propósito: fixa o pior caso, em que o app ainda não desenhou nada no primeiro quadro.
+        settingsDelayMs = 400
         var consumed = false
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
@@ -290,12 +283,12 @@ class AppNavTest {
                 )
             }
         }
-        composeRule.waitForIdle()
+        composeRule.waitForText("Vamos montar seu dia")
         kotlin.test.assertFalse(consumed)
         composeRule.onNodeWithText("Vamos montar seu dia").assertIsDisplayed()
 
         runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
-        composeRule.waitUntil(timeoutMillis = 5_000) { consumed }
+        composeRule.waitUntilIdle { consumed }
         composeRule.waitForIdle()
 
         kotlin.test.assertTrue(consumed)
@@ -313,11 +306,11 @@ class AppNavTest {
     }
 
     private fun openSettingsThenCategories() {
-        waitForText("Dias")
+        composeRule.waitForText("Dias")
         composeRule.onNodeWithText("Ajustes").performClick()
-        waitForText("Seu nome")
+        composeRule.waitForText("Seu nome")
         composeRule.onNodeWithText("Gerenciar categorias").performScrollTo().performClick()
-        waitForText("Nova categoria")
+        composeRule.waitForText("Nova categoria")
     }
 
     @Test
@@ -332,9 +325,9 @@ class AppNavTest {
         composeRule.onNodeWithText("Nova categoria").assertDoesNotExist()
 
         covered = false
-        waitForText("Nova categoria")
+        composeRule.waitForText("Nova categoria")
         composeRule.onNodeWithContentDescription("Voltar").performClick()
-        waitForText("Seu nome")
+        composeRule.waitForText("Seu nome")
     }
 
     @Test
@@ -354,9 +347,9 @@ class AppNavTest {
         composeRule.onNodeWithText("Nova categoria").assertDoesNotExist()
 
         covered.value = false
-        waitForText("Nova categoria")
+        composeRule.waitForText("Nova categoria")
         composeRule.onNodeWithContentDescription("Voltar").performClick()
-        waitForText("Seu nome")
+        composeRule.waitForText("Seu nome")
     }
 
     @Test
@@ -382,12 +375,12 @@ class AppNavTest {
 
         covered = false
         composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 5_000) { consumed }
+        composeRule.waitUntilIdle { consumed }
         composeRule.waitForIdle()
         composeRule.onAllNodesWithText("Salvar link").onFirst().assertIsDisplayed()
 
         // O link entrou por cima da pilha restaurada, não de uma nova.
         composeRule.onNodeWithContentDescription("Fechar").performClick()
-        waitForText("Nova categoria")
+        composeRule.waitForText("Nova categoria")
     }
 }

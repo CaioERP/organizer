@@ -1,5 +1,6 @@
 package com.personalorganizer.ui.nav
 
+import com.personalorganizer.testing.waitForText
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -111,7 +112,7 @@ class BottomBarLayoutTest {
                 }
             }
         }
-        composeRule.waitForIdle()
+        composeRule.waitForText("Dias")
     }
 
     @Test
