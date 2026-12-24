@@ -3,6 +3,7 @@ package com.personalorganizer.ui.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import com.personalorganizer.feature.days.todayPillBorderColor
 import org.junit.Test
 import kotlin.test.assertTrue
 
@@ -91,6 +92,24 @@ class ColorContrastTest {
             assertAtLeast(2.0, LightOrganizerColors.ink, mood, "light ink/mood[$i]")
         }
         assertAtLeast(2.0, LightOrganizerColors.ink, LightOrganizerColors.paper, "light ink/paper")
+    }
+
+    /**
+     * A pílula do dia de hoje (texto `paper` sobre fundo `ink`) fica sobre a célula do dia, que pode
+     * ter o preenchimento de qualquer humor ou o fundo da tela. Ou o preenchimento da pílula, ou a
+     * borda dela, precisa ter 3:1 contra a célula.
+     */
+    @Test
+    fun todayPillStandsOutOnEveryDayCell() {
+        schemes.forEach { (name, c) ->
+            val cells = c.mood.mapIndexed { i, mood -> "mood[$i]" to mood } +
+                listOf("paper" to c.paper, "surfaceHigh" to c.surfaceHigh)
+            val border = todayPillBorderColor(c)
+            cells.forEach { (cellName, cell) ->
+                val best = maxOf(contrast(c.ink, cell), contrast(border, cell))
+                assertTrue(best >= 3.0, "$name today pill on $cellName: contrast $best < 3.0")
+            }
+        }
     }
 
     @Test

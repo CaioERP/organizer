@@ -2,6 +2,7 @@ package com.personalorganizer.feature.days
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import com.personalorganizer.R
 import com.personalorganizer.data.repo.CalendarDay
 import com.personalorganizer.feature.today.monthPtBr
 import com.personalorganizer.ui.theme.LightOrganizerColors
+import com.personalorganizer.ui.theme.OrganizerColors
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.contentColorOn
@@ -213,10 +215,20 @@ fun MonthGrid(
 internal enum class DayBorderKind {
     NONE,
     EMPTY_OUTLINE,
+    CHECKIN_OUTLINE,
     PAUSED_DASHED,
     SELECTED_SOLID,
     SELECTED_PAUSED_DASHED,
 }
+
+/** Espessura da borda da pílula de hoje. */
+internal val TODAY_PILL_BORDER = 1.dp
+
+/**
+ * Borda da pílula de hoje (texto `paper` sobre fundo `ink`). No tema escuro, `ink` sobre `mood[3]`
+ * dá só 1,56:1; a borda em `paper` mantém a pílula visível sobre qualquer humor.
+ */
+internal fun todayPillBorderColor(colors: OrganizerColors): Color = colors.paper
 
 internal fun dayIndicatorColor(
     moodLevel: Int?,
@@ -227,14 +239,21 @@ internal fun dayIndicatorColor(
     else -> onBackground
 }
 
+/**
+ * Contorno do dia. Seleção e pausa têm prioridade; sem humor, o dia com check-in usa um contorno
+ * mais forte (`outline`) que o do dia vazio, porque o preenchimento `surfaceHigh` quase não se
+ * distingue do fundo.
+ */
 internal fun dayBorderKind(
     selected: Boolean,
     paused: Boolean,
     hasFill: Boolean,
+    checkInDone: Boolean = false,
 ): DayBorderKind = when {
     selected && paused -> DayBorderKind.SELECTED_PAUSED_DASHED
     selected -> DayBorderKind.SELECTED_SOLID
     paused -> DayBorderKind.PAUSED_DASHED
+    !hasFill && checkInDone -> DayBorderKind.CHECKIN_OUTLINE
     !hasFill -> DayBorderKind.EMPTY_OUTLINE
     else -> DayBorderKind.NONE
 }
@@ -269,6 +288,7 @@ private fun CalendarDayCell(
     }
 
     val outlineColor = MaterialTheme.colorScheme.outlineVariant
+    val checkInOutlineColor = MaterialTheme.colorScheme.outline
     val pausedStrokeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val selectedStrokeColor = colors.ink
     val indicatorColor = dayIndicatorColor(moodLevel, MaterialTheme.colorScheme.onBackground, colors.mood)
@@ -276,6 +296,7 @@ private fun CalendarDayCell(
         selected = isSelected,
         paused = paused,
         hasFill = moodLevel != null,
+        checkInDone = checkInDone,
     )
     val description = calendarDayDescription(date = date, day = calendarDay, isToday = isToday)
 
@@ -308,6 +329,17 @@ private fun CalendarDayCell(
                     val inset = strokePx / 2f
                     drawRoundRect(
                         color = outlineColor,
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - strokePx, size.height - strokePx),
+                        cornerRadius = radius,
+                        style = Stroke(width = strokePx),
+                    )
+                }
+                DayBorderKind.CHECKIN_OUTLINE -> {
+                    val strokePx = 1.dp.toPx()
+                    val inset = strokePx / 2f
+                    drawRoundRect(
+                        color = checkInOutlineColor,
                         topLeft = Offset(inset, inset),
                         size = Size(size.width - strokePx, size.height - strokePx),
                         cornerRadius = radius,
@@ -364,6 +396,13 @@ private fun CalendarDayCell(
                         Modifier
                             .clip(MaterialTheme.shapes.small)
                             .background(colors.ink)
+                            .then(
+                                Modifier.border(
+                                    TODAY_PILL_BORDER,
+                                    todayPillBorderColor(colors),
+                                    MaterialTheme.shapes.small,
+                                ),
+                            )
                             .padding(horizontal = Space.xs, vertical = 1.dp)
                     } else {
                         Modifier

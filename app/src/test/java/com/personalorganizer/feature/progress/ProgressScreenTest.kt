@@ -94,6 +94,24 @@ class ProgressScreenTest {
     }
 
     @Test
+    fun moodCalendar_futureDayCellStillHasADescription() {
+        val state = ProgressUiState(
+            today = today,
+            checkIn = Streak(current = 1, best = 1, unit = StreakUnit.DAYS),
+            moodStrip = List(35) { 4 },
+            habits = emptyList(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ProgressContent(state = state)
+            }
+        }
+        // 22/12/2026 é terça; a grade termina no sábado seguinte, então 26/12 é futuro.
+        composeRule.onNodeWithContentDescription("26 de dezembro").assertExists()
+        composeRule.onAllNodesWithTag("mood_cell").assertCountEquals(35)
+    }
+
+    @Test
     fun habitRow_usesCategoryDotOnly() {
         val state = ProgressUiState(
             today = today,

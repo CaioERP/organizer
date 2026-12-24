@@ -76,6 +76,40 @@ class MonthGridTest {
     }
 
     @Test
+    fun dayBorderKind_checkInWithoutMoodUsesTheStrongerOutline() {
+        assertEquals(
+            DayBorderKind.CHECKIN_OUTLINE,
+            dayBorderKind(selected = false, paused = false, hasFill = false, checkInDone = true),
+        )
+        // Sem check-in o dia vazio mantém o contorno suave.
+        assertEquals(
+            DayBorderKind.EMPTY_OUTLINE,
+            dayBorderKind(selected = false, paused = false, hasFill = false, checkInDone = false),
+        )
+        // Com humor o preenchimento já basta.
+        assertEquals(
+            DayBorderKind.NONE,
+            dayBorderKind(selected = false, paused = false, hasFill = true, checkInDone = true),
+        )
+    }
+
+    @Test
+    fun dayBorderKind_selectionAndPauseKeepPriorityOverTheCheckInOutline() {
+        assertEquals(
+            DayBorderKind.SELECTED_SOLID,
+            dayBorderKind(selected = true, paused = false, hasFill = false, checkInDone = true),
+        )
+        assertEquals(
+            DayBorderKind.PAUSED_DASHED,
+            dayBorderKind(selected = false, paused = true, hasFill = false, checkInDone = true),
+        )
+        assertEquals(
+            DayBorderKind.SELECTED_PAUSED_DASHED,
+            dayBorderKind(selected = true, paused = true, hasFill = false, checkInDone = true),
+        )
+    }
+
+    @Test
     fun calendarDayDescription_formatsAllStates() {
         var fullDesc = ""
         var emptyDesc = ""
