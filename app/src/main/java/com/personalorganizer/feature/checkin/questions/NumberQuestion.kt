@@ -69,14 +69,19 @@ fun NumberQuestion(
         mutableStateOf(currentValue?.let { formatNumber(it.value) } ?: "")
     }
 
+    // Depois da primeira edição nesta pergunta, o texto local é a fonte da verdade: a emissão do banco
+    // chega com atraso e devolveria um valor antigo (digitar 75 rápido voltaria a 7).
+    var edited by remember(categoryId) { mutableStateOf(false) }
+
     LaunchedEffect(categoryId, currentValue?.value) {
         val parsedCurrent = parseDecimalPtBr(text)
-        if (currentValue != null && parsedCurrent != currentValue.value) {
+        if (!edited && currentValue != null && parsedCurrent != currentValue.value) {
             text = formatNumber(currentValue.value)
         }
     }
 
     fun commit(value: Double) {
+        edited = true
         text = formatNumber(value)
         onAnswer(AnswerValue.Number(value))
     }
@@ -133,6 +138,7 @@ fun NumberQuestion(
                 BasicTextField(
                     value = text,
                     onValueChange = { raw ->
+                        edited = true
                         text = raw
                         val parsed = parseDecimalPtBr(raw)
                         if (parsed != null) {
