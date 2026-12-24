@@ -137,7 +137,7 @@ open class AppContainer(
     val dataReset: DataReset by lazy {
         DataReset(
             db = db,
-            photoStoreDir = File(appContext.filesDir, "photos"),
+            filesDir = appContext.filesDir,
             settings = settings,
             logicalDay = logicalDay,
             reminders = reminders,
