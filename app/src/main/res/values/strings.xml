@@ -45,7 +45,7 @@
     <string name="checkin_goal_at_most">Máximo: %1$s %2$s</string>
     <string name="checkin_char_count">%1$d / %2$d</string>
     <string name="checkin_text_placeholder">Escreva aqui…</string>
-    <string name="checkin_number_placeholder">0</string>
+    <string name="checkin_number_placeholder">–</string>
     <string name="checkin_close">Fechar</string>
     <string name="checkin_progress_cd">Pergunta %1$d de %2$d</string>
     <string name="checkin_decrease">Diminuir</string>

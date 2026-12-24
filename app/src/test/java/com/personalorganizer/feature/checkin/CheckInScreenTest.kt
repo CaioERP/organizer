@@ -1,15 +1,21 @@
 package com.personalorganizer.feature.checkin
 
-import com.personalorganizer.domain.model.Answer
-import androidx.compose.ui.test.performClick
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.domain.model.Answer
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.CategoryConfig
@@ -21,12 +27,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class CheckInScreenTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private fun sampleCategory(
         id: Long,
@@ -257,5 +264,103 @@ class CheckInScreenTest {
         composeRule.onNodeWithText("Não").performClick()
         composeRule.waitForIdle()
         assertEquals(AnswerValue.YesNo(false, "salada"), captured)
+    }
+
+    @Test
+    fun emptyNumberShowsDashInsteadOfZero() {
+        setState(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = listOf(sleepCategory()),
+            ),
+        )
+        composeRule.onNodeWithText("–").assertIsDisplayed()
+        composeRule.onNodeWithText("0").assertDoesNotExist()
+    }
+
+    @Test
+    fun nextIsDisabledUntilAnswered() {
+        val questions = listOf(
+            sleepCategory(),
+            sampleCategory(2, "Água", "Bebeu água?", CategoryConfig.YesNo),
+        )
+        var uiState by mutableStateOf(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = questions,
+                index = 0,
+            ),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                CheckInContent(
+                    state = uiState,
+                    onAnswer = {},
+                    onSkip = {},
+                    onNext = {},
+                    onBack = {},
+                    onClose = {},
+                    onComplete = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Próximo").assertIsNotEnabled()
+        composeRule.onNodeWithText("Pular").assertIsEnabled()
+
+        uiState = uiState.copy(
+            answers = mapOf(1L to Answer(AnswerValue.Number(7.0), skipped = false)),
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Próximo").assertIsEnabled()
+        composeRule.onNodeWithText("Pular").assertIsEnabled()
+
+        uiState = uiState.copy(
+            answers = mapOf(1L to Answer(value = null, skipped = true)),
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Próximo").assertIsEnabled()
+        composeRule.onNodeWithText("Pular").assertIsEnabled()
+    }
+
+    @Test
+    fun systemBackGoesToPreviousQuestion() {
+        val questions = listOf(
+            sampleCategory(1, "Água", "Bebeu água?", CategoryConfig.YesNo),
+            sampleCategory(2, "Exercício", "Fez exercício?", CategoryConfig.YesNo),
+        )
+        var index by mutableStateOf(1)
+        var backs = 0
+        var closes = 0
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                CheckInContent(
+                    state = CheckInUiState(
+                        day = LocalDate.of(2026, 12, 19),
+                        questions = questions,
+                        index = index,
+                    ),
+                    onAnswer = {},
+                    onSkip = {},
+                    onNext = {},
+                    onBack = { backs++ },
+                    onClose = { closes++ },
+                    onComplete = {},
+                )
+            }
+        }
+
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(1, backs)
+        assertEquals(0, closes)
+
+        index = 0
+        composeRule.waitForIdle()
+        assertFalse(composeRule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(1, backs)
+        assertEquals(0, closes)
     }
 }

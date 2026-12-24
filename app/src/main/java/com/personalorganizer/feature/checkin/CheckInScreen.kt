@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.checkin
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -111,6 +112,8 @@ fun CheckInContent(
     val total = state.questions.size
     val isLast = total > 0 && state.index == total - 1
     val confirmHaptic = rememberConfirmHaptic()
+
+    BackHandler(enabled = state.index > 0, onBack = onBack)
 
     Column(
         modifier = Modifier
@@ -232,6 +235,7 @@ fun CheckInContent(
             } else if (category.config !is CategoryConfig.Scale) {
                 Button(
                     onClick = onNext,
+                    enabled = state.answers[category.id] != null,
                     modifier = Modifier
                         .weight(2f)
                         .height(56.dp),
