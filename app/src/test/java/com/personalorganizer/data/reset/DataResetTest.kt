@@ -39,9 +39,11 @@ import com.personalorganizer.domain.watch.WatchStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -408,6 +410,16 @@ class DataResetTest {
         populate()
 
         newReset(endWorkout = { throw IllegalStateException("boom") }).reset(ResetMode.RECORDS)
+
+        assertEquals(0L, rowCount("workout_sessions"))
+        assertEquals(emptyList(), names(photosDir))
+    }
+
+    @Test
+    fun aTimeoutEndingTheWorkout_doesNotStopTheReset() = runBlocking<Unit> {
+        populate()
+
+        newReset(endWorkout = { withTimeout(1) { awaitCancellation() } }).reset(ResetMode.RECORDS)
 
         assertEquals(0L, rowCount("workout_sessions"))
         assertEquals(emptyList(), names(photosDir))

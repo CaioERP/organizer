@@ -833,6 +833,5 @@ class BackupServiceTest {
         assertFailsWith<BackupTooLargeException> { service.create() }
         assertTrue(env.folder.files.isEmpty())
         assertTrue(internalNames().isEmpty(), internalNames().toString())
-
     }
 }

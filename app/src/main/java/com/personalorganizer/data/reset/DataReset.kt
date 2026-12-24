@@ -8,7 +8,6 @@ import com.personalorganizer.data.backup.PendingRestore
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.media.MediaDirs
 import com.personalorganizer.data.settings.SettingsRepository
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -83,9 +82,8 @@ class DataReset(
     private suspend fun attempt(what: String, step: suspend () -> Unit) {
         try {
             step()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Throwable) {
+            // Inclusive CancellationException (o estouro de um withTimeout do passo): o reset é NonCancellable.
             Log.e(TAG, "Falha ao $what durante o reset", e)
         }
     }
