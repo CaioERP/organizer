@@ -86,6 +86,8 @@ class CheckInViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private fun CheckInViewModel.currentId(): Long = state.value.let { it.questions[it.index].id }
+
     private suspend fun waitUntilQuestionsLoaded(vm: CheckInViewModel, expectedSize: Int) {
         withTimeout(5_000) {
             vm.state.first { it.questions.size == expectedSize }
@@ -113,7 +115,7 @@ class CheckInViewModelTest {
         waitUntilQuestionsLoaded(vm, 2)
         assertEquals(0, vm.state.value.index)
 
-        vm.answer(AnswerValue.Scale(4))
+        vm.answer(vm.currentId(), AnswerValue.Scale(4))
         withTimeout(5_000) {
             vm.state.first { it.index == 1 && it.answers.isNotEmpty() }
         }
@@ -128,10 +130,10 @@ class CheckInViewModelTest {
 
         val vm = createVm(day)
         waitUntilQuestionsLoaded(vm, 2)
-        vm.answer(AnswerValue.Number(7.0))
+        vm.answer(vm.currentId(), AnswerValue.Number(7.0))
         withTimeout(5_000) { vm.state.first { it.answers[agua.id] != null } }
 
-        vm.clearAnswer()
+        vm.clearAnswer(vm.currentId())
         withTimeout(5_000) { vm.state.first { it.answers[agua.id] == null } }
 
         assertEquals(0, vm.state.value.index)
@@ -139,7 +141,7 @@ class CheckInViewModelTest {
     }
 
     @Test
-    fun clearAnswer_targetsTheQuestionVisibleWhenTheGestureHappened() = runBlocking {
+    fun clearAnswer_thenNextRightAway_stillClearsTheSameQuestion() = runBlocking {
         val day = LocalDate.of(2026, 12, 19)
         categories.activateFromCatalog(listOf("agua", "sono", "alimentacao"))
         val (agua, sono) = categories.observeForDay(day).first()
@@ -152,12 +154,77 @@ class CheckInViewModelTest {
         // O índice inicial é a primeira sem resposta; volta para a água.
         while (vm.state.value.index > 0) vm.back()
 
-        vm.clearAnswer()
+        vm.clearAnswer(agua.id)
         vm.next()
         withTimeout(5_000) { vm.state.first { it.answers[agua.id] == null } }
 
         assertEquals(AnswerValue.Number(8.0), checkIns.observeDay(day).first().answers[sono.id]?.value)
         assertEquals(null, checkIns.observeDay(day).first().answers[agua.id])
+    }
+
+    /** Durante a animação, a pergunta que está saindo ainda emite eventos: eles são dela, não da seguinte. */
+    @Test
+    fun eventsFromThePreviousQuestion_afterNext_changeOnlyThePreviousAnswer() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("agua", "sono", "alimentacao"))
+        val (agua, sono) = categories.observeForDay(day).first()
+        checkIns.answer(day, agua.id, AnswerValue.Number(7.0))
+        checkIns.answer(day, sono.id, AnswerValue.Number(8.0))
+
+        val vm = createVm(day)
+        waitUntilQuestionsLoaded(vm, 3)
+        withTimeout(5_000) { vm.state.first { it.answers.size == 2 } }
+        while (vm.state.value.index > 0) vm.back()
+        vm.next()
+
+        vm.answer(agua.id, AnswerValue.Number(9.0))
+        withTimeout(5_000) { vm.state.first { it.answers[agua.id]?.value == AnswerValue.Number(9.0) } }
+        assertEquals(AnswerValue.Number(8.0), checkIns.observeDay(day).first().answers[sono.id]?.value)
+        assertEquals(1, vm.state.value.index)
+
+        vm.clearAnswer(agua.id)
+        withTimeout(5_000) { vm.state.first { it.answers[agua.id] == null } }
+        assertEquals(AnswerValue.Number(8.0), checkIns.observeDay(day).first().answers[sono.id]?.value)
+        assertEquals(1, vm.state.value.index)
+    }
+
+    @Test
+    fun scaleAnswerFromThePreviousQuestion_doesNotAdvance() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("humor", "resumo"))
+        val (humor, resumo) = categories.observeForDay(day).first()
+        assertEquals("humor", humor.catalogKey)
+
+        val vm = createVm(day)
+        waitUntilQuestionsLoaded(vm, 2)
+        vm.next()
+
+        vm.answer(humor.id, AnswerValue.Scale(2))
+        withTimeout(5_000) { vm.state.first { it.answers[humor.id]?.value == AnswerValue.Scale(2) } }
+        kotlinx.coroutines.delay(200)
+
+        assertEquals(1, vm.state.value.index)
+        assertEquals(null, checkIns.observeDay(day).first().answers[resumo.id])
+    }
+
+    @Test
+    fun scaleAnsweredTwiceBeforeAdvancing_advancesOnlyOnce() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        // Três perguntas, com a escala primeiro: só "humor" é escala e precisa de outras duas depois.
+        categories.activateFromCatalog(listOf("humor"))
+        categories.activateFromCatalog(listOf("agua", "alimentacao"))
+        val humor = categories.observeForDay(day).first()[0]
+        assertEquals("humor", humor.catalogKey)
+
+        val vm = createVm(day)
+        waitUntilQuestionsLoaded(vm, 3)
+
+        vm.answer(humor.id, AnswerValue.Scale(4))
+        vm.answer(humor.id, AnswerValue.Scale(5))
+        withTimeout(5_000) { vm.state.first { it.answers[humor.id]?.value == AnswerValue.Scale(5) } }
+        kotlinx.coroutines.delay(200)
+
+        assertEquals(1, vm.state.value.index)
     }
 
     @Test
@@ -170,20 +237,20 @@ class CheckInViewModelTest {
         waitUntilQuestionsLoaded(vm, 2)
 
         repeat(15) { round ->
-            vm.answer(AnswerValue.Number(7.0))
-            vm.clearAnswer()
-            vm.answer(AnswerValue.Number(round + 10.0))
-            vm.clearAnswer()
+            vm.answer(vm.currentId(), AnswerValue.Number(7.0))
+            vm.clearAnswer(vm.currentId())
+            vm.answer(vm.currentId(), AnswerValue.Number(round + 10.0))
+            vm.clearAnswer(vm.currentId())
         }
-        vm.answer(AnswerValue.Number(42.0))
-        vm.clearAnswer()
-        vm.answer(AnswerValue.Number(9.0))
+        vm.answer(vm.currentId(), AnswerValue.Number(42.0))
+        vm.clearAnswer(vm.currentId())
+        vm.answer(vm.currentId(), AnswerValue.Number(9.0))
 
         withTimeout(5_000) { vm.state.first { it.answers[agua.id]?.value == AnswerValue.Number(9.0) } }
         assertEquals(AnswerValue.Number(9.0), checkIns.observeDay(day).first().answers[agua.id]?.value)
 
-        vm.answer(AnswerValue.Number(1.0))
-        vm.clearAnswer()
+        vm.answer(vm.currentId(), AnswerValue.Number(1.0))
+        vm.clearAnswer(vm.currentId())
         withTimeout(5_000) { vm.state.first { it.answers[agua.id] == null } }
         kotlinx.coroutines.delay(200)
         assertEquals(null, checkIns.observeDay(day).first().answers[agua.id])
@@ -197,8 +264,8 @@ class CheckInViewModelTest {
 
         val vm = createVm(day)
         waitUntilQuestionsLoaded(vm, 2)
-        vm.answer(AnswerValue.Number(7.0))
-        vm.clearAnswer()
+        vm.answer(vm.currentId(), AnswerValue.Number(7.0))
+        vm.clearAnswer(vm.currentId())
         vm.skip()
 
         withTimeout(5_000) { vm.state.first { it.index == 1 && it.answers[agua.id]?.skipped == true } }
@@ -225,7 +292,7 @@ class CheckInViewModelTest {
         val vm = createVm(day)
         waitUntilQuestionsLoaded(vm, 2)
 
-        vm.answer(AnswerValue.YesNo(true))
+        vm.answer(vm.currentId(), AnswerValue.YesNo(true))
         withTimeout(5_000) {
             vm.state.first { it.answers.isNotEmpty() }
         }
@@ -257,7 +324,7 @@ class CheckInViewModelTest {
         val vm = createVm(day)
         waitUntilQuestionsLoaded(vm, 1)
 
-        vm.answer(AnswerValue.YesNo(true))
+        vm.answer(vm.currentId(), AnswerValue.YesNo(true))
         vm.complete()
         withTimeout(5_000) {
             vm.state.first { it.finished }
@@ -272,7 +339,7 @@ class CheckInViewModelTest {
 
         val vm = createVm(day)
         waitUntilQuestionsLoaded(vm, 2)
-        vm.answer(AnswerValue.YesNo(true))
+        vm.answer(vm.currentId(), AnswerValue.YesNo(true))
         withTimeout(5_000) { vm.state.first { it.answers.isNotEmpty() } }
         vm.complete()
         val done = withTimeout(5_000) { vm.state.first { it.doneSummary != null } }
@@ -302,7 +369,7 @@ class CheckInViewModelTest {
 
         // Clock advances past 04:00 rollover to the next day
         currentLocal = LocalDateTime.of(2026, 12, 20, 5, 0)
-        vm.answer(AnswerValue.YesNo(true))
+        vm.answer(vm.currentId(), AnswerValue.YesNo(true))
         withTimeout(5_000) {
             checkIns.observeDay(openingDay).first { it.answers[catId]?.value == AnswerValue.YesNo(true) }
         }

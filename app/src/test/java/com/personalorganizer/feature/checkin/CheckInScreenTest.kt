@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -77,7 +78,7 @@ class CheckInScreenTest {
                         questions = questions,
                         index = 1,
                     ),
-                    onAnswer = {},
+                    onAnswer = { _, _ -> },
                     onClearAnswer = {},
                     onSkip = {},
                     onNext = {},
@@ -102,7 +103,7 @@ class CheckInScreenTest {
                         questions = listOf(textCat),
                         index = 0,
                     ),
-                    onAnswer = { captured = it },
+                    onAnswer = { _, value -> captured = value },
                     onClearAnswer = {},
                     onSkip = {},
                     onNext = {},
@@ -128,8 +129,8 @@ class CheckInScreenTest {
             OrganizerTheme(ThemeMode.LIGHT) {
                 CheckInContent(
                     state = state,
-                    onAnswer = onAnswer,
-                    onClearAnswer = onClearAnswer,
+                    onAnswer = { _, value -> onAnswer(value) },
+                    onClearAnswer = { onClearAnswer() },
                     onSkip = {},
                     onNext = {},
                     onBack = {},
@@ -148,6 +149,52 @@ class CheckInScreenTest {
         setState(CheckInUiState(day = LocalDate.of(2026, 12, 19), questions = questions, index = 0))
         composeRule.onNodeWithText("1 de 3").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Pergunta 1 de 3").assertExists()
+    }
+
+    @Test
+    fun outgoingQuestionDuringTheTransition_emitsItsOwnCategoryId() {
+        val questions = listOf(
+            sampleCategory(1, "Água", "Quantos copos?", CategoryConfig.Number("copos", 8.0)),
+            sampleCategory(2, "Sono", "Quanto você dormiu?", CategoryConfig.Number("h", 7.0)),
+        )
+        var uiState by mutableStateOf(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = questions,
+                answers = mapOf(
+                    1L to Answer(AnswerValue.Number(3.0), skipped = false),
+                    2L to Answer(AnswerValue.Number(8.0), skipped = false),
+                ),
+            ),
+        )
+        val cleared = mutableListOf<Long>()
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                CheckInContent(
+                    state = uiState,
+                    onAnswer = { _, _ -> },
+                    onClearAnswer = { cleared += it },
+                    onSkip = {},
+                    onNext = {},
+                    onBack = {},
+                    onClose = {},
+                    onComplete = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread {
+            uiState = uiState.copy(index = 1)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeBy(48)
+        composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
+
+        composeRule.onNode(hasSetTextAction() and hasText("3")).performTextClearance()
+        composeRule.mainClock.advanceTimeByFrame()
+
+        assertEquals(listOf(1L), cleared)
     }
 
     private fun sleepCategory() = sampleCategory(
@@ -240,7 +287,7 @@ class CheckInScreenTest {
                         index = 0,
                         answers = if (answer == null) emptyMap() else mapOf(1L to Answer(answer, skipped = false)),
                     ),
-                    onAnswer = onAnswer,
+                    onAnswer = { _, value -> onAnswer(value) },
                     onClearAnswer = {},
                     onSkip = {},
                     onNext = {},
@@ -390,7 +437,7 @@ class CheckInScreenTest {
             OrganizerTheme(ThemeMode.LIGHT) {
                 CheckInContent(
                     state = uiState,
-                    onAnswer = {},
+                    onAnswer = { _, _ -> },
                     onClearAnswer = {},
                     onSkip = {},
                     onNext = {},
@@ -436,7 +483,7 @@ class CheckInScreenTest {
                         questions = questions,
                         index = index,
                     ),
-                    onAnswer = {},
+                    onAnswer = { _, _ -> },
                     onClearAnswer = {},
                     onSkip = {},
                     onNext = {},
