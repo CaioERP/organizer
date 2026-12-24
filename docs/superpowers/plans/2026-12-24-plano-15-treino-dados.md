@@ -294,6 +294,25 @@ fun write(
 - [ ] **Step 4: Rodar** `./gradlew assembleDebug testDebugUnitTest`. Esperado: PASS.
 - [ ] **Step 5: Commit** `feat: handle workout data when starting over`.
 
+### Task 5: Restauração que falha não volta sozinha
+
+Acrescentada depois da revisão da Task 3. Hoje, se aplicar o backup falha (ex.: sem espaço), o app abre com os dados antigos e tenta de novo a cada início; dias depois a tentativa pode dar certo e trocar tudo o que foi registrado nesse meio tempo.
+
+**Files:**
+- Modify: `data/backup/PendingRestore.kt`, `data/backup/BackupService.kt`, `PersonalOrganizerApp`/ponto que chama `applyIfPresent`, `feature/settings/BackupSection.kt`, `res/values/strings.xml`
+- Test: `PendingRestoreTest.kt`, `BackupServiceTest.kt`, teste da seção de backup
+
+- [ ] **Step 1: Testes que falham**
+  - `aFailedRestoreIsNotRetriedOnTheNextStart`: a primeira aplicação falha antes da troca do banco e desfaz tudo; o segundo início, com espaço, mantém os dados atuais e a preparação não existe mais.
+  - `aFailedRestoreWhoseRollbackFailedKeepsEverythingForTheNextStart`: se desfazer falhar, a preparação e os `.bak` ficam, e o próximo início termina de desfazer sem aplicar o backup.
+  - `aProcessDeathInTheMiddleStillFinishesTheRestore`: morte do processo não é falha; o próximo início continua a restauração, como hoje.
+  - `aFailedRestoreIsReportedOnce`: a falha fica registrada até a pessoa ver; a seção de backup mostra "A última restauração não foi concluída. Seus dados atuais foram mantidos. Escolha o arquivo de novo para tentar outra vez." com "Entendi", que apaga o registro.
+  - `aLeftoverCommittingMarkDoesNotSkipTheNextRestore`: `COMMITTING` sobrando de uma restauração concluída cuja limpeza falhou não faz a próxima ser pulada.
+  - `stagingAndDiscardingDoNotOverlap`: `stageRestore` e `discardStagedRestore` concorrentes rodam um de cada vez.
+- [ ] **Step 2: Implementar.** Também: `fd.sync()` no arquivo temporário do banco antes de criar `COMMITTING`; `discard` apaga `COMMITTING` explicitamente e lança se a preparação continuar existindo; uma falha depois da troca do banco não pode fazer o próximo início apagar o `-journal` do banco novo.
+- [ ] **Step 3: Rodar** `./gradlew assembleDebug testDebugUnitTest`. Esperado: PASS.
+- [ ] **Step 4: Commit** `fix: never retry a failed restore behind the user's back`.
+
 ## Verificação final
 
 - [ ] `./gradlew assembleDebug testDebugUnitTest lintDebug`: build e testes passam; no lint só os três erros `UseAppTint` que já existiam.
