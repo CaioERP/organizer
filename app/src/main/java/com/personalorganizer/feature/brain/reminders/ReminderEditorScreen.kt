@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.brain.reminders
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.BorderStroke
@@ -83,7 +84,7 @@ fun ReminderEditorScreen(
     )
     val state by vm.state.collectAsState()
     val context = LocalContext.current
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = Modifier.imePadding(),

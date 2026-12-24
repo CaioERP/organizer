@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.today
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.personalorganizer.ui.common.ScreenTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -140,14 +141,14 @@ fun TodayScreen(
     val state by vm.state.collectAsState()
     val settings by container.settings.settings.collectAsState(initial = null)
     val availableUpdate by container.updates.available.collectAsState()
-    var showUpdateSheet by remember { mutableStateOf(false) }
+    var showUpdateSheet by rememberSaveable { mutableStateOf(false) }
     val allTags by container.tags.observeAll().collectAsState(initial = emptyList())
     val openDebts by container.debts.observeOpen().collectAsState(initial = emptyList())
-    var showQuickCapture by remember { mutableStateOf(false) }
-    var showTaskSheet by remember { mutableStateOf(false) }
-    var showListDialog by remember { mutableStateOf(false) }
-    var showWatchSheet by remember { mutableStateOf(false) }
-    var showDebtSheet by remember { mutableStateOf(false) }
+    var showQuickCapture by rememberSaveable { mutableStateOf(false) }
+    var showTaskSheet by rememberSaveable { mutableStateOf(false) }
+    var showListDialog by rememberSaveable { mutableStateOf(false) }
+    var showWatchSheet by rememberSaveable { mutableStateOf(false) }
+    var showDebtSheet by rememberSaveable { mutableStateOf(false) }
 
     TodayContent(
         state = state,

@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.brain.watch
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.semantics
 import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.icons.OrganizerIcons
@@ -59,7 +60,7 @@ fun WatchList(
     modifier: Modifier = Modifier,
 ) {
     var kindMenuExpanded by remember { mutableStateOf(false) }
-    var ratingTargetId by remember { mutableStateOf<Long?>(null) }
+    var ratingTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(

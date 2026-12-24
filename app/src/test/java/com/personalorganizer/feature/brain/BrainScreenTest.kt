@@ -1,5 +1,12 @@
 package com.personalorganizer.feature.brain
 
+import kotlin.test.assertEquals
+import kotlinx.coroutines.runBlocking
+import com.personalorganizer.AppContainer
+import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.unit.Density
@@ -325,5 +332,82 @@ class BrainScreenTest {
             .getBoundsInRoot()
         kotlin.test.assertTrue(chip.left >= row.left, "chip left ${chip.left} < row left ${row.left}")
         kotlin.test.assertTrue(chip.right <= row.right, "chip right ${chip.right} > row right ${row.right}")
+    }
+
+    private fun waitForText(text: String) {
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun waitForNoText(text: String) {
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    fun taskSheetSurvivesRotationAndSavesTheSameTask() {
+        val container = AppContainer(ApplicationProvider.getApplicationContext())
+        try {
+            val id = runBlocking { container.tasks.save(null, "Comprar pão", null, false, emptyList()) }
+            val restoration = StateRestorationTester(composeRule)
+            restoration.setContent {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    BrainScreen(
+                        container = container,
+                        onNewNote = {},
+                        onOpenNote = {},
+                        onNewLink = {},
+                        onEditLink = {},
+                    )
+                }
+            }
+            composeRule.onAllNodesWithText("Tarefas").onFirst().performClick()
+            waitForText("Comprar pão")
+            composeRule.onNodeWithText("Comprar pão").performClick()
+            composeRule.onNodeWithText("Editar tarefa").assertExists()
+
+            restoration.emulateSavedInstanceStateRestore()
+
+            composeRule.onNodeWithText("Editar tarefa").assertExists()
+            composeRule.onNodeWithText("Salvar").performClick()
+            waitForNoText("Editar tarefa")
+            val tasks = runBlocking { container.tasks.getAll() }
+            assertEquals(listOf(id), tasks.map { it.id })
+        } finally {
+            container.db.close()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    fun taskSheetClosesWhenTheTaskIsDeletedWhileOpen() {
+        val container = AppContainer(ApplicationProvider.getApplicationContext())
+        try {
+            val id = runBlocking { container.tasks.save(null, "Comprar pão", null, false, emptyList()) }
+            val restoration = StateRestorationTester(composeRule)
+            restoration.setContent {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    BrainScreen(
+                        container = container,
+                        onNewNote = {},
+                        onOpenNote = {},
+                        onNewLink = {},
+                        onEditLink = {},
+                    )
+                }
+            }
+            composeRule.onAllNodesWithText("Tarefas").onFirst().performClick()
+            waitForText("Comprar pão")
+            composeRule.onNodeWithText("Comprar pão").performClick()
+            composeRule.onNodeWithText("Editar tarefa").assertExists()
+            restoration.emulateSavedInstanceStateRestore()
+            composeRule.onNodeWithText("Editar tarefa").assertExists()
+
+            runBlocking { container.tasks.delete(id) }
+
+            waitForNoText("Editar tarefa")
+            composeRule.onNodeWithText("Nova tarefa").assertDoesNotExist()
+        } finally {
+            container.db.close()
+        }
     }
 }

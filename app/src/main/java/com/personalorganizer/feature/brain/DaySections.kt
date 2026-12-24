@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.brain
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -135,7 +136,7 @@ fun BrainDaySectionsContent(
     debtsOnDay: List<DebtEntity> = emptyList(),
     onAddReminder: (LocalDate) -> Unit = {},
 ) {
-    var showAddDialog by remember { mutableStateOf(false) }
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         if (notes.isNotEmpty()) {

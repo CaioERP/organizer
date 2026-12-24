@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.brain.lists
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -98,9 +99,9 @@ fun ListEditorDialog(
     onDismiss: () -> Unit,
     onSave: (name: String, emoji: String?, pinned: Boolean) -> Unit,
 ) {
-    var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
-    var emoji by remember(initial) { mutableStateOf(initial?.emoji.orEmpty()) }
-    var pinned by remember(initial) { mutableStateOf(initial?.pinned ?: false) }
+    var name by rememberSaveable(initial?.id) { mutableStateOf(initial?.name.orEmpty()) }
+    var emoji by rememberSaveable(initial?.id) { mutableStateOf(initial?.emoji.orEmpty()) }
+    var pinned by rememberSaveable(initial?.id) { mutableStateOf(initial?.pinned ?: false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

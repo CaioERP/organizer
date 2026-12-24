@@ -72,6 +72,8 @@ data class BrainUiState(
     val availableTags: List<String> = emptyList(),
     /** Chaves (`task_1`, `rem_2`, `debt_3`) de itens deslizados que aguardam o Desfazer. */
     val hiddenKeys: Set<String> = emptySet(),
+    /** `false` até as listas chegarem do banco; evita fechar uma folha restaurada antes de saber se o item existe. */
+    val loaded: Boolean = false,
 )
 
 internal fun taskKey(id: Long) = "task_$id"
@@ -274,6 +276,7 @@ class BrainViewModel(
             paidDebts = bData.paidDebts,
             availableTags = data.availableTags,
             hiddenKeys = hidden,
+            loaded = true,
         )
     }.stateIn(
         scope = viewModelScope,

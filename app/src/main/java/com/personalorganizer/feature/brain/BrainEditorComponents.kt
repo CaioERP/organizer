@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.brain
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.personalorganizer.ui.icons.OrganizerIcons
 import androidx.compose.material3.Icon
 import android.graphics.BitmapFactory
@@ -65,8 +66,8 @@ fun TagSelector(
     onAddTag: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showNewTagDialog by remember { mutableStateOf(false) }
-    var newTagText by remember { mutableStateOf("") }
+    var showNewTagDialog by rememberSaveable { mutableStateOf(false) }
+    var newTagText by rememberSaveable { mutableStateOf("") }
 
     val selectedKeys = remember(selectedTags) { selectedTags.map(::normalizeKey).toSet() }
     val allDisplayTags = remember(availableTags, selectedTags) {
@@ -186,7 +187,7 @@ fun DaySelectorRow(
     onSelectDay: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showPicker by remember { mutableStateOf(false) }
+    var showPicker by rememberSaveable { mutableStateOf(false) }
     val shortDate = formatShortDayMonth(day)
     val label = if (day == today) {
         stringResource(R.string.brain_day_today, shortDate)

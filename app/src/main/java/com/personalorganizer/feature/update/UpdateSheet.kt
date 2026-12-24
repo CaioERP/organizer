@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.update
 
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -360,7 +361,7 @@ private fun rememberUpdateSettingsViewModel(container: AppContainer): UpdateSett
 fun UpdateSettingsSection(container: AppContainer) {
     val vm = rememberUpdateSettingsViewModel(container)
     val state by vm.state.collectAsState()
-    var sheetRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var sheetRelease by rememberSaveable(stateSaver = ReleaseInfoSaver) { mutableStateOf<ReleaseInfo?>(null) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -419,6 +420,26 @@ fun UpdateSettingsSection(container: AppContainer) {
         )
     }
 }
+
+/** Guarda a versão aberta na folha de notas ao girar a tela; `null` vira lista vazia. */
+private val ReleaseInfoSaver = listSaver<ReleaseInfo?, Any>(
+    save = { r ->
+        if (r == null) emptyList() else listOf(r.version, r.notes, r.apkUrl, r.apkApiUrl, r.sizeBytes)
+    },
+    restore = { l ->
+        if (l.isEmpty()) {
+            null
+        } else {
+            ReleaseInfo(
+                version = l[0] as String,
+                notes = l[1] as String,
+                apkUrl = l[2] as String,
+                apkApiUrl = l[3] as String,
+                sizeBytes = l[4] as Long,
+            )
+        }
+    },
+)
 
 /** Token do GitHub (só para repositório privado): fica na seção "Avançado" de Ajustes. */
 @Composable

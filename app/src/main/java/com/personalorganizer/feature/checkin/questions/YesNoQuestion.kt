@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.checkin.questions
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
@@ -43,7 +44,7 @@ fun YesNoQuestion(
     categoryId: Long = 0L,
     noteLabel: String? = null,
 ) {
-    var note by remember(categoryId) { mutableStateOf(currentValue?.note.orEmpty()) }
+    var note by rememberSaveable(categoryId) { mutableStateOf(currentValue?.note.orEmpty()) }
     LaunchedEffect(categoryId, currentValue?.note) {
         val remote = currentValue?.note
         if (remote != null && remote != note) note = remote

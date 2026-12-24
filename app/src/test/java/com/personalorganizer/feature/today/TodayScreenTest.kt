@@ -1,5 +1,8 @@
 package com.personalorganizer.feature.today
 
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -707,5 +710,41 @@ class TodayScreenTest {
     fun screenTitleIsAHeading() {
         showWeek(null)
         composeRule.onNode(hasText("Hoje") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    fun quickCaptureAndTaskSheetSurviveRotation() {
+        val container = AppContainer(ApplicationProvider.getApplicationContext())
+        try {
+            val restoration = StateRestorationTester(composeRule)
+            restoration.setContent {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    TodayScreen(
+                        container = container,
+                        onOpenCheckIn = {},
+                        onOpenCategories = {},
+                    )
+                }
+            }
+            composeRule.onNodeWithContentDescription("Adicionar").performClick()
+            composeRule.onNodeWithText("Algo para fazer sem data fixa").assertExists()
+
+            restoration.emulateSavedInstanceStateRestore()
+
+            composeRule.onNodeWithText("Algo para fazer sem data fixa").assertExists()
+            composeRule.onNodeWithText("Tarefa").performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Nova tarefa").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Pagar a conta")
+
+            restoration.emulateSavedInstanceStateRestore()
+
+            composeRule.onNodeWithText("Nova tarefa").assertExists()
+            composeRule.onNodeWithText("Pagar a conta").assertExists()
+        } finally {
+            container.db.close()
+        }
     }
 }

@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.settings
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -71,7 +72,7 @@ fun BackupSection(container: AppContainer) {
         if (uri != null) vm.stageRestore { appContext.contentResolver.openInputStream(uri) }
     }
     // Ligar o switch sem pasta abre o seletor; o switch só liga depois que a pasta for escolhida.
-    var enableAfterPick by remember { mutableStateOf(false) }
+    var enableAfterPick by rememberSaveable { mutableStateOf(false) }
     val treeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             val taken = takeFolderPermission(appContext, uri)

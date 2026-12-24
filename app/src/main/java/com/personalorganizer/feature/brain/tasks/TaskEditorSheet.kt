@@ -1,5 +1,7 @@
 package com.personalorganizer.feature.brain.tasks
 
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,11 +50,14 @@ fun TaskEditorSheet(
     onDelete: ((Long) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var title by remember(editingTask?.id) { mutableStateOf(editingTask?.title.orEmpty()) }
-    var note by remember(editingTask?.id) { mutableStateOf(editingTask?.note.orEmpty()) }
-    var important by remember(editingTask?.id) { mutableStateOf(editingTask?.important ?: false) }
-    var selectedTags by remember(editingTask?.id) { mutableStateOf(editingTask?.tags.orEmpty()) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var title by rememberSaveable(editingTask?.id) { mutableStateOf(editingTask?.title.orEmpty()) }
+    var note by rememberSaveable(editingTask?.id) { mutableStateOf(editingTask?.note.orEmpty()) }
+    var important by rememberSaveable(editingTask?.id) { mutableStateOf(editingTask?.important ?: false) }
+    var selectedTags by rememberSaveable(
+        editingTask?.id,
+        stateSaver = listSaver(save = { it }, restore = { it }),
+    ) { mutableStateOf(editingTask?.tags.orEmpty()) }
+    var showDeleteConfirm by rememberSaveable(editingTask?.id) { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,

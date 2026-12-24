@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.settings
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.personalorganizer.ui.common.ScreenTitle
 import android.content.Intent
 import android.net.Uri
@@ -179,9 +180,9 @@ fun SettingsContent(
     backupSection: (@Composable () -> Unit)? = null,
     onSetUserName: (String) -> Unit = {},
 ) {
-    var editingDailyTime by remember { mutableStateOf(false) }
-    var editingRescueTime by remember { mutableStateOf(false) }
-    var advancedExpanded by remember { mutableStateOf(false) }
+    var editingDailyTime by rememberSaveable { mutableStateOf(false) }
+    var editingRescueTime by rememberSaveable { mutableStateOf(false) }
+    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.organizerColors
 
     Column(
@@ -212,8 +213,8 @@ fun SettingsContent(
         Spacer(modifier = Modifier.height(Space.l))
 
         val savedName = state.settings.userName
-        var name by remember { mutableStateOf(savedName.orEmpty()) }
-        var nameTouched by remember { mutableStateOf(false) }
+        var name by rememberSaveable { mutableStateOf(savedName.orEmpty()) }
+        var nameTouched by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(savedName) {
             if (!nameTouched && name != savedName.orEmpty()) name = savedName.orEmpty()
         }
@@ -553,8 +554,8 @@ fun TimePickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (LocalTime) -> Unit,
 ) {
-    var hour by remember { mutableStateOf(initial.hour) }
-    var minute by remember { mutableStateOf(initial.minute) }
+    var hour by rememberSaveable { mutableStateOf(initial.hour) }
+    var minute by rememberSaveable { mutableStateOf(initial.minute) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
