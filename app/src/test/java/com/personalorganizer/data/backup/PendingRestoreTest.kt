@@ -10,6 +10,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -404,5 +405,279 @@ class PendingRestoreTest {
 
         assertNoFolderBackups()
         assertMedia(listOf("atual.jpg"), listOf("atual.mp4"), listOf("atual.jpg"))
+    }
+
+    private val settingsFile get() = File(filesDir, "datastore/settings.preferences_pb")
+    private val dbTmp get() = File(dbFile.path + ".restore_tmp")
+
+    private fun failRenameWhen(fails: (source: File, target: File) -> Boolean): (File, File) -> Unit = { source, target ->
+        if (fails(source, target)) throw java.io.IOException("rename")
+        replaceFile(source, target)
+    }
+
+    private fun failDatabaseRename() = failRenameWhen { _, target -> target == dbFile }
+
+    private fun seedAllAndStage() {
+        seedCurrentWorkoutMedia()
+        stageAllFolders()
+    }
+
+    private fun assertOldDataIsBack() {
+        assertMedia(listOf("atual.jpg"), listOf("atual.mp4"), listOf("atual.jpg"))
+        assertNoFolderBackups()
+        assertContentEquals(byteArrayOf(1, 1, 1), dbFile.readBytes())
+        assertContentEquals(byteArrayOf(3), settingsFile.readBytes())
+        assertFalse(File(staging, "COMMITTING").exists())
+        assertFalse(dbTmp.exists())
+        assertTrue(File(staging, "READY").exists())
+    }
+
+    private fun assertRestored() {
+        assertMedia(listOf("nova.jpg"), listOf("nova.mp4"), listOf("nova.jpg"))
+        assertNoFolderBackups()
+        assertContentEquals(byteArrayOf(9, 9), dbFile.readBytes())
+        assertContentEquals(byteArrayOf(7), settingsFile.readBytes())
+        assertFalse(staging.exists())
+    }
+
+    @Test
+    fun aFailingSecondFolderBringsBackAllThree() {
+        seedAllAndStage()
+
+        PendingRestore.applyIfPresent(
+            filesDir,
+            dbFile,
+            rename = failRenameWhen { source, _ -> source == File(staging, "exercise_media") },
+        )
+
+        assertOldDataIsBack()
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+        assertRestored()
+    }
+
+    @Test
+    fun aFailingDatabaseRenameBringsTheFoldersBack() {
+        seedAllAndStage()
+
+        PendingRestore.applyIfPresent(filesDir, dbFile, rename = failDatabaseRename())
+
+        assertOldDataIsBack()
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+        assertRestored()
+    }
+
+    /** Com o banco já trocado não há volta: as mídias ficam, e só as preferências são refeitas depois. */
+    @Test
+    fun aFailureAfterTheDatabaseKeepsTheRestoreAndNeverReplacesTheDatabaseAgain() {
+        seedAllAndStage()
+        File(dbFile.path + "-journal").writeBytes(byteArrayOf(5))
+
+        PendingRestore.applyIfPresent(filesDir, dbFile, rename = failRenameWhen { _, target -> target == settingsFile })
+
+        assertMedia(listOf("nova.jpg"), listOf("nova.mp4"), listOf("nova.jpg"))
+        assertContentEquals(byteArrayOf(9, 9), dbFile.readBytes())
+        assertContentEquals(byteArrayOf(3), settingsFile.readBytes())
+        assertTrue(File(filesDir, "photos.bak/atual.jpg").exists())
+        assertFalse(File(dbFile.path + "-journal").exists())
+
+        // o app abriu: o banco ganhou dados e um journal que são do banco novo
+        dbFile.writeBytes(byteArrayOf(5, 5))
+        File(dbFile.path + "-journal").writeBytes(byteArrayOf(6))
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertContentEquals(byteArrayOf(5, 5), dbFile.readBytes())
+        assertContentEquals(byteArrayOf(6), File(dbFile.path + "-journal").readBytes())
+        assertContentEquals(byteArrayOf(7), settingsFile.readBytes())
+        assertNoFolderBackups()
+        assertFalse(staging.exists())
+    }
+
+    @Test
+    fun aBackupFolderFoundAtTheStartOfASwapIsNeverDeleted() {
+        seedAllAndStage()
+        // o .bak tem os arquivos do usuário e o app recriou a pasta depois
+        File(filesDir, "exercise_media").renameTo(File(filesDir, "exercise_media.bak"))
+        write(filesDir, "exercise_media/recriada.mp4")
+
+        PendingRestore.applyIfPresent(filesDir, dbFile, rename = failDatabaseRename())
+
+        assertMedia(listOf("atual.jpg"), listOf("atual.mp4", "recriada.mp4"), listOf("atual.jpg"))
+        assertNoFolderBackups()
+    }
+
+    /** `rename` que para de funcionar depois de o banco falhar: a restauração fica aplicada pela metade. */
+    private fun brokenAfterDatabaseRename(): (File, File) -> Unit {
+        var broken = false
+        return failRenameWhen { _, target ->
+            if (target == dbFile) broken = true
+            broken
+        }
+    }
+
+    @Test
+    fun aRollbackThatFailsKeepsTheCurrentMediaAndTheNextStartCanStillUseIt() {
+        seedAllAndStage()
+
+        PendingRestore.applyIfPresent(filesDir, dbFile, rename = brokenAfterDatabaseRename())
+
+        assertTrue(File(filesDir, "photos.bak/atual.jpg").exists())
+        assertTrue(File(filesDir, "exercise_media.bak/atual.mp4").exists())
+        assertTrue(File(filesDir, "progress_photos.bak/atual.jpg").exists())
+        PendingRestore.applyIfPresent(filesDir, dbFile, failCopyOf("organizer.db"))
+        assertOldDataIsBack()
+    }
+
+    private class ProcessDeath : Error()
+
+    /** O banco falha ao entrar e o processo morre no rename número [at] da volta. */
+    private fun dieAtRollbackRename(at: Int): (File, File) -> Unit {
+        var rollbackRenames = -1
+        return { source, target ->
+            if (target == dbFile) {
+                rollbackRenames = 0
+                throw java.io.IOException("rename")
+            }
+            if (rollbackRenames >= 0 && ++rollbackRenames >= at) throw ProcessDeath()
+            replaceFile(source, target)
+        }
+    }
+
+    private fun resetToCurrentData() {
+        filesDir.listFiles().orEmpty().forEach { it.deleteRecursively() }
+        setUp()
+        seedAllAndStage()
+    }
+
+    @Test
+    fun aProcessThatDiesInTheMiddleOfARollbackFinishesItOnTheNextStart() {
+        for (at in 1..6) {
+            resetToCurrentData()
+            PendingRestore.applyIfPresent(filesDir, dbFile, rename = dieAtRollbackRename(at))
+
+            PendingRestore.applyIfPresent(filesDir, dbFile, failCopyOf("organizer.db"))
+
+            assertOldDataIsBack()
+        }
+    }
+
+    @Test
+    fun aProcessThatDiesInTheMiddleOfARollbackCanAlsoRestoreOnTheNextStart() {
+        for (at in 1..6) {
+            resetToCurrentData()
+            PendingRestore.applyIfPresent(filesDir, dbFile, rename = dieAtRollbackRename(at))
+
+            PendingRestore.applyIfPresent(filesDir, dbFile)
+
+            assertRestored()
+        }
+    }
+
+    /** As três pastas trocadas e marcadas; o banco ainda não entrou. */
+    private fun swapAllByHand() {
+        seedAllAndStage()
+        mediaDirs.forEach {
+            File(filesDir, it).renameTo(File(filesDir, "$it.bak"))
+            File(staging, it).renameTo(File(filesDir, it))
+            File(staging, "${it.uppercase()}_DONE").writeBytes(ByteArray(0))
+        }
+    }
+
+    @Test
+    fun processDiedBeforeTheDatabaseRenameIsStillUndoable() {
+        swapAllByHand()
+        File(staging, "COMMITTING").writeBytes(ByteArray(0))
+        dbTmp.writeBytes(byteArrayOf(9, 9))
+
+        PendingRestore.applyIfPresent(filesDir, dbFile, failCopyOf("organizer.db"))
+
+        assertOldDataIsBack()
+    }
+
+    @Test
+    fun processDiedRightAfterTheDatabaseRenameNeverRollsBack() {
+        swapAllByHand()
+        File(staging, "COMMITTING").writeBytes(ByteArray(0))
+        dbFile.writeBytes(byteArrayOf(9, 9))
+        File(dbFile.path + "-journal").writeBytes(byteArrayOf(5))
+
+        PendingRestore.applyIfPresent(filesDir, dbFile, failCopyOf("settings.preferences_pb"))
+
+        assertMedia(listOf("nova.jpg"), listOf("nova.mp4"), listOf("nova.jpg"))
+        assertFalse(File(dbFile.path + "-journal").exists())
+        assertTrue(File(filesDir, "photos.bak/atual.jpg").exists())
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+        assertRestored()
+    }
+
+    @Test
+    fun discardRemovesReadyBeforeTheRestOfTheStaging() {
+        stageAllFolders()
+        var readyWhenDeleting: Boolean? = null
+
+        PendingRestore.discard(filesDir, dbFile, deleteStaging = {
+            readyWhenDeleting = File(it, "READY").exists()
+            it.deleteRecursively()
+        })
+
+        assertEquals(false, readyWhenDeleting)
+        assertFalse(staging.exists())
+    }
+
+    @Test
+    fun discardUndoesTheSwapsWhenTheDatabaseWasNotReplaced() {
+        swapAllByHand()
+
+        PendingRestore.discard(filesDir, dbFile)
+
+        assertMedia(listOf("atual.jpg"), listOf("atual.mp4"), listOf("atual.jpg"))
+        assertNoFolderBackups()
+        assertFalse(staging.exists())
+    }
+
+    @Test
+    fun discardThatCannotUndoKeepsTheStagingAndTheBackups() {
+        swapAllByHand()
+
+        assertFailsWith<java.io.IOException> {
+            PendingRestore.discard(filesDir, dbFile, rename = failRenameWhen { _, _ -> true })
+        }
+
+        assertTrue(File(staging, "READY").exists())
+        assertTrue(File(filesDir, "photos.bak/atual.jpg").exists())
+        assertTrue(File(filesDir, "exercise_media.bak/atual.mp4").exists())
+        assertTrue(File(filesDir, "progress_photos.bak/atual.jpg").exists())
+    }
+
+    /** A primeira pasta que falha na volta não deixa as outras para trás. */
+    @Test
+    fun oneFolderThatCannotGoBackDoesNotHoldTheOthers() {
+        swapAllByHand()
+
+        assertFailsWith<java.io.IOException> {
+            PendingRestore.discard(
+                filesDir,
+                dbFile,
+                rename = failRenameWhen { source, _ -> source == File(filesDir, "exercise_media") },
+            )
+        }
+
+        assertMedia(listOf("atual.jpg"), listOf("nova.mp4"), listOf("atual.jpg"))
+        assertTrue(File(filesDir, "exercise_media.bak/atual.mp4").exists())
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+        assertRestored()
+    }
+
+    @Test
+    fun discardAfterTheDatabaseWasReplacedKeepsTheRestoredMedia() {
+        swapAllByHand()
+        File(staging, "COMMITTING").writeBytes(ByteArray(0))
+        dbFile.writeBytes(byteArrayOf(9, 9))
+
+        PendingRestore.discard(filesDir, dbFile)
+
+        assertMedia(listOf("nova.jpg"), listOf("nova.mp4"), listOf("nova.jpg"))
+        assertContentEquals(byteArrayOf(9, 9), dbFile.readBytes())
+        assertNoFolderBackups()
+        assertFalse(staging.exists())
     }
 }

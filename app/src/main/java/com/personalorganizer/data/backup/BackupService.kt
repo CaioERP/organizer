@@ -142,12 +142,12 @@ class BackupService(
 
     /**
      * Valida o ZIP e o deixa em `filesDir/restore_pending/`, pronto para [PendingRestore.applyIfPresent] no
-     * próximo início do processo. Não toca nos dados atuais. Em qualquer recusa a pasta de staging é apagada.
+     * próximo início do processo. Não troca os dados atuais por nada do arquivo. Em qualquer recusa a pasta de
+     * staging é apagada. Lança, sem ler o arquivo, se houver uma restauração pela metade que não dá para desfazer.
      */
     suspend fun stageRestore(input: InputStream): RestoreCheck = withContext(io) {
-        // Pode haver uma restauração aplicada pela metade: sem o READY antes, uma exclusão interrompida seria reaplicada.
-        File(stagingDir, PendingRestore.READY).delete()
-        stagingDir.deleteRecursively()
+        // Pode haver uma restauração aplicada pela metade, que precisa ser desfeita antes.
+        PendingRestore.discard(filesDir, databaseFile)
         try {
             stageAndValidate(input).also { if (it !is RestoreCheck.Ok) stagingDir.deleteRecursively() }
         } catch (e: CancellationException) {
@@ -176,9 +176,18 @@ class BackupService(
         }
     }
 
-    /** Desfaz uma restauração preparada e não confirmada (o usuário cancelou o diálogo). */
+    /**
+     * Desfaz uma restauração preparada (o usuário cancelou o diálogo). Nunca lança: se não der, o staging fica
+     * e o próximo início tenta de novo.
+     */
     suspend fun discardStagedRestore() {
-        withContext(io) { stagingDir.deleteRecursively() }
+        withContext(io) {
+            try {
+                PendingRestore.discard(filesDir, databaseFile)
+            } catch (e: Exception) {
+                Log.e(TAG, "Falha ao descartar a restauração", e)
+            }
+        }
     }
 
     private suspend fun stageAndValidate(input: InputStream): RestoreCheck {

@@ -287,6 +287,59 @@ class BackupServiceTest {
         assertFalse(env.stagingDir.exists())
     }
 
+    /**
+     * Confirma uma restauração e a aplica com o banco e todas as renomeações seguintes falhando: as pastas ficam
+     * trocadas e os arquivos do usuário só existem nos `.bak`.
+     */
+    private suspend fun halfApplyARestore(service: BackupService) {
+        env.seedData()
+        val out = ByteArrayOutputStream()
+        service.exportTo(out)
+        env.photosDir.deleteRecursively()
+        currentMedia.forEach { File(env.context.filesDir, it).apply { parentFile?.mkdirs() }.writeBytes(byteArrayOf(2)) }
+        assertIs<RestoreCheck.Ok>(service.stageRestore(ByteArrayInputStream(out.toByteArray())))
+        assertTrue(service.confirmStagedRestore())
+        env.closeDb()
+
+        var broken = false
+        PendingRestore.applyIfPresent(env.context.filesDir, env.dbFile, rename = { source, target ->
+            if (target == env.dbFile) broken = true
+            if (broken) throw java.io.IOException("rename")
+            replaceFile(source, target)
+        })
+        assertTrue(File(env.context.filesDir, "photos.bak/atual.jpg").exists())
+    }
+
+    private val currentMedia = listOf("photos/atual.jpg", "exercise_media/atual.mp4", "progress_photos/atual.jpg")
+
+    private fun assertCurrentMediaSurvivesARestart() {
+        PendingRestore.applyIfPresent(env.context.filesDir, env.dbFile)
+
+        assertFalse(env.stagingDir.exists())
+        currentMedia.forEach { assertTrue(File(env.context.filesDir, it).isFile, it) }
+        assertEquals(listOf("atual.jpg"), env.photosDir.list().orEmpty().toList())
+    }
+
+    @Test
+    fun aRefusedFileAfterAHalfAppliedRestoreKeepsTheCurrentMedia() = runTest {
+        val service = env.service()
+        halfApplyARestore(service)
+
+        assertEquals(RestoreCheck.NotABackup, service.stageRestore(ByteArrayInputStream("olá".toByteArray())))
+
+        assertCurrentMediaSurvivesARestart()
+    }
+
+    @Test
+    fun cancellingAfterAHalfAppliedRestoreKeepsTheCurrentMedia() = runTest {
+        val service = env.service()
+        halfApplyARestore(service)
+
+        service.discardStagedRestore()
+
+        assertCurrentMediaSurvivesARestart()
+    }
+
     @Test
     fun manifestDbVersionMatchesTheOpenDatabase() {
         assertEquals(BACKUP_DB_VERSION, env.db.openHelper.readableDatabase.version)
