@@ -14,6 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import com.personalorganizer.ui.common.CONTENT_MAX_WIDTH
 import com.personalorganizer.ui.common.usesNavigationRail
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,7 +48,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -278,9 +283,6 @@ fun AppNav(
             restoreState = true
         }
     }
-    // A foto ocupa a tela toda; as demais rotas param de esticar além de CONTENT_MAX_WIDTH.
-    val isPhotoViewer = destination?.hasRoute<PhotoViewerRoute>() == true
-
     // O BoxWithConstraints só mede a largura. O NavHost fica sempre na mesma posição da composição
     // (Scaffold > Row > Box): trocar barra por trilho não pode recriá-lo nem perder a pilha.
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -321,16 +323,13 @@ fun AppNav(
                         navController = navController,
                         startDestination = startDestination,
                         modifier = Modifier
-                            .testTag("nav_content")
-                            .fillMaxHeight()
-                            .widthIn(max = if (isPhotoViewer) Dp.Infinity else CONTENT_MAX_WIDTH)
-                            .fillMaxWidth(),
+                            .fillMaxSize(),
                         enterTransition = { fadeIn(Motion.tween(Motion.SHORT)) },
                         exitTransition = { fadeOut(Motion.tween(Motion.SHORT)) },
                         popEnterTransition = { fadeIn(Motion.tween(Motion.SHORT)) },
                         popExitTransition = { fadeOut(Motion.tween(Motion.SHORT)) },
                     ) {
-                        composable<OnboardingRoute> {
+                        screen<OnboardingRoute> {
                             OnboardingScreen(
                                 container = container,
                                 onCreateCustom = { navController.navigate(CategoryEditorRoute()) },
@@ -343,7 +342,7 @@ fun AppNav(
                                 },
                             )
                         }
-                        composable<TodayRoute> {
+                        screen<TodayRoute> {
                             TodayScreen(
                                 container = container,
                                 onOpenCheckIn = { day ->
@@ -387,7 +386,7 @@ fun AppNav(
                                 },
                             )
                         }
-                        composable<DaysRoute> {
+                        screen<DaysRoute> {
                             DaysScreen(
                                 container = container,
                                 onOpenDay = { day ->
@@ -395,7 +394,7 @@ fun AppNav(
                                 },
                             )
                         }
-                        composable<DayRoute> { entry ->
+                        screen<DayRoute> { entry ->
                             val route = entry.toRoute<DayRoute>()
                             val day = LocalDate.ofEpochDay(route.epochDay)
                             val vm: DayPageViewModel = viewModel(
@@ -452,7 +451,7 @@ fun AppNav(
                                 },
                             )
                         }
-                        composable<BrainRoute> {
+                        screen<BrainRoute> {
                             BrainScreen(
                                 container = container,
                                 onNewNote = { navController.navigate(NoteEditorRoute()) },
@@ -466,17 +465,17 @@ fun AppNav(
                                 onOpenList = { id -> navController.navigate(ListDetailRoute(id)) },
                             )
                         }
-                        composable<ProgressRoute> {
+                        screen<ProgressRoute> {
                             ProgressScreen(container = container)
                         }
-                        composable<SettingsRoute> {
+                        screen<SettingsRoute> {
                             SettingsScreen(
                                 container = container,
                                 onBack = null,
                                 onOpenCategories = { navController.navigate(CategoriesRoute) },
                             )
                         }
-                        composable<CategoriesRoute> {
+                        screen<CategoriesRoute> {
                             CategoriesScreen(
                                 container = container,
                                 onBack = { navController.popBackStack() },
@@ -484,7 +483,7 @@ fun AppNav(
                                 onEdit = { id -> navController.navigate(CategoryEditorRoute(id)) },
                             )
                         }
-                        composable<CategoryEditorRoute> { entry ->
+                        screen<CategoryEditorRoute> { entry ->
                             val route = entry.toRoute<CategoryEditorRoute>()
                             CategoryEditorScreen(
                                 id = route.id,
@@ -492,7 +491,7 @@ fun AppNav(
                                 onClose = { navController.popBackStack() },
                             )
                         }
-                        composable<CheckInRoute> { entry ->
+                        screen<CheckInRoute> { entry ->
                             val route = entry.toRoute<CheckInRoute>()
                             CheckInScreen(
                                 day = LocalDate.ofEpochDay(route.epochDay),
@@ -505,7 +504,7 @@ fun AppNav(
                                 },
                             )
                         }
-                        composable<NoteEditorRoute> { entry ->
+                        screen<NoteEditorRoute> { entry ->
                             val route = entry.toRoute<NoteEditorRoute>()
                             NoteEditorScreen(
                                 id = route.id,
@@ -517,7 +516,7 @@ fun AppNav(
                                 onClose = { navController.popBackStack() },
                             )
                         }
-                        composable<PhotoViewerRoute> { entry ->
+                        screen<PhotoViewerRoute>(fullWidth = true) { entry ->
                             val route = entry.toRoute<PhotoViewerRoute>()
                             PhotoViewerScreen(
                                 fileName = route.fileName,
@@ -525,7 +524,7 @@ fun AppNav(
                                 onClose = { navController.popBackStack() },
                             )
                         }
-                        composable<LinkEditorRoute> { entry ->
+                        screen<LinkEditorRoute> { entry ->
                             val route = entry.toRoute<LinkEditorRoute>()
                             LinkEditorScreen(
                                 id = route.id,
@@ -535,7 +534,7 @@ fun AppNav(
                                 onClose = { navController.popBackStack() },
                             )
                         }
-                        composable<ReminderEditorRoute> { entry ->
+                        screen<ReminderEditorRoute> { entry ->
                             val route = entry.toRoute<ReminderEditorRoute>()
                             ReminderEditorScreen(
                                 id = route.id,
@@ -544,7 +543,7 @@ fun AppNav(
                                 onClose = { navController.popBackStack() },
                             )
                         }
-                        composable<ImportantDateEditorRoute> { entry ->
+                        screen<ImportantDateEditorRoute> { entry ->
                             val route = entry.toRoute<ImportantDateEditorRoute>()
                             ImportantDateEditorScreen(
                                 id = route.id,
@@ -552,7 +551,7 @@ fun AppNav(
                                 onClose = { navController.popBackStack() },
                             )
                         }
-                        composable<ListDetailRoute> { entry ->
+                        screen<ListDetailRoute> { entry ->
                             val route = entry.toRoute<ListDetailRoute>()
                             ListDetailScreen(
                                 listId = route.id,
@@ -586,16 +585,25 @@ private fun OrganizerNavigationRail(
 ) {
     val colors = MaterialTheme.organizerColors
     val pillWidth = 56.dp
+    // O fundo cobre o recuo inicial (recorte de câmera, barra lateral); os ícones ficam nos RAIL_WIDTH restantes.
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val startInset = railInsets(WindowInsetsSides.Start).let { insets ->
+        with(density) {
+            maxOf(insets.getLeft(density, layoutDirection), insets.getRight(density, layoutDirection)).toDp()
+        }
+    }
     Surface(
         color = MaterialTheme.colorScheme.surface,
         modifier = Modifier
             .testTag("nav_rail")
             .fillMaxHeight()
-            .width(RAIL_WIDTH),
+            .width(RAIL_WIDTH + startInset),
     ) {
         Column(
             modifier = Modifier
                 .windowInsetsPadding(railInsets())
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .selectableGroup(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -655,6 +663,39 @@ private fun OrganizerNavigationRail(
 
 private val RAIL_WIDTH = 88.dp
 
+/**
+ * Moldura de cada rota: o limite de CONTENT_MAX_WIDTH e os recuos laterais valem por destino,
+ * não para o NavHost inteiro, então a transição entre uma nota e a foto não faz a nota saltar de largura.
+ * A foto (fullWidth) ocupa a tela toda, sem limite nem recuo.
+ */
+@Composable
+internal fun RouteFrame(fullWidth: Boolean, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (fullWidth) Modifier else Modifier.windowInsetsPadding(railInsets(WindowInsetsSides.Horizontal))),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .testTag("nav_content")
+                .fillMaxHeight()
+                .widthIn(max = if (fullWidth) Dp.Infinity else CONTENT_MAX_WIDTH)
+                .fillMaxWidth(),
+        ) {
+            content()
+        }
+    }
+}
+
+/** `composable` com a moldura da rota: único ponto onde o limite de largura é aplicado. */
+private inline fun <reified T : Any> NavGraphBuilder.screen(
+    fullWidth: Boolean = false,
+    noinline content: @Composable (NavBackStackEntry) -> Unit,
+) {
+    composable<T> { entry -> RouteFrame(fullWidth) { content(entry) } }
+}
+
 @Composable
 private fun OrganizerBottomBar(
     selectedTab: BottomTab,
@@ -665,6 +706,7 @@ private fun OrganizerBottomBar(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
+                .windowInsetsPadding(railInsets(WindowInsetsSides.Horizontal))
                 .navigationBarsPadding(),
         ) {
             val pillWidth = 56.dp
