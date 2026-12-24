@@ -85,29 +85,29 @@ class CheckInViewModel(
         }
     }
 
-    fun answer(value: AnswerValue) {
-        val current = _state.value
-        val category = current.questions.getOrNull(current.index) ?: return
-        val shouldAutoAdvance = category.type == AnswerType.SCALE && current.index < current.questions.lastIndex
+    /** `categoryId` é o da pergunta que emitiu o evento, que pode não ser mais a visível. */
+    fun answer(categoryId: Long, value: AnswerValue) {
+        val category = _state.value.questions.firstOrNull { it.id == categoryId } ?: return
         viewModelScope.launch {
-            writes.withLock { repo.answer(day, category.id, value) }
-            if (shouldAutoAdvance) {
+            writes.withLock { repo.answer(day, categoryId, value) }
+            if (category.type == AnswerType.SCALE) {
+                // Conferido só agora: se a pergunta já não é a atual (outro toque avançou, ou a resposta
+                // veio da página que estava saindo), não avança de novo.
                 _state.update { s ->
-                    s.copy(index = (s.index + 1).coerceAtMost((s.questions.size - 1).coerceAtLeast(0)))
+                    if (s.questions.getOrNull(s.index)?.id != categoryId) {
+                        s
+                    } else {
+                        s.copy(index = (s.index + 1).coerceAtMost(s.questions.lastIndex))
+                    }
                 }
             }
         }
     }
 
-    /**
-     * O texto do número deixou de ser válido: apaga a resposta da pergunta visível **neste momento**
-     * (a categoria é lida antes de enfileirar, então um "Próximo" logo depois não muda o alvo).
-     */
-    fun clearAnswer() {
-        val current = _state.value
-        val category = current.questions.getOrNull(current.index) ?: return
+    /** O texto do número deixou de ser válido: apaga a resposta da pergunta que emitiu o evento. */
+    fun clearAnswer(categoryId: Long) {
         viewModelScope.launch {
-            writes.withLock { repo.clearAnswer(day, category.id) }
+            writes.withLock { repo.clearAnswer(day, categoryId) }
         }
     }
 

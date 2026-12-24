@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.brain
 
+import com.personalorganizer.testing.CloseAfterUiRule
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
@@ -44,7 +45,10 @@ import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
 class DaySectionsTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val closeAfterUi = CloseAfterUiRule()
+
+    @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
     private val day = LocalDate.of(2026, 12, 17)
@@ -275,6 +279,8 @@ class DaySectionsTest {
             .allowMainThreadQueries()
             .build()
         val dsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        closeAfterUi.register(db)
+        closeAfterUi.onClose { dsScope.cancel() }
         val dataStore = PreferenceDataStoreFactory.create(
             scope = dsScope,
             produceFile = { File(tempFolder.newFolder(), "day_sections_test.preferences_pb") },
@@ -287,40 +293,35 @@ class DaySectionsTest {
             dataStore = dataStore,
         )
         val futureDay = LocalDate.of(2026, 12, 24)
-        try {
-            runBlocking {
-                container.brainReminders.saveReminder(
-                    id = null,
-                    title = "Consulta médica",
-                    note = null,
-                    repeat = Repeat.ONCE,
-                    anchor = futureDay,
-                    time = null,
-                )
-            }
-            composeRule.setContent {
-                OrganizerTheme(ThemeMode.LIGHT) {
-                    Column {
-                        BrainDaySections(
-                            day = futureDay,
-                            container = container,
-                            onOpenNote = {},
-                            onOpenLink = {},
-                        )
-                    }
+        runBlocking {
+            container.brainReminders.saveReminder(
+                id = null,
+                title = "Consulta médica",
+                note = null,
+                repeat = Repeat.ONCE,
+                anchor = futureDay,
+                time = null,
+            )
+        }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                Column {
+                    BrainDaySections(
+                        day = futureDay,
+                        container = container,
+                        onOpenNote = {},
+                        onOpenLink = {},
+                    )
                 }
             }
-            composeRule.waitUntil(3_000) {
-                runCatching {
-                    composeRule.onNodeWithText("Consulta médica").assertIsDisplayed()
-                    true
-                }.getOrDefault(false)
-            }
-            composeRule.onNodeWithText("Lembretes").assertIsDisplayed()
-            composeRule.onNodeWithText("Consulta médica").assertIsDisplayed()
-        } finally {
-            db.close()
-            dsScope.cancel()
         }
+        composeRule.waitUntil(3_000) {
+            runCatching {
+                composeRule.onNodeWithText("Consulta médica").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithText("Lembretes").assertIsDisplayed()
+        composeRule.onNodeWithText("Consulta médica").assertIsDisplayed()
     }
 }

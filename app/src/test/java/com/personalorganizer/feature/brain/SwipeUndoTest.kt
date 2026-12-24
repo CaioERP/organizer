@@ -78,7 +78,7 @@ class SwipeUndoTest {
                     swipe = SwipeActions(
                         completeTask = { id -> queue.submit(taskKey(id)) { committed += "complete $id" } },
                         deleteTask = { id -> queue.submit(taskKey(id)) { committed += "delete $id" } },
-                        doneReminder = { id -> queue.submit(reminderKey(id)) { committed += "done $id" } },
+                        doneReminder = { id, _ -> queue.submit(reminderKey(id)) { committed += "done $id" } },
                         deleteReminder = { id -> queue.submit(reminderKey(id)) { committed += "deleteReminder $id" } },
                         payDebt = { id -> queue.submit(debtKey(id)) { committed += "pay $id" } },
                         deleteDebt = { id -> queue.submit(debtKey(id)) { committed += "deleteDebt $id" } },

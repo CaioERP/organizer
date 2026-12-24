@@ -1,5 +1,6 @@
 package com.personalorganizer.ui.nav
 
+import com.personalorganizer.testing.waitForText
 import android.content.Context
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -111,7 +112,7 @@ class AdaptiveNavigationTest {
                 }
             }
         }
-        composeRule.waitForIdle()
+        composeRule.waitForText("Dias")
     }
 
     @Test

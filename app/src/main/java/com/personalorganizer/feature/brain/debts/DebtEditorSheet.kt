@@ -21,7 +21,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,6 +45,7 @@ import com.personalorganizer.domain.debts.DebtDirection
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.personalorganizer.ui.common.OrganizerOutlinedButton
 import com.personalorganizer.ui.theme.Space
 
 private val DEBT_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("pt-BR"))
@@ -180,7 +180,7 @@ fun DebtEditorSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            OutlinedButton(
+            OrganizerOutlinedButton(
                 onClick = {
                     DatePickerDialog(
                         context,

@@ -40,6 +40,10 @@ import androidx.compose.ui.unit.sp
 import com.personalorganizer.R
 import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.ui.common.SwipeRow
+import com.personalorganizer.ui.common.expandableHeaderSemantics
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.personalorganizer.ui.common.rememberConfirmHaptic
 import com.personalorganizer.ui.theme.Motion
 import com.personalorganizer.ui.theme.organizerColors
@@ -83,6 +87,7 @@ fun LazyListScope.tasksItems(
                 text = stringResource(R.string.tasks_section_pending),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.semantics { heading() },
             )
             Text(
                 text = pending.size.toString(),
@@ -131,6 +136,8 @@ fun LazyListScope.tasksItems(
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.small)
                         .clickable(onClick = onToggleCompletedExpanded)
+                        .expandableHeaderSemantics(completedExpanded)
+                        .heightIn(min = 48.dp)
                         .padding(vertical = Space.s),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,

@@ -14,16 +14,12 @@ import java.time.LocalTime
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val action = intent.action ?: return
+        if (intent.action == null) return
         val app = context.applicationContext as? App ?: return
-        val targetEpochDay = intent.getLongExtra(ReminderScheduler.EXTRA_TARGET_EPOCH_DAY, Long.MIN_VALUE)
-            .takeIf { it != Long.MIN_VALUE }
-        val reminderId = intent.getLongExtra(BrainReminderScheduler.EXTRA_REMINDER_ID, -1L)
-            .takeIf { it > 0L }
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                handleAction(context.applicationContext, app.container, action, targetEpochDay, reminderId)
+                handleIntent(context.applicationContext, app.container, intent)
             } finally {
                 pendingResult.finish()
             }
@@ -31,12 +27,25 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        /** Lê os extras do intent e executa a ação; separado do onReceive para ser testável. */
+        internal suspend fun handleIntent(context: Context, container: AppContainer, intent: Intent) {
+            val action = intent.action ?: return
+            val targetEpochDay = intent.getLongExtra(ReminderScheduler.EXTRA_TARGET_EPOCH_DAY, Long.MIN_VALUE)
+                .takeIf { it != Long.MIN_VALUE }
+            val reminderId = intent.getLongExtra(BrainReminderScheduler.EXTRA_REMINDER_ID, -1L)
+                .takeIf { it > 0L }
+            val dueEpochDay = intent.getLongExtra(BrainReminderScheduler.EXTRA_DUE_EPOCH_DAY, Long.MIN_VALUE)
+                .takeIf { it != Long.MIN_VALUE }
+            handleAction(context, container, action, targetEpochDay, reminderId, dueEpochDay)
+        }
+
         internal suspend fun handleAction(
             context: Context,
             container: AppContainer,
             action: String,
             targetEpochDay: Long? = null,
             reminderId: Long? = null,
+            dueEpochDay: Long? = null,
         ) {
             val known = action == ReminderScheduler.ACTION_DAILY_REMINDER ||
                 action == ReminderScheduler.ACTION_RESCUE_REMINDER ||
@@ -54,7 +63,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     BrainReminderScheduler.ACTION_BRAIN_DONE -> {
                         if (reminderId != null) {
                             container.reminders.cancelBrainReminder(reminderId)
-                            container.brainReminders.markDone(reminderId)
+                            container.brainReminders.markDone(reminderId, dueEpochDay)
                             NotificationHelper.cancelBrainTimedNotification(context, reminderId)
                         }
                         return
@@ -62,7 +71,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     BrainReminderScheduler.ACTION_BRAIN_SKIP -> {
                         if (reminderId != null) {
                             container.reminders.cancelBrainReminder(reminderId)
-                            container.brainReminders.skip(reminderId)
+                            container.brainReminders.skip(reminderId, dueEpochDay)
                             NotificationHelper.cancelBrainTimedNotification(context, reminderId)
                         }
                         return

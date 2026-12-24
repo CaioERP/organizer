@@ -5,15 +5,18 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.AppContainer
 import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.domain.reminders.Repeat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -29,6 +32,7 @@ import java.io.File
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -199,6 +203,60 @@ class ReminderReceiverTest {
         ReminderReceiver.handleAction(context, container, ReminderScheduler.ACTION_RESCUE_REMINDER)
 
         assertTrue(shadowNotificationManager.allNotifications.isEmpty())
+    }
+
+    /** Publica a notificação do lembrete e devolve o intent do botão pedido, como o sistema o enviaria. */
+    private suspend fun notificationActionIntent(reminderId: Long, action: String): Intent {
+        NotificationHelper.showBrainTimedReminder(context, container.brainReminders.getReminder(reminderId)!!)
+        return shadowNotificationManager.allNotifications.single().actions
+            .map { Shadows.shadowOf(it.actionIntent).savedIntent }
+            .single { it.action == action }
+    }
+
+    private suspend fun dailyReminder(): Long {
+        container.settings.completeOnboarding(today)
+        return container.brainReminders.saveReminder(null, "Remédio", null, Repeat.DAILY, today, LocalTime.of(21, 0))
+    }
+
+    @Test
+    fun notificationAction_ofAnAlreadyCompletedOccurrence_doesNothing() = runBlocking {
+        val id = dailyReminder()
+        val done = notificationActionIntent(id, BrainReminderScheduler.ACTION_BRAIN_DONE)
+        val skip = shadowNotificationManager.allNotifications.single().actions
+            .map { Shadows.shadowOf(it.actionIntent).savedIntent }
+            .single { it.action == BrainReminderScheduler.ACTION_BRAIN_SKIP }
+        container.brainReminders.markDone(id, today.toEpochDay())
+
+        ReminderReceiver.handleIntent(context, container, done)
+        ReminderReceiver.handleIntent(context, container, skip)
+
+        assertEquals(1, container.brainReminders.observeLogsOn(today).first().size)
+        assertEquals(today.plusDays(1).toEpochDay(), container.brainReminders.getReminder(id)!!.nextDueEpochDay)
+        assertTrue(shadowNotificationManager.allNotifications.isEmpty())
+        assertEquals(2, fakeScheduler.rescheduleCalls)
+    }
+
+    @Test
+    fun notificationAction_completesTheOccurrenceItWasPostedFor() = runBlocking {
+        val id = dailyReminder()
+        val done = notificationActionIntent(id, BrainReminderScheduler.ACTION_BRAIN_DONE)
+
+        ReminderReceiver.handleIntent(context, container, done)
+
+        assertEquals(1, container.brainReminders.observeLogsOn(today).first().size)
+        assertEquals(today.plusDays(1).toEpochDay(), container.brainReminders.getReminder(id)!!.nextDueEpochDay)
+    }
+
+    @Test
+    fun notificationFromOlderVersion_withoutDueDay_stillCompletes() = runBlocking {
+        val id = dailyReminder()
+        val legacy = Intent(context, ReminderReceiver::class.java)
+            .setAction(BrainReminderScheduler.ACTION_BRAIN_DONE)
+            .putExtra(BrainReminderScheduler.EXTRA_REMINDER_ID, id)
+
+        ReminderReceiver.handleIntent(context, container, legacy)
+
+        assertEquals(today.plusDays(1).toEpochDay(), container.brainReminders.getReminder(id)!!.nextDueEpochDay)
     }
 
     @Test

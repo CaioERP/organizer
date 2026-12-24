@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.categories
 
+import com.personalorganizer.testing.CloseAfterUiRule
 import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -22,7 +23,6 @@ import com.personalorganizer.data.repo.CategoryRepository
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.ui.theme.OrganizerTheme
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -35,7 +35,10 @@ import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 class CategoriesScreenTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val closeAfterUi = CloseAfterUiRule()
+
+    @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
     private val sp = ZoneId.of("America/Sao_Paulo")
@@ -48,13 +51,9 @@ class CategoriesScreenTest {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
+        closeAfterUi.register(db)
         val clock = Clock.fixed(LocalDateTime.of(2026, 12, 19, 12, 0).atZone(sp).toInstant(), sp)
         repo = CategoryRepository(db, LogicalDay(clock) { sp })
-    }
-
-    @After
-    fun tearDown() {
-        db.close()
     }
 
     @Test

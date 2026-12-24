@@ -106,8 +106,8 @@ fun CheckInScreen(
 @Composable
 fun CheckInContent(
     state: CheckInUiState,
-    onAnswer: (AnswerValue) -> Unit,
-    onClearAnswer: () -> Unit,
+    onAnswer: (Long, AnswerValue) -> Unit,
+    onClearAnswer: (Long) -> Unit,
     onSkip: () -> Unit,
     onNext: () -> Unit,
     onBack: () -> Unit,
@@ -265,9 +265,14 @@ fun CheckInContent(
 private fun CheckInStep(
     category: Category,
     state: CheckInUiState,
-    onAnswer: (AnswerValue) -> Unit,
-    onClearAnswer: () -> Unit,
+    onAnswer: (Long, AnswerValue) -> Unit,
+    onClearAnswer: (Long) -> Unit,
 ) {
+    // Presos à pergunta desta página: durante a animação a que está saindo ainda pode emitir eventos,
+    // e eles não podem cair na pergunta seguinte.
+    val answerThis: (AnswerValue) -> Unit = { onAnswer(category.id, it) }
+    val clearThis: () -> Unit = { onClearAnswer(category.id) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -291,40 +296,41 @@ private fun CheckInStep(
             when (val config = category.config) {
                 CategoryConfig.YesNo -> YesNoQuestion(
                     currentValue = value as? AnswerValue.YesNo,
-                    onAnswer = onAnswer,
+                    onAnswer = answerThis,
                     categoryId = category.id,
                     noteLabel = Catalog.noteLabelFor(category.catalogKey),
                 )
                 is CategoryConfig.Number -> NumberQuestion(
                     categoryId = category.id,
+                    question = category.prompt,
                     config = config,
                     currentValue = value as? AnswerValue.Number,
-                    onAnswer = onAnswer,
-                    onClear = onClearAnswer,
+                    onAnswer = answerThis,
+                    onClear = clearThis,
                     recentValues = state.recentNumbers[category.id].orEmpty(),
                 )
                 is CategoryConfig.Scale -> ScaleQuestion(
                     config = config,
                     currentValue = value as? AnswerValue.Scale,
-                    onAnswer = onAnswer,
+                    onAnswer = answerThis,
                 )
                 is CategoryConfig.Text -> TextQuestion(
                     categoryId = category.id,
                     config = config,
                     currentValue = value as? AnswerValue.Text,
-                    onAnswer = onAnswer,
+                    onAnswer = answerThis,
                 )
                 is CategoryConfig.Choice -> ChoiceQuestion(
                     config = config,
                     accentColor = accent,
                     currentValue = value as? AnswerValue.Choice,
-                    onAnswer = onAnswer,
+                    onAnswer = answerThis,
                 )
                 is CategoryConfig.YesDetail -> YesDetailQuestion(
                     config = config,
                     accentColor = accent,
                     currentValue = value as? AnswerValue.YesDetail,
-                    onAnswer = onAnswer,
+                    onAnswer = answerThis,
                 )
             }
     }

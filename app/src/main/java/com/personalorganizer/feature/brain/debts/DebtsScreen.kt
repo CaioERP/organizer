@@ -57,11 +57,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.common.EmptyState
+import com.personalorganizer.ui.common.rememberUndoWindow
+import com.personalorganizer.ui.common.expandableHeaderSemantics
+import androidx.compose.foundation.layout.wrapContentHeight
 import com.personalorganizer.ui.theme.Space
 
 /**
- * Devolve o gesto de "Quitar tudo" de uma pessoa: quita, mostra o aviso com "Desfazer" por 5 s e
- * reabre se o usuário tocar. O escopo é de quem chama (não da linha), para que o prazo do
+ * Devolve o gesto de "Quitar tudo" de uma pessoa: quita, mostra o aviso com "Desfazer" pelo prazo
+ * de [rememberUndoWindow] e reabre se o usuário tocar. O escopo é de quem chama (não da linha), para que o prazo do
  * "Desfazer" não se perca quando a linha sai da tela ao rolar.
  */
 @Composable
@@ -74,13 +77,14 @@ fun rememberDebtSettler(
     val resources = LocalContext.current.resources
     val currentSettleAll by rememberUpdatedState(onSettleAll)
     val currentReopenAll by rememberUpdatedState(onReopenAll)
-    return remember(scope, resources, snackbarHostState) {
+    val undoWindow = rememberUndoWindow()
+    return remember(scope, resources, snackbarHostState, undoWindow) {
         { group: PersonDebts ->
             scope.launch {
                 val ids = currentSettleAll(group.personKey)
                 if (ids.isEmpty()) return@launch
                 snackbarHostState.currentSnackbarData?.dismiss()
-                val result = withTimeoutOrNull(UNDO_WINDOW_MS) {
+                val result = withTimeoutOrNull(undoWindow()) {
                     snackbarHostState.showSnackbar(
                         message = resources.getString(R.string.debt_settled_message, group.person),
                         actionLabel = resources.getString(R.string.debt_undo),
@@ -211,7 +215,11 @@ fun LazyListScope.debtsItems(
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .clickable(onClick = onTogglePaidExpanded)
+                        .expandableHeaderSemantics(paidExpanded)
+                        .heightIn(min = 48.dp)
+                        .wrapContentHeight(Alignment.CenterVertically)
                         .padding(vertical = Space.s),
                 )
             }
@@ -238,7 +246,6 @@ fun LazyListScope.debtsItems(
     }
 }
 
-private const val UNDO_WINDOW_MS = 5_000L
 
 @Composable
 private fun PersonGroupHeader(
@@ -250,6 +257,7 @@ private fun PersonGroupHeader(
     ListItemRow(
         icon = OrganizerIcons.Debt,
         title = group.person,
+        modifier = Modifier.expandableHeaderSemantics(expanded),
         onClick = onToggle,
         trailing = {
             Column(horizontalAlignment = Alignment.End) {

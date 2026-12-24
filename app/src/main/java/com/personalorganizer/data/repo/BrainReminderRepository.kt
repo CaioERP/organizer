@@ -135,18 +135,25 @@ class BrainReminderRepository(
         }
     }
 
-    suspend fun markDone(id: Long) {
-        recordAction(id, ReminderAction.DONE)
+    /**
+     * [expectedDueEpochDay] é o vencimento da ocorrência que a pessoa viu ao agir; se o lembrete já
+     * não está nele, nada acontece. `null` só para notificações antigas, que não informam o dia.
+     */
+    suspend fun markDone(id: Long, expectedDueEpochDay: Long?) {
+        recordAction(id, ReminderAction.DONE, expectedDueEpochDay)
     }
 
-    suspend fun skip(id: Long) {
-        recordAction(id, ReminderAction.SKIPPED)
+    suspend fun skip(id: Long, expectedDueEpochDay: Long?) {
+        recordAction(id, ReminderAction.SKIPPED, expectedDueEpochDay)
     }
 
-    private suspend fun recordAction(id: Long, action: ReminderAction) {
+    private suspend fun recordAction(id: Long, action: ReminderAction, expectedDueEpochDay: Long?) {
         db.withTransaction {
             val entity = reminderDao.get(id) ?: return@withTransaction
             val dueEpoch = entity.nextDueEpochDay ?: return@withTransaction
+            // A ocorrência que a pessoa viu já foi resolvida por outro caminho (Hoje, Cérebro ou
+            // notificação): agir de novo registraria duas vezes e pularia a seguinte.
+            if (expectedDueEpochDay != null && expectedDueEpochDay != dueEpoch) return@withTransaction
             val today = logicalDay.today()
             val due = LocalDate.ofEpochDay(dueEpoch)
             reminderDao.insertLog(

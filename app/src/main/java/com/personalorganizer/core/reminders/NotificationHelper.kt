@@ -147,8 +147,8 @@ object NotificationHelper {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val donePi = brainActionPendingIntent(context, BrainReminderScheduler.ACTION_BRAIN_DONE, reminder.id, notifId * 2)
-        val skipPi = brainActionPendingIntent(context, BrainReminderScheduler.ACTION_BRAIN_SKIP, reminder.id, notifId * 2 + 1)
+        val donePi = brainActionPendingIntent(context, BrainReminderScheduler.ACTION_BRAIN_DONE, reminder, notifId * 2)
+        val skipPi = brainActionPendingIntent(context, BrainReminderScheduler.ACTION_BRAIN_SKIP, reminder, notifId * 2 + 1)
         val notification = NotificationCompat.Builder(context, CHANNEL_BRAIN)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(reminder.title)
@@ -169,12 +169,13 @@ object NotificationHelper {
     private fun brainActionPendingIntent(
         context: Context,
         action: String,
-        reminderId: Long,
+        reminder: ReminderEntity,
         reqCode: Int,
     ): PendingIntent {
         val intent = Intent(context, ReminderReceiver::class.java).apply {
             this.action = action
-            putExtra(BrainReminderScheduler.EXTRA_REMINDER_ID, reminderId)
+            putExtra(BrainReminderScheduler.EXTRA_REMINDER_ID, reminder.id)
+            reminder.nextDueEpochDay?.let { putExtra(BrainReminderScheduler.EXTRA_DUE_EPOCH_DAY, it) }
         }
         return PendingIntent.getBroadcast(
             context,

@@ -1,6 +1,7 @@
 package com.personalorganizer.feature.settings
 
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.personalorganizer.ui.common.OrganizerOutlinedButton
 import com.personalorganizer.ui.common.ScreenTitle
 import android.content.Intent
 import android.net.Uri
@@ -43,7 +44,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -245,9 +245,8 @@ fun SettingsContent(
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(modifier = Modifier.height(Space.s))
-            OutlinedButton(
+            OrganizerOutlinedButton(
                 onClick = onOpenNotificationSettings,
-                shape = MaterialTheme.shapes.medium,
             ) {
                 Text(stringResource(R.string.settings_notif_permission_action))
             }

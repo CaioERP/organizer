@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.checkin
 
+import com.personalorganizer.testing.CloseAfterUiRule
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
@@ -29,7 +30,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -48,7 +48,10 @@ import kotlin.test.assertTrue
 /** Fluxo real (tela + ViewModel + Room) da pergunta de número: digitar, apagar, digitar de novo e pular. */
 @RunWith(RobolectricTestRunner::class)
 class CheckInNumberFlowTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val closeAfterUi = CloseAfterUiRule()
+
+    @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @get:Rule
@@ -72,6 +75,8 @@ class CheckInNumberFlowTest {
         val clock = Clock.fixed(LocalDateTime.of(2026, 12, 19, 12, 0).atZone(sp).toInstant(), sp)
         val logicalDay = LogicalDay(clock) { sp }
         dsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        closeAfterUi.register(db)
+        closeAfterUi.onClose { dsScope.cancel() }
         val ds = PreferenceDataStoreFactory.create(
             scope = dsScope,
             produceFile = { File(tempFolder.newFolder(), "number_flow.preferences_pb") },
@@ -98,12 +103,6 @@ class CheckInNumberFlowTest {
             }
         }
         Unit
-    }
-
-    @After
-    fun tearDown() {
-        dsScope.cancel()
-        db.close()
     }
 
     private fun storedAnswer() = runBlocking { checkIns.observeDay(day).first().answers[aguaId] }

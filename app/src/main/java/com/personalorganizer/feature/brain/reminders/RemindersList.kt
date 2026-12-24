@@ -70,11 +70,11 @@ fun LazyListScope.remindersItems(
     dates: List<UpcomingDate>,
     subTab: RemindersSubTab,
     onSelectSubTab: (RemindersSubTab) -> Unit,
-    onMarkDone: (Long) -> Unit,
-    onSkip: (Long) -> Unit,
+    onMarkDone: (id: Long, dueEpochDay: Long) -> Unit,
+    onSkip: (id: Long, dueEpochDay: Long) -> Unit,
     onEditReminder: (Long) -> Unit,
     onEditDate: (Long) -> Unit,
-    onSwipeDone: ((Long) -> Unit)? = null,
+    onSwipeDone: ((id: Long, dueEpochDay: Long) -> Unit)? = null,
     onSwipeDelete: ((Long) -> Unit)? = null,
 ) {
     item(key = "reminders_subtabs", contentType = "subtabs") {
@@ -110,12 +110,14 @@ fun LazyListScope.remindersItems(
                     contentType = { _, _ -> "reminder" },
                 ) { idx, reminder ->
                     Column {
+                        // A ocorrência que está na tela: é ela que Feito/Pular/deslizar valem.
+                        val dueEpochDay = checkNotNull(reminder.nextDueEpochDay)
                         val row = @Composable {
                             ReminderRow(
                                 today = today,
                                 reminder = reminder,
-                                onMarkDone = { onMarkDone(reminder.id) },
-                                onSkip = { onSkip(reminder.id) },
+                                onMarkDone = { onMarkDone(reminder.id, dueEpochDay) },
+                                onSkip = { onSkip(reminder.id, dueEpochDay) },
                                 onClick = { onEditReminder(reminder.id) },
                             )
                         }
@@ -123,7 +125,7 @@ fun LazyListScope.remindersItems(
                             row()
                         } else {
                             SwipeRow(
-                                onSwipeRight = onSwipeDone?.let { done -> { done(reminder.id) } },
+                                onSwipeRight = onSwipeDone?.let { done -> { done(reminder.id, dueEpochDay) } },
                                 onSwipeLeft = onSwipeDelete?.let { delete -> { delete(reminder.id) } },
                                 rightLabel = stringResource(R.string.swipe_reminder_done),
                                 leftLabel = stringResource(R.string.swipe_reminder_delete),

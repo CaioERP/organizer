@@ -46,6 +46,8 @@
     <string name="checkin_char_count">%1$d / %2$d</string>
     <string name="checkin_text_placeholder">Escreva aqui…</string>
     <string name="checkin_number_placeholder">–</string>
+    <string name="checkin_number_empty">Sem valor</string>
+    <string name="checkin_number_empty_unit">Sem valor, em %1$s</string>
     <string name="checkin_close">Fechar</string>
     <string name="checkin_progress_cd">Pergunta %1$d de %2$d</string>
     <string name="checkin_decrease">Diminuir</string>
@@ -227,6 +229,7 @@
     <string name="days_legend_all_habits">Todos os hábitos</string>
     <string name="days_legend_pause">Pausa</string>
     <string name="days_legend_marker">Lembrete ou data</string>
+    <string name="days_legend_checkin_no_mood">Check-in sem humor</string>
     <string name="days_cd_today">hoje</string>
     <string name="days_cd_mood">humor %1$s</string>
     <string name="days_cd_checkin_done">check-in feito</string>
@@ -309,6 +312,8 @@
     <string name="task_save">Salvar</string>
     <string name="task_delete_confirm_title">Apagar tarefa?</string>
     <string name="task_delete_confirm_body">A tarefa será removida deste aparelho.</string>
+    <string name="a11y_expanded">expandido</string>
+    <string name="a11y_collapsed">recolhido</string>
     <string name="tasks_section_pending">Pendentes</string>
     <string name="tasks_section_completed">Concluídas</string>
     <string name="tasks_empty">Sem tarefas. Toque em + para anotar a primeira.</string>

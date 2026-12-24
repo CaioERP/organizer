@@ -3,6 +3,7 @@ package com.personalorganizer.feature.days
 import com.personalorganizer.ui.common.ScreenTitle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +34,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -113,6 +116,8 @@ fun DaysContent(
             ScreenTitle(
                 text = formatMonthYear(state.month),
                 style = MaterialTheme.typography.headlineMedium,
+                // Anuncia o mês novo ao trocar pelas setas, que continuam com o foco.
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             OrganizerIconButton(
                 icon = OrganizerIcons.Next,
@@ -134,6 +139,7 @@ fun DaysContent(
         Spacer(modifier = Modifier.height(Space.l))
 
         MoodLegend {
+            LegendCheckInWithoutMood(label = stringResource(R.string.days_legend_checkin_no_mood))
             LegendDot(label = stringResource(R.string.days_legend_all_habits))
             LegendPause(label = stringResource(R.string.days_legend_pause))
             LegendMarker(label = stringResource(R.string.days_legend_marker))
@@ -143,6 +149,28 @@ fun DaysContent(
             Spacer(modifier = Modifier.height(Space.l))
             DaySummaryCard(summary = summary, today = state.today, onOpen = onOpenSelected)
         }
+    }
+}
+
+/** Mesmo desenho do dia com check-in sem humor no calendário: `surfaceHigh` com contorno `outline`. */
+@Composable
+private fun LegendCheckInWithoutMood(label: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(12.dp)
+                .clip(MaterialTheme.shapes.small)
+                .background(MaterialTheme.organizerColors.surfaceHigh)
+                .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

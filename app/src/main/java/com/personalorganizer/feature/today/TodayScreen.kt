@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -83,6 +84,7 @@ import com.personalorganizer.ui.common.SectionTitle
 import com.personalorganizer.ui.common.StreakCountText
 import com.personalorganizer.ui.common.alignCheckboxToMargin
 import com.personalorganizer.ui.common.rememberUndoAnnouncer
+import com.personalorganizer.ui.common.rememberUndoWindow
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.contentColorOn
 import com.personalorganizer.ui.theme.isDarkTheme
@@ -132,6 +134,7 @@ fun TodayScreen(
                     debts = container.debts,
                     reminderScheduler = container.reminders,
                     dayOverview = container.dayOverview,
+                    appScope = container.appScope,
                 ) as T
             }
         },
@@ -139,6 +142,14 @@ fun TodayScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         vm.refreshToday()
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        vm.flushPending()
+    }
+    // Se a tela sai de cena (troca de aba), o snackbar morre junto: grava o que esperava por ele.
+    DisposableEffect(vm) {
+        onDispose { vm.flushPending() }
+    }
+    val undoWindow = rememberUndoWindow()
     val state by vm.state.collectAsState()
     val settings by container.settings.settings.collectAsState(initial = null)
     val availableUpdate by container.updates.available.collectAsState()
@@ -169,7 +180,7 @@ fun TodayScreen(
         onOpenNote = onOpenNote,
         onOpenLink = { link -> openUrlExternally(container.appContext, link.url) },
         onEditLink = onEditLink,
-        onMarkReminderDone = vm::markReminderDoneWithUndo,
+        onMarkReminderDone = { id, due -> vm.markReminderDoneWithUndo(id, due, undoWindow()) },
         onUndoReminder = { vm.undoPending() },
         onOpenProgress = onOpenProgress,
     )
@@ -259,7 +270,7 @@ fun TodayContent(
     onOpenNote: (Long) -> Unit = {},
     onOpenLink: (Link) -> Unit = {},
     onEditLink: (Long) -> Unit = {},
-    onMarkReminderDone: (Long) -> Unit = {},
+    onMarkReminderDone: (id: Long, dueEpochDay: Long) -> Unit = { _, _ -> },
     availableUpdateVersion: String? = null,
     onSeeUpdateNotes: () -> Unit = {},
     onOpenProgress: () -> Unit = {},
@@ -341,8 +352,8 @@ fun TodayContent(
             ForTodaySection(
                 dueReminders = state.dueReminders,
                 upcomingDates = state.upcomingDates,
-                onMarkReminderDone = { id ->
-                    onMarkReminderDone(id)
+                onMarkReminderDone = { id, dueEpochDay ->
+                    onMarkReminderDone(id, dueEpochDay)
                     undoAnnouncer.announce(R.string.swipe_reminder_done_message, onUndoReminder)
                 },
             )
@@ -462,7 +473,7 @@ private fun WeekSummarySection(week: WeekSummary) {
 private fun ForTodaySection(
     dueReminders: List<DueReminder>,
     upcomingDates: List<UpcomingDate>,
-    onMarkReminderDone: (Long) -> Unit,
+    onMarkReminderDone: (id: Long, dueEpochDay: Long) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         SectionTitle(text = stringResource(R.string.today_for_today))
@@ -476,7 +487,7 @@ private fun ForTodaySection(
                     .toggleable(
                         value = false,
                         role = Role.Checkbox,
-                        onValueChange = { if (it) onMarkReminderDone(rem.id) },
+                        onValueChange = { if (it) onMarkReminderDone(rem.id, rem.due.toEpochDay()) },
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

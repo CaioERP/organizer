@@ -1,6 +1,5 @@
 package com.personalorganizer.feature.brain
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.reminders.ReminderScheduling
@@ -31,10 +30,12 @@ import com.personalorganizer.feature.brain.reminders.RemindersSubTab
 import com.personalorganizer.ui.common.PendingActionQueue
 import com.personalorganizer.ui.common.UNDO_WINDOW_MS
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -123,6 +124,8 @@ class BrainViewModel(
     private val watchItems: WatchRepository? = null,
     private val debts: DebtRepository? = null,
     private val reminderScheduler: ReminderScheduling? = null,
+    // Escopo do app: a gravação pendente não pode morrer junto com a tela.
+    private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : ViewModel() {
     private val filterFlow = MutableStateFlow(BrainFilter.ALL)
     private val linkFilterFlow = MutableStateFlow(LinkFilter.TO_READ)
@@ -133,7 +136,7 @@ class BrainViewModel(
     private val todayFlow = MutableStateFlow(logicalDay.today())
 
     // O prazo da fila passa um pouco do tempo do snackbar, para um Desfazer no último instante ainda valer.
-    private val pendingActions = PendingActionQueue(viewModelScope, delayMs = UNDO_WINDOW_MS + UNDO_GRACE_MS)
+    private val pendingActions = PendingActionQueue(viewModelScope, graceMs = UNDO_GRACE_MS)
 
     private val controlsFlow = combine(
         combine(filterFlow, linkFilterFlow, remindersSubTabFlow) { f, lf, rst -> Triple(f, lf, rst) },
@@ -350,16 +353,16 @@ class BrainViewModel(
         }
     }
 
-    fun markReminderDone(id: Long) {
+    fun markReminderDone(id: Long, expectedDueEpochDay: Long) {
         val repo = brainReminders ?: return
         viewModelScope.launch {
-            withContext(NonCancellable) { commitReminderDone(repo, id) }
+            withContext(NonCancellable) { commitReminderDone(repo, id, expectedDueEpochDay) }
         }
     }
 
-    private suspend fun commitReminderDone(repo: BrainReminderRepository, id: Long) {
+    private suspend fun commitReminderDone(repo: BrainReminderRepository, id: Long, expectedDueEpochDay: Long) {
         reminderScheduler?.cancelBrainReminder(id)
-        repo.markDone(id)
+        repo.markDone(id, expectedDueEpochDay)
         reminderScheduler?.rescheduleAll()
     }
 
@@ -370,52 +373,57 @@ class BrainViewModel(
     }
 
     // Gestos de deslizar: a linha some na hora e a gravação espera o prazo do Desfazer.
-    fun completeTaskWithUndo(id: Long) {
-        pendingActions.submit(taskKey(id)) { tasks.complete(id) }
+    fun completeTaskWithUndo(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
+        pendingActions.submit(taskKey(id), windowMs) { tasks.complete(id) }
     }
 
-    fun deleteTaskWithUndo(id: Long) {
-        pendingActions.submit(taskKey(id)) { tasks.delete(id) }
+    fun deleteTaskWithUndo(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
+        pendingActions.submit(taskKey(id), windowMs) { tasks.delete(id) }
     }
 
-    fun markReminderDoneWithUndo(id: Long) {
+    fun markReminderDoneWithUndo(id: Long, expectedDueEpochDay: Long, windowMs: Long = UNDO_WINDOW_MS) {
         val repo = brainReminders ?: return
-        pendingActions.submit(reminderKey(id)) { commitReminderDone(repo, id) }
+        pendingActions.submit(reminderKey(id), windowMs) { commitReminderDone(repo, id, expectedDueEpochDay) }
     }
 
-    fun deleteReminderWithUndo(id: Long) {
+    fun deleteReminderWithUndo(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
         val repo = brainReminders ?: return
-        pendingActions.submit(reminderKey(id)) { commitReminderDelete(repo, id) }
+        pendingActions.submit(reminderKey(id), windowMs) { commitReminderDelete(repo, id) }
     }
 
-    fun markDebtPaidWithUndo(id: Long) {
+    fun markDebtPaidWithUndo(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
         val repo = debts ?: return
-        pendingActions.submit(debtKey(id)) { repo.markPaid(id) }
+        pendingActions.submit(debtKey(id), windowMs) { repo.markPaid(id) }
     }
 
-    fun deleteDebtWithUndo(id: Long) {
+    fun deleteDebtWithUndo(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
         val repo = debts ?: return
-        pendingActions.submit(debtKey(id)) { repo.delete(id) }
+        pendingActions.submit(debtKey(id), windowMs) { repo.delete(id) }
     }
 
     /** Desfaz a última ação deslizada, se ainda estiver pendente. */
     fun undoPending(): Boolean = pendingActions.undo()
 
+    /**
+     * Grava já a ação pendente, sem esperar o prazo: em segundo plano o processo pode morrer antes dele.
+     * Começa na própria chamada ([CoroutineStart.UNDISPATCHED]), então o Desfazer deixa de valer na hora.
+     */
+    fun flushPending() {
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) { pendingActions.flush() }
+    }
+
     override fun onCleared() {
         // O viewModelScope já foi cancelado aqui; sair da tela antes do prazo não pode perder a ação.
-        CoroutineScope(Dispatchers.IO + NonCancellable).launch {
-            runCatching { pendingActions.flush() }
-                .onFailure { Log.e("BrainViewModel", "Falha ao gravar a ação pendente ao sair da tela", it) }
-        }
+        flushPending()
         super.onCleared()
     }
 
-    fun skipReminder(id: Long) {
+    fun skipReminder(id: Long, expectedDueEpochDay: Long) {
         val repo = brainReminders ?: return
         viewModelScope.launch {
             withContext(NonCancellable) {
                 reminderScheduler?.cancelBrainReminder(id)
-                repo.skip(id)
+                repo.skip(id, expectedDueEpochDay)
                 reminderScheduler?.rescheduleAll()
             }
         }

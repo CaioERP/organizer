@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import com.personalorganizer.ui.common.CONTENT_MAX_WIDTH
 import com.personalorganizer.ui.common.usesNavigationRail
@@ -37,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -649,12 +652,7 @@ private fun OrganizerNavigationRail(
                             modifier = Modifier.size(24.dp),
                         )
                     }
-                    Text(
-                        text = stringResource(tab.labelRes),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = labelColor,
-                        maxLines = 1,
-                    )
+                    NavigationLabel(text = stringResource(tab.labelRes), color = labelColor)
                 }
             }
         }
@@ -662,6 +660,32 @@ private fun OrganizerNavigationRail(
 }
 
 private val RAIL_WIDTH = 88.dp
+
+private const val NAV_LABEL_MAX_FONT_SCALE = 1.2f
+
+/**
+ * Rótulo de uma aba. A largura da aba não cresce com a fonte, então a escala para em
+ * NAV_LABEL_MAX_FONT_SCALE, igual para as cinco; as reticências cobrem o que ainda não couber.
+ * O leitor de tela continua lendo o nome inteiro.
+ */
+@Composable
+private fun NavigationLabel(text: String, color: Color) {
+    val density = LocalDensity.current
+    val capped = if (density.fontScale > NAV_LABEL_MAX_FONT_SCALE) {
+        Density(density.density, NAV_LABEL_MAX_FONT_SCALE)
+    } else {
+        density
+    }
+    CompositionLocalProvider(LocalDensity provides capped) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 
 /**
  * Moldura de cada rota: o limite de CONTENT_MAX_WIDTH e os recuos laterais valem por destino,
@@ -762,12 +786,7 @@ private fun OrganizerBottomBar(
                             modifier = Modifier.size(24.dp),
                         )
                     }
-                    Text(
-                        text = stringResource(tab.labelRes),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = labelColor,
-                        maxLines = 1,
-                    )
+                    NavigationLabel(text = stringResource(tab.labelRes), color = labelColor)
                 }
             }
             }

@@ -3,6 +3,9 @@ package com.personalorganizer.feature.brain.debts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import com.personalorganizer.ui.common.FakeAccessibilityManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -121,6 +124,37 @@ class DebtsScreenTest {
         composeRule.onNodeWithText("Desfazer").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(listOf(1L, 2L)), reopened)
+    }
+
+    @Test
+    fun settledNotice_staysForTheTimeAccessibilityAsksFor() {
+        val group = PersonDebts("ana", "Ana", 3000L, listOf(debt(1, 3000L, "Almoço")))
+        val hostState = SnackbarHostState()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAccessibilityManager provides FakeAccessibilityManager(30_000L)) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    Box {
+                        DebtsHost(
+                            summary = DebtSummary(3000L, 0L, emptyList()),
+                            groups = listOf(group),
+                            paidDebts = emptyList(),
+                            onSettleAll = { listOf(1L) },
+                            onReopenAll = {},
+                            snackbarHostState = hostState,
+                        )
+                        SnackbarHost(hostState, modifier = Modifier.align(Alignment.BottomCenter))
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithText("Ana").performClick()
+        composeRule.onNodeWithText("Quitar tudo de Ana").performClick()
+
+        composeRule.mainClock.advanceTimeBy(20_000)
+        composeRule.onNodeWithText("Desfazer").assertIsDisplayed()
+
+        composeRule.mainClock.advanceTimeBy(11_000)
+        composeRule.onNodeWithText("Desfazer").assertDoesNotExist()
     }
 
     @Test

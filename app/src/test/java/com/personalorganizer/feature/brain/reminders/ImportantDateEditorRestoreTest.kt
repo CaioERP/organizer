@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.brain.reminders
 
+import com.personalorganizer.testing.CloseAfterUiRule
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -20,7 +21,10 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class ImportantDateEditorRestoreTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val closeAfterUi = CloseAfterUiRule()
+
+    @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
     /**
@@ -30,24 +34,20 @@ class ImportantDateEditorRestoreTest {
     @Test
     @Config(qualifiers = "w411dp-h915dp")
     fun saveButtonIsEnabledAgainAfterTheScreenIsRecreatedMidSave() {
-        val container = AppContainer(ApplicationProvider.getApplicationContext())
-        try {
-            val restoration = StateRestorationTester(composeRule)
-            restoration.setContent {
-                OrganizerTheme(ThemeMode.LIGHT) {
-                    ImportantDateEditorScreen(id = null, container = container, onClose = {})
-                }
+        val container = closeAfterUi.register(AppContainer(ApplicationProvider.getApplicationContext()))
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ImportantDateEditorScreen(id = null, container = container, onClose = {})
             }
-            composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Aniversário da Ana")
-            composeRule.onNodeWithText("Salvar").performClick()
-            composeRule.onNodeWithText("Salvar").assertIsNotEnabled()
-
-            restoration.emulateSavedInstanceStateRestore()
-
-            composeRule.onNodeWithText("Aniversário da Ana").assertExists()
-            composeRule.onNodeWithText("Salvar").assertIsEnabled()
-        } finally {
-            container.db.close()
         }
+        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Aniversário da Ana")
+        composeRule.onNodeWithText("Salvar").performClick()
+        composeRule.onNodeWithText("Salvar").assertIsNotEnabled()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("Aniversário da Ana").assertExists()
+        composeRule.onNodeWithText("Salvar").assertIsEnabled()
     }
 }
