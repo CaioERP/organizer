@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.today
 
+import com.personalorganizer.testing.CloseAfterUiRule
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -62,7 +63,10 @@ import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 class TodayScreenTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val closeAfterUi = CloseAfterUiRule()
+
+    @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
     private val today = LocalDate.of(2026, 12, 19)
@@ -637,26 +641,22 @@ class TodayScreenTest {
     @Test
     @Config(qualifiers = "w411dp-h915dp")
     fun quickCaptureDebt_opensDebtEditorSheet() {
-        val container = AppContainer(ApplicationProvider.getApplicationContext())
-        try {
-            composeRule.setContent {
-                OrganizerTheme(ThemeMode.LIGHT) {
-                    TodayScreen(
-                        container = container,
-                        onOpenCheckIn = {},
-                        onOpenCategories = {},
-                    )
-                }
+        val container = closeAfterUi.register(AppContainer(ApplicationProvider.getApplicationContext()))
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayScreen(
+                    container = container,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                )
             }
-            composeRule.onNodeWithContentDescription("Adicionar").performClick()
-            composeRule.onNodeWithText("Acerto").performClick()
-            composeRule.waitUntil(5_000) {
-                composeRule.onAllNodesWithText("Novo acerto").fetchSemanticsNodes().isNotEmpty()
-            }
-            composeRule.onNodeWithText("Novo acerto").assertExists()
-        } finally {
-            container.db.close()
         }
+        composeRule.onNodeWithContentDescription("Adicionar").performClick()
+        composeRule.onNodeWithText("Acerto").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Novo acerto").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Novo acerto").assertExists()
     }
 
 
@@ -715,73 +715,65 @@ class TodayScreenTest {
     @Test
     @Config(qualifiers = "w411dp-h915dp")
     fun quickCaptureAndTaskSheetSurviveRotation() {
-        val container = AppContainer(ApplicationProvider.getApplicationContext())
-        try {
-            val restoration = StateRestorationTester(composeRule)
-            restoration.setContent {
-                OrganizerTheme(ThemeMode.LIGHT) {
-                    TodayScreen(
-                        container = container,
-                        onOpenCheckIn = {},
-                        onOpenCategories = {},
-                    )
-                }
+        val container = closeAfterUi.register(AppContainer(ApplicationProvider.getApplicationContext()))
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayScreen(
+                    container = container,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                )
             }
-            composeRule.onNodeWithContentDescription("Adicionar").performClick()
-            composeRule.onNodeWithText("Algo para fazer sem data fixa").assertExists()
-
-            restoration.emulateSavedInstanceStateRestore()
-
-            composeRule.onNodeWithText("Algo para fazer sem data fixa").assertExists()
-            composeRule.onNodeWithText("Tarefa").performClick()
-            composeRule.waitUntil(5_000) {
-                composeRule.onAllNodesWithText("Nova tarefa").fetchSemanticsNodes().isNotEmpty()
-            }
-            composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Pagar a conta")
-
-            restoration.emulateSavedInstanceStateRestore()
-
-            composeRule.onNodeWithText("Nova tarefa").assertExists()
-            composeRule.onNodeWithText("Pagar a conta").assertExists()
-        } finally {
-            container.db.close()
         }
+        composeRule.onNodeWithContentDescription("Adicionar").performClick()
+        composeRule.onNodeWithText("Algo para fazer sem data fixa").assertExists()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("Algo para fazer sem data fixa").assertExists()
+        composeRule.onNodeWithText("Tarefa").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Nova tarefa").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Pagar a conta")
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("Nova tarefa").assertExists()
+        composeRule.onNodeWithText("Pagar a conta").assertExists()
     }
 
     @Test
     fun updateSheetDoesNotReopenAfterRestorationWhenTheUpdateIsNotKnownYet() {
-        val container = AppContainer(ApplicationProvider.getApplicationContext())
-        try {
-            // A fonte de verdade da atualização é um MutableStateFlow privado do repositório.
-            val field = container.updates.javaClass.getDeclaredField("_available").apply { isAccessible = true }
-            @Suppress("UNCHECKED_CAST")
-            val available = field.get(container.updates) as kotlinx.coroutines.flow.MutableStateFlow<com.personalorganizer.update.ReleaseInfo?>
-            val release = com.personalorganizer.update.ReleaseInfo(
-                version = "9.9.9", notes = "Notas da versão", apkUrl = "u", apkApiUrl = "a", sizeBytes = 1L,
-            )
-            available.value = release
-            val restoration = StateRestorationTester(composeRule)
-            restoration.setContent {
-                OrganizerTheme(ThemeMode.LIGHT) {
-                    TodayScreen(container = container, onOpenCheckIn = {}, onOpenCategories = {})
-                }
+        val container = closeAfterUi.register(AppContainer(ApplicationProvider.getApplicationContext()))
+        // A fonte de verdade da atualização é um MutableStateFlow privado do repositório.
+        val field = container.updates.javaClass.getDeclaredField("_available").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val available = field.get(container.updates) as kotlinx.coroutines.flow.MutableStateFlow<com.personalorganizer.update.ReleaseInfo?>
+        val release = com.personalorganizer.update.ReleaseInfo(
+            version = "9.9.9", notes = "Notas da versão", apkUrl = "u", apkApiUrl = "a", sizeBytes = 1L,
+        )
+        available.value = release
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayScreen(container = container, onOpenCheckIn = {}, onOpenCategories = {})
             }
-            composeRule.onNodeWithText("Ver novidades").performClick()
-            composeRule.onNodeWithText("Novidades da versão 9.9.9").assertExists()
-
-            // Processo recriado: a checagem ainda não terminou, então não há atualização conhecida.
-            available.value = null
-            restoration.emulateSavedInstanceStateRestore()
-            composeRule.waitForIdle()
-            composeRule.onAllNodesWithText("Novidades da versão 9.9.9").assertCountEquals(0)
-
-            // Quando a checagem termina, só o banner aparece; a folha não abre sozinha.
-            available.value = release
-            composeRule.waitForIdle()
-            composeRule.onNodeWithText("Versão 9.9.9 disponível").assertExists()
-            composeRule.onAllNodesWithText("Novidades da versão 9.9.9").assertCountEquals(0)
-        } finally {
-            container.db.close()
         }
+        composeRule.onNodeWithText("Ver novidades").performClick()
+        composeRule.onNodeWithText("Novidades da versão 9.9.9").assertExists()
+
+        // Processo recriado: a checagem ainda não terminou, então não há atualização conhecida.
+        available.value = null
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("Novidades da versão 9.9.9").assertCountEquals(0)
+
+        // Quando a checagem termina, só o banner aparece; a folha não abre sozinha.
+        available.value = release
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Versão 9.9.9 disponível").assertExists()
+        composeRule.onAllNodesWithText("Novidades da versão 9.9.9").assertCountEquals(0)
     }
 }

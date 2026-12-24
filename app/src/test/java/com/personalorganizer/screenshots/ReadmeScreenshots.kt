@@ -1,5 +1,6 @@
 package com.personalorganizer.screenshots
 
+import com.personalorganizer.testing.CloseAfterUiRule
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -50,7 +51,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
-import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -70,7 +70,10 @@ import java.time.ZonedDateTime
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class ReadmeScreenshots {
 
-    @get:Rule
+    @get:Rule(order = 0)
+    val closeAfterUi = CloseAfterUiRule()
+
+    @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
     @get:Rule
@@ -94,6 +97,8 @@ class ReadmeScreenshots {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
+        closeAfterUi.register(db)
+        closeAfterUi.onClose { bgScope.cancel() }
         val dataStore = PreferenceDataStoreFactory.create(scope = bgScope) {
             tempFolder.newFile("settings.preferences_pb")
         }
@@ -115,12 +120,6 @@ class ReadmeScreenshots {
             }
         }
         seedSampleData()
-    }
-
-    @After
-    fun tearDown() {
-        db.close()
-        bgScope.cancel()
     }
 
     private suspend fun seedSampleData() {

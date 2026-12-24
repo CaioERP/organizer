@@ -1,5 +1,8 @@
 package com.personalorganizer.feature.brain
 
+import com.personalorganizer.testing.CloseAfterUiRule
+import com.personalorganizer.testing.waitForText
+import androidx.compose.runtime.DisposableEffect
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import com.personalorganizer.AppContainer
@@ -61,7 +64,10 @@ import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 class BrainScreenTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val closeAfterUi = CloseAfterUiRule()
+
+    @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
     private val today = LocalDate.of(2026, 12, 19)
@@ -359,70 +365,62 @@ class BrainScreenTest {
     @Test
     @Config(qualifiers = "w411dp-h915dp")
     fun taskSheetSurvivesRotationAndSavesTheSameTask() {
-        val container = AppContainer(ApplicationProvider.getApplicationContext())
-        try {
-            val id = runBlocking { container.tasks.save(null, "Comprar pão", null, false, emptyList()) }
-            val restoration = StateRestorationTester(composeRule)
-            restoration.setContent {
-                OrganizerTheme(ThemeMode.LIGHT) {
-                    BrainScreen(
-                        container = container,
-                        onNewNote = {},
-                        onOpenNote = {},
-                        onNewLink = {},
-                        onEditLink = {},
-                    )
-                }
+        val container = closeAfterUi.register(AppContainer(ApplicationProvider.getApplicationContext()))
+        val id = runBlocking { container.tasks.save(null, "Comprar pão", null, false, emptyList()) }
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                BrainScreen(
+                    container = container,
+                    onNewNote = {},
+                    onOpenNote = {},
+                    onNewLink = {},
+                    onEditLink = {},
+                )
             }
-            composeRule.onAllNodesWithText("Tarefas").onFirst().performClick()
-            waitForText("Comprar pão")
-            composeRule.onNodeWithText("Comprar pão").performClick()
-            composeRule.onNodeWithText("Editar tarefa").assertExists()
-
-            restoration.emulateSavedInstanceStateRestore()
-
-            composeRule.onNodeWithText("Editar tarefa").assertExists()
-            composeRule.onNodeWithText("Salvar").performClick()
-            waitForNoText("Editar tarefa")
-            val tasks = runBlocking { container.tasks.getAll() }
-            assertEquals(listOf(id), tasks.map { it.id })
-        } finally {
-            container.db.close()
         }
+        composeRule.onAllNodesWithText("Tarefas").onFirst().performClick()
+        waitForText("Comprar pão")
+        composeRule.onNodeWithText("Comprar pão").performClick()
+        composeRule.onNodeWithText("Editar tarefa").assertExists()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("Editar tarefa").assertExists()
+        composeRule.onNodeWithText("Salvar").performClick()
+        waitForNoText("Editar tarefa")
+        val tasks = runBlocking { container.tasks.getAll() }
+        assertEquals(listOf(id), tasks.map { it.id })
     }
 
     @Test
     @Config(qualifiers = "w411dp-h915dp")
     fun taskSheetClosesWhenTheTaskIsDeletedWhileOpen() {
-        val container = AppContainer(ApplicationProvider.getApplicationContext())
-        try {
-            val id = runBlocking { container.tasks.save(null, "Comprar pão", null, false, emptyList()) }
-            val restoration = StateRestorationTester(composeRule)
-            restoration.setContent {
-                OrganizerTheme(ThemeMode.LIGHT) {
-                    BrainScreen(
-                        container = container,
-                        onNewNote = {},
-                        onOpenNote = {},
-                        onNewLink = {},
-                        onEditLink = {},
-                    )
-                }
+        val container = closeAfterUi.register(AppContainer(ApplicationProvider.getApplicationContext()))
+        val id = runBlocking { container.tasks.save(null, "Comprar pão", null, false, emptyList()) }
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                BrainScreen(
+                    container = container,
+                    onNewNote = {},
+                    onOpenNote = {},
+                    onNewLink = {},
+                    onEditLink = {},
+                )
             }
-            composeRule.onAllNodesWithText("Tarefas").onFirst().performClick()
-            waitForText("Comprar pão")
-            composeRule.onNodeWithText("Comprar pão").performClick()
-            composeRule.onNodeWithText("Editar tarefa").assertExists()
-            restoration.emulateSavedInstanceStateRestore()
-            composeRule.onNodeWithText("Editar tarefa").assertExists()
-
-            runBlocking { container.tasks.delete(id) }
-
-            waitForNoText("Editar tarefa")
-            composeRule.onNodeWithText("Nova tarefa").assertDoesNotExist()
-        } finally {
-            container.db.close()
         }
+        composeRule.onAllNodesWithText("Tarefas").onFirst().performClick()
+        waitForText("Comprar pão")
+        composeRule.onNodeWithText("Comprar pão").performClick()
+        composeRule.onNodeWithText("Editar tarefa").assertExists()
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("Editar tarefa").assertExists()
+
+        runBlocking { container.tasks.delete(id) }
+
+        waitForNoText("Editar tarefa")
+        composeRule.onNodeWithText("Nova tarefa").assertDoesNotExist()
     }
 
     /**
@@ -436,80 +434,78 @@ class BrainScreenTest {
                 override val viewModelStore = ViewModelStore()
             }
         }
+        // Sem isto os coletores da ViewModel abandonada continuam vivos, inclusive depois de o banco fechar.
+        DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
         CompositionLocalProvider(LocalViewModelStoreOwner provides owner, content = content)
     }
 
     @Test
     @Config(qualifiers = "w411dp-h915dp")
     fun typedTaskTextSurvivesTheLoadAfterRestoration() {
-        val container = AppContainer(ApplicationProvider.getApplicationContext())
-        try {
-            runBlocking { container.tasks.save(null, "Comprar pão", null, false, emptyList()) }
-            val restoration = StateRestorationTester(composeRule)
-            restoration.setContent {
-                OrganizerTheme(ThemeMode.LIGHT) {
-                    WithFreshViewModels {
-                        BrainScreen(
-                            container = container,
-                            onNewNote = {},
-                            onOpenNote = {},
-                            onNewLink = {},
-                            onEditLink = {},
-                        )
-                    }
+        val container = closeAfterUi.register(AppContainer(ApplicationProvider.getApplicationContext()))
+        runBlocking { container.tasks.save(null, "Comprar pão", null, false, emptyList()) }
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                WithFreshViewModels {
+                    BrainScreen(
+                        container = container,
+                        onNewNote = {},
+                        onOpenNote = {},
+                        onNewLink = {},
+                        onEditLink = {},
+                    )
                 }
             }
-            composeRule.onAllNodesWithText("Tarefas").onFirst().performClick()
-            waitForText("Comprar pão")
-            composeRule.onNodeWithText("Comprar pão").performClick()
-            composeRule.onNodeWithText("Editar tarefa").assertExists()
-            // O primeiro campo da árvore é a busca: o da folha é o que já mostra o título da tarefa.
-            composeRule.onNode(hasSetTextAction() and hasText("Comprar pão")).performTextReplacement("Comprar pão integral")
-
-            // ViewModel novo: `loaded` volta a false e só passa a true quando o banco responde.
-            restoration.emulateSavedInstanceStateRestore()
-
-            waitForText("Comprar pão integral")
-            composeRule.onNodeWithText("Editar tarefa").assertExists()
-        } finally {
-            container.db.close()
         }
+        composeRule.onAllNodesWithText("Tarefas").onFirst().performClick()
+        waitForText("Comprar pão")
+        composeRule.onNodeWithText("Comprar pão").performClick()
+        composeRule.onNodeWithText("Editar tarefa").assertExists()
+        // O primeiro campo da árvore é a busca: o da folha é o que já mostra o título da tarefa.
+        composeRule.onNode(hasSetTextAction() and hasText("Comprar pão")).performTextReplacement("Comprar pão integral")
+
+        // ViewModel novo: `loaded` volta a false e só passa a true quando o banco responde.
+        restoration.emulateSavedInstanceStateRestore()
+
+        waitForText("Comprar pão integral")
+        composeRule.onNodeWithText("Editar tarefa").assertExists()
     }
 
     @Test
     @Config(qualifiers = "w411dp-h915dp")
     fun restoredSheetForAMissingTaskClosesAfterTheLoad() {
-        val container = AppContainer(ApplicationProvider.getApplicationContext())
-        try {
-            val id = runBlocking { container.tasks.save(null, "Comprar pão", null, false, emptyList()) }
-            val restoration = StateRestorationTester(composeRule)
-            restoration.setContent {
-                OrganizerTheme(ThemeMode.LIGHT) {
-                    WithFreshViewModels {
-                        BrainScreen(
-                            container = container,
-                            onNewNote = {},
-                            onOpenNote = {},
-                            onNewLink = {},
-                            onEditLink = {},
-                        )
-                    }
+        val container = closeAfterUi.register(AppContainer(ApplicationProvider.getApplicationContext()))
+        val id = runBlocking { container.tasks.save(null, "Comprar pão", null, false, emptyList()) }
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                WithFreshViewModels {
+                    BrainScreen(
+                        container = container,
+                        onNewNote = {},
+                        onOpenNote = {},
+                        onNewLink = {},
+                        onEditLink = {},
+                    )
                 }
             }
-            composeRule.onAllNodesWithText("Tarefas").onFirst().performClick()
-            waitForText("Comprar pão")
-            composeRule.onNodeWithText("Comprar pão").performClick()
-            composeRule.onNodeWithText("Editar tarefa").assertExists()
-
-            // A tarefa some enquanto o processo estava morto.
-            runBlocking { container.tasks.delete(id) }
-            restoration.emulateSavedInstanceStateRestore()
-
-            waitForNoText("Editar tarefa")
-            composeRule.onNodeWithText("Nova tarefa").assertDoesNotExist()
-        } finally {
-            container.db.close()
         }
+        composeRule.onAllNodesWithText("Tarefas").onFirst().performClick()
+        waitForText("Comprar pão")
+        composeRule.onNodeWithText("Comprar pão").performClick()
+        composeRule.onNodeWithText("Editar tarefa").assertExists()
+
+        // A nota aparece em "Tudo", a aba de um ViewModel novo, e marca o fim da carga.
+        runBlocking { container.notes.save(null, LocalDate.now(), null, "Carga concluída", emptyList()) }
+        // A tarefa some enquanto o processo estava morto.
+        runBlocking { container.tasks.delete(id) }
+        restoration.emulateSavedInstanceStateRestore()
+
+        // Antes da carga a folha nem é composta: conferir a ausência dela aqui passaria sempre.
+        composeRule.waitForText("Carga concluída")
+        composeRule.onNodeWithText("Editar tarefa").assertDoesNotExist()
+        composeRule.onNodeWithText("Nova tarefa").assertDoesNotExist()
     }
 
     private fun manyNotesState(filter: BrainFilter = BrainFilter.ALL) = BrainUiState(
