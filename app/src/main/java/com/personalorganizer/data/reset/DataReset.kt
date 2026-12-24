@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.room.withTransaction
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.data.backup.PendingRestore
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.media.MediaDirs
 import com.personalorganizer.data.settings.SettingsRepository
@@ -36,6 +37,7 @@ fun interface DataResetter {
 class DataReset(
     private val db: AppDatabase,
     private val filesDir: File,
+    private val databaseFile: File,
     private val settings: SettingsRepository,
     private val logicalDay: LogicalDay,
     private val reminders: ReminderScheduling,
@@ -47,9 +49,14 @@ class DataReset(
     /**
      * Apaga os dados conforme [mode]. Uma vez iniciado, não é cancelável: um cancelamento no meio deixaria os
      * dados pela metade. Quem chama deve ter feito a cópia de segurança antes.
+     *
+     * Uma restauração preparada é descartada primeiro, para o próximo início não trazer os dados de volta. Se o
+     * descarte falhar, lança sem apagar nada.
      */
     override suspend fun reset(mode: ResetMode) {
         withContext(NonCancellable + Dispatchers.IO) {
+            PendingRestore.discard(filesDir, databaseFile)
+
             // Uma falha ao encerrar o treino não impede o reset.
             attempt("encerrar o treino", endWorkout)
 

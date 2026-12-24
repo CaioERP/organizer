@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.data.backup.BackupArchive
+import com.personalorganizer.data.backup.PendingRestore
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.CategoryEntity
 import com.personalorganizer.data.db.DayEntity
@@ -69,6 +71,7 @@ class DataResetTest {
     private lateinit var dsScope: CoroutineScope
     private lateinit var settings: SettingsRepository
     private lateinit var filesDir: File
+    private lateinit var databaseFile: File
     private lateinit var photosDir: File
     private lateinit var exerciseMediaDir: File
     private lateinit var progressPhotosDir: File
@@ -103,6 +106,7 @@ class DataResetTest {
             ),
         )
         filesDir = tempFolder.newFolder("files")
+        databaseFile = File(tempFolder.newFolder("databases"), "organizer.db")
         photosDir = File(filesDir, MediaDirs.PHOTOS).apply { mkdirs() }
         exerciseMediaDir = File(filesDir, MediaDirs.EXERCISE_MEDIA).apply { mkdirs() }
         progressPhotosDir = File(filesDir, MediaDirs.PROGRESS_PHOTOS).apply { mkdirs() }
@@ -114,6 +118,7 @@ class DataResetTest {
     private fun newReset(endWorkout: suspend () -> Unit = {}) = DataReset(
         db = db,
         filesDir = filesDir,
+        databaseFile = databaseFile,
         settings = settings,
         logicalDay = LogicalDay(clock) { sp },
         reminders = reminders,
@@ -266,6 +271,16 @@ class DataResetTest {
         db.openHelper.readableDatabase.query("PRAGMA foreign_key_check").use { assertEquals(0, it.count) }
     }
 
+    /** Uma restauração confirmada, esperando o próximo início do processo. */
+    private fun stageConfirmedRestore(): File {
+        val staging = File(filesDir, PendingRestore.STAGING_DIR)
+        for (dir in MediaDirs.ALL) File(staging, dir).mkdirs()
+        File(staging, "${MediaDirs.PHOTOS}/old.jpg").writeBytes(byteArrayOf(9))
+        File(staging, BackupArchive.DB_ENTRY).writeBytes(byteArrayOf(9))
+        File(staging, PendingRestore.READY).writeBytes(ByteArray(0))
+        return staging
+    }
+
     private fun tableNames(): List<String> {
         val names = mutableListOf<String>()
         db.openHelper.readableDatabase.query(
@@ -396,6 +411,42 @@ class DataResetTest {
 
         assertEquals(0L, rowCount("workout_sessions"))
         assertEquals(emptyList(), names(photosDir))
+    }
+
+    @Test
+    fun aStagedRestore_isDiscarded_soItDoesNotBringTheDataBack() = runBlocking<Unit> {
+        for (mode in ResetMode.entries) {
+            db.clearAllTables()
+            populate()
+            val staging = stageConfirmedRestore()
+
+            reset.reset(mode)
+            PendingRestore.applyIfPresent(filesDir, databaseFile)
+
+            assertFalse(staging.exists(), "staging em $mode")
+            assertFalse(databaseFile.exists(), "banco restaurado em $mode")
+            assertEquals(emptyList(), names(photosDir))
+            assertEquals(0L, rowCount("notes"))
+        }
+    }
+
+    @Test
+    fun whenTheStagedRestoreCannotBeDiscarded_nothingIsDeleted() = runBlocking<Unit> {
+        populate()
+        // Um READY que não dá para apagar faz o descarte lançar.
+        val ready = File(filesDir, "${PendingRestore.STAGING_DIR}/${PendingRestore.READY}")
+        File(ready, "x").apply { parentFile!!.mkdirs() }.writeBytes(byteArrayOf(1))
+        var ended = 0
+
+        val failure = runCatching { newReset(endWorkout = { ended++ }).reset(ResetMode.EVERYTHING) }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(1L, rowCount("notes"))
+        assertEquals(2L, rowCount("workout_sessions"))
+        assertEquals(listOf("p1.jpg", "p2.jpg"), names(photosDir))
+        assertEquals(emptyList(), reminders.cancelledBrainIds)
+        assertEquals(0, ended)
+        assertTrue(settings.settings.first().onboardingDone)
     }
 
     @Test

@@ -138,6 +138,7 @@ open class AppContainer(
         DataReset(
             db = db,
             filesDir = appContext.filesDir,
+            databaseFile = appContext.getDatabasePath("organizer.db"),
             settings = settings,
             logicalDay = logicalDay,
             reminders = reminders,
