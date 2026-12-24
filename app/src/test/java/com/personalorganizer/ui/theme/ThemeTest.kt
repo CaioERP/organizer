@@ -122,4 +122,27 @@ class ThemeTest {
             assertEquals(o.line, s.outlineVariant, "$mode outlineVariant")
         }
     }
+
+    @Test
+    fun noRoleFallsBackToMaterialBaseline() {
+        listOf(
+            Triple("light", LightColors, androidx.compose.material3.lightColorScheme()),
+            Triple("dark", DarkColors, androidx.compose.material3.darkColorScheme()),
+        ).forEach { (name, ours, base) ->
+            val roles = listOf<Triple<String, Color, Color>>(
+                Triple("inverseSurface", ours.inverseSurface, base.inverseSurface),
+                Triple("inverseOnSurface", ours.inverseOnSurface, base.inverseOnSurface),
+                Triple("inversePrimary", ours.inversePrimary, base.inversePrimary),
+                Triple("errorContainer", ours.errorContainer, base.errorContainer),
+                Triple("onErrorContainer", ours.onErrorContainer, base.onErrorContainer),
+                Triple("surfaceTint", ours.surfaceTint, base.surfaceTint),
+                Triple("surfaceDim", ours.surfaceDim, base.surfaceDim),
+                Triple("surfaceBright", ours.surfaceBright, base.surfaceBright),
+            )
+            roles.forEach { (role, mine, baseline) ->
+                if (mine == Color.White) return@forEach
+                assertTrue(mine != baseline, "$name $role still equals the Material baseline")
+            }
+        }
+    }
 }

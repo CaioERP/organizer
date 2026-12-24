@@ -9,13 +9,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.personalorganizer.data.settings.ThemeMode
 
-private val LightColors = lightColorScheme(
+internal val LightColors = lightColorScheme(
     primary = LightOrganizerColors.action,
     onPrimary = LightOrganizerColors.onAction,
     primaryContainer = LightOrganizerColors.selectedBg,
@@ -38,6 +40,15 @@ private val LightColors = lightColorScheme(
     onSurfaceVariant = LightOrganizerColors.soft,
     outline = LightOrganizerColors.outline,
     outlineVariant = LightOrganizerColors.line,
+    inverseSurface = LightOrganizerColors.ink,
+    inverseOnSurface = LightOrganizerColors.paper,
+    inversePrimary = DarkOrganizerColors.action,
+    errorContainer = LightOrganizerColors.overdueBadgeBackground.compositeOver(LightOrganizerColors.surface),
+    onErrorContainer = LightOrganizerColors.overdueBadgeText,
+    surfaceTint = LightOrganizerColors.action,
+    surfaceDim = LightOrganizerColors.surfaceHigh,
+    surfaceBright = LightOrganizerColors.surface,
+    scrim = Color.Black,
     surfaceContainerLowest = LightOrganizerColors.surface,
     surfaceContainerLow = LightOrganizerColors.surface,
     surfaceContainer = LightOrganizerColors.surface,
@@ -45,7 +56,7 @@ private val LightColors = lightColorScheme(
     surfaceContainerHighest = LightOrganizerColors.surfaceHigh,
 )
 
-private val DarkColors = darkColorScheme(
+internal val DarkColors = darkColorScheme(
     primary = DarkOrganizerColors.action,
     onPrimary = DarkOrganizerColors.onAction,
     primaryContainer = DarkOrganizerColors.selectedBg,
@@ -68,6 +79,15 @@ private val DarkColors = darkColorScheme(
     onSurfaceVariant = DarkOrganizerColors.soft,
     outline = DarkOrganizerColors.outline,
     outlineVariant = DarkOrganizerColors.line,
+    inverseSurface = DarkOrganizerColors.ink,
+    inverseOnSurface = DarkOrganizerColors.paper,
+    inversePrimary = LightOrganizerColors.action,
+    errorContainer = DarkOrganizerColors.overdueBadgeBackground.compositeOver(DarkOrganizerColors.surface),
+    onErrorContainer = DarkOrganizerColors.overdueBadgeText,
+    surfaceTint = DarkOrganizerColors.action,
+    surfaceDim = DarkOrganizerColors.surfaceHigh,
+    surfaceBright = DarkOrganizerColors.surface,
+    scrim = Color.Black,
     surfaceContainerLowest = DarkOrganizerColors.surface,
     surfaceContainerLow = DarkOrganizerColors.surface,
     surfaceContainer = DarkOrganizerColors.surface,

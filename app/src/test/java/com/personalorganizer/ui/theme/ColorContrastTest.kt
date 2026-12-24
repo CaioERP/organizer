@@ -92,4 +92,13 @@ class ColorContrastTest {
         }
         assertAtLeast(2.0, LightOrganizerColors.ink, LightOrganizerColors.paper, "light ink/paper")
     }
+
+    @Test
+    fun inverseAndErrorContainerRolesAreReadable() {
+        listOf("light" to LightColors, "dark" to DarkColors).forEach { (name, s) ->
+            assertAtLeast(4.5, s.inverseOnSurface, s.inverseSurface, "$name inverseOnSurface/inverseSurface")
+            assertAtLeast(4.5, s.inversePrimary, s.inverseSurface, "$name inversePrimary/inverseSurface")
+            assertAtLeast(4.5, s.onErrorContainer, s.errorContainer, "$name onErrorContainer/errorContainer")
+        }
+    }
 }
