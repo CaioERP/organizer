@@ -58,6 +58,8 @@ import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.common.rememberUndoWindow
+import com.personalorganizer.ui.common.expandableHeaderSemantics
+import androidx.compose.foundation.layout.wrapContentHeight
 import com.personalorganizer.ui.theme.Space
 
 /**
@@ -213,7 +215,11 @@ fun LazyListScope.debtsItems(
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .clickable(onClick = onTogglePaidExpanded)
+                        .expandableHeaderSemantics(paidExpanded)
+                        .heightIn(min = 48.dp)
+                        .wrapContentHeight(Alignment.CenterVertically)
                         .padding(vertical = Space.s),
                 )
             }
@@ -251,6 +257,7 @@ private fun PersonGroupHeader(
     ListItemRow(
         icon = OrganizerIcons.Debt,
         title = group.person,
+        modifier = Modifier.expandableHeaderSemantics(expanded),
         onClick = onToggle,
         trailing = {
             Column(horizontalAlignment = Alignment.End) {
