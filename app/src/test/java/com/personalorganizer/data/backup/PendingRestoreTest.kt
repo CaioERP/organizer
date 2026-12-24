@@ -609,6 +609,32 @@ class PendingRestoreTest {
         assertRestored()
     }
 
+    /** O processo morreu criando as pastas de um staging antigo: só a primeira existe. */
+    @Test
+    fun aHalfFilledStagingFromThePreviousVersionIsCompleted() {
+        seedCurrentWorkoutMedia()
+        stageFiles(ready = true)
+        File(staging, "FILLING_FOLDERS").writeBytes(ByteArray(0))
+        File(staging, "exercise_media").mkdirs()
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertMedia(listOf("nova.jpg"), emptyList(), emptyList())
+        assertFalse(staging.exists())
+    }
+
+    @Test
+    fun aFolderThatCannotBeCreatedInTheStagingStopsTheRestore() {
+        seedCurrentWorkoutMedia()
+        stageFiles(ready = true)
+        File(staging, "FILLING_FOLDERS").writeBytes(ByteArray(0))
+        File(staging, "progress_photos").writeBytes(ByteArray(0)) // um arquivo no caminho: mkdirs falha
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertOldDataIsBack()
+    }
+
     @Test
     fun discardRemovesReadyBeforeTheRestOfTheStaging() {
         stageAllFolders()

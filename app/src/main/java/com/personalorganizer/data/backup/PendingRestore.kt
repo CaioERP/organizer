@@ -47,6 +47,7 @@ object PendingRestore {
     private const val COMMITTING = "COMMITTING"
     /** Os sidecars do banco antigo já saíram: os que existirem agora são do banco novo. */
     private const val SIDECARS_REMOVED = "SIDECARS_REMOVED"
+    private const val FILLING_FOLDERS = "FILLING_FOLDERS"
     /** O staging tem todas as pastas: daqui em diante, uma que falte já foi trocada. */
     private const val FOLDERS_COMPLETE = "FOLDERS_COMPLETE"
 
@@ -190,13 +191,19 @@ object PendingRestore {
 
     /**
      * Um staging confirmado na versão anterior do app só tem `photos`: as pastas que faltam contam como vazias.
-     * Só vale sem nenhuma pasta nem marca de treino.
+     * Só vale sem nenhuma pasta nem marca de treino, ou retomando um preenchimento interrompido.
      */
     private fun completeStagedFolders(staging: File) {
         val complete = File(staging, FOLDERS_COMPLETE)
         if (complete.exists()) return
+        val filling = File(staging, FILLING_FOLDERS)
         val previousVersion = WORKOUT_DIRS.none { File(staging, it).exists() || doneMark(staging, it).exists() }
-        if (previousVersion) WORKOUT_DIRS.forEach { File(staging, it).mkdirs() }
+        if (filling.exists() || previousVersion) {
+            mark(filling)
+            WORKOUT_DIRS.map { File(staging, it) }.forEach {
+                if (!it.isDirectory && !it.mkdirs()) throw IOException("Não deu para criar a pasta ${it.name}")
+            }
+        }
         mark(complete)
     }
 

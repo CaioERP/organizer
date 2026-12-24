@@ -39,6 +39,7 @@ import com.personalorganizer.ui.common.ListItemRow
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.organizerColors
+import java.io.OutputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -66,7 +67,7 @@ fun BackupSection(container: AppContainer) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refresh() }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        if (uri != null) vm.export { appContext.contentResolver.openOutputStream(uri, "w") }
+        if (uri != null) vm.export { openForExport { mode -> appContext.contentResolver.openOutputStream(uri, mode) } }
     }
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.stageRestore { appContext.contentResolver.openInputStream(uri) }
@@ -108,6 +109,16 @@ fun BackupSection(container: AppContainer) {
         onConfirmRestore = vm::confirmRestore,
         onCancelRestore = vm::cancelRestore,
     )
+}
+
+/**
+ * Abre o destino da exportação truncando: com "w" alguns provedores deixam o fim do arquivo anterior, e o ZIP
+ * sai inválido. Quem não aceita "wt" é aberto com "w".
+ */
+internal fun openForExport(open: (mode: String) -> OutputStream?): OutputStream? = try {
+    open("wt")
+} catch (_: Exception) {
+    open("w")
 }
 
 @Composable
