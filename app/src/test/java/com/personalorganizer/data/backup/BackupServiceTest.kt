@@ -777,7 +777,7 @@ class BackupServiceTest {
         val older = File(env.internalBackups, "organizer-backup-2026-12-01-0900.zip").apply { writeBytes(byteArrayOf(2)) }
 
         // A escrita nova falha: a sobra tem de sair antes dela, e as cópias prontas ficam.
-        assertFalse(env.service(maxTotalBytes = 10).create())
+        assertFailsWith<BackupTooLargeException> { env.service(maxTotalBytes = 10).create() }
 
         assertFalse(leftover.exists())
         assertTrue(older.exists())
@@ -798,8 +798,10 @@ class BackupServiceTest {
         assertFailsWith<BackupTooLargeException> { service.exportTo(out) }
         assertEquals(0, out.size())
 
-        assertFalse(service.create())
+        // A cópia de segurança também diz o motivo.
+        assertFailsWith<BackupTooLargeException> { service.create() }
         assertTrue(env.folder.files.isEmpty())
         assertTrue(internalNames().isEmpty(), internalNames().toString())
+
     }
 }

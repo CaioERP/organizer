@@ -2,6 +2,7 @@ package com.personalorganizer.feature.update
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.personalorganizer.data.backup.BackupTooLargeException
 import com.personalorganizer.data.backup.SafetyBackup
 import com.personalorganizer.data.reset.DataResetter
 import com.personalorganizer.data.reset.ResetBackupFailedException
@@ -36,6 +37,7 @@ class UpdateViewModel(
     private val failureMessage: String,
     private val verificationFailureMessage: String,
     private val backupFailureMessage: String,
+    private val backupTooLargeMessage: String,
     private val safetyBackup: SafetyBackup,
     private val dataReset: DataResetter,
 ) : ViewModel() {
@@ -87,6 +89,8 @@ class UpdateViewModel(
                 _state.value = UpdateState.Failed(verificationFailureMessage)
             } catch (_: ResetBackupFailedException) {
                 _state.value = UpdateState.Failed(backupFailureMessage)
+            } catch (_: BackupTooLargeException) {
+                _state.value = UpdateState.Failed(backupTooLargeMessage)
             } catch (_: Throwable) {
                 _state.value = UpdateState.Failed(failureMessage)
             }

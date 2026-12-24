@@ -264,7 +264,10 @@ class BackupService(
         }
     }
 
-    /** Cópia de segurança antes de uma operação destrutiva. Nunca lança: devolve false se não deu. */
+    /**
+     * Cópia de segurança antes de uma operação destrutiva. Devolve false se não deu; só lança
+     * [BackupTooLargeException] (ver [SafetyBackup]).
+     */
     override suspend fun create(): Boolean = try {
         mutex.withLock {
             withContext(io) {
@@ -273,6 +276,9 @@ class BackupService(
             }
         }
     } catch (e: CancellationException) {
+        throw e
+    } catch (e: BackupTooLargeException) {
+        Log.e(TAG, "Cópia de segurança recusada", e)
         throw e
     } catch (e: Throwable) {
         Log.e(TAG, "Falha na cópia de segurança", e)
@@ -296,6 +302,8 @@ class BackupService(
         } catch (e: Throwable) {
             Log.e(TAG, "Falha ao gravar na pasta escolhida", e)
             created?.let(::deleteQuietly)
+            // A cópia interna teria o mesmo conteúdo: a recusa por tamanho vale para ela também.
+            if (e is BackupTooLargeException) throw e
             false
         }
     }
@@ -318,6 +326,8 @@ class BackupService(
                 .onFailure { Log.e(TAG, "Falha ao limpar cópias internas antigas", it) }
             true
         } catch (e: CancellationException) {
+            throw e
+        } catch (e: BackupTooLargeException) {
             throw e
         } catch (e: Throwable) {
             Log.e(TAG, "Falha ao gravar a cópia interna", e)

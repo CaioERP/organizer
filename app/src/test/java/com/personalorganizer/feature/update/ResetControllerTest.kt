@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.update
 
+import com.personalorganizer.data.backup.BackupTooLargeException
 import com.personalorganizer.data.backup.SafetyBackup
 import com.personalorganizer.data.reset.DataResetter
 import com.personalorganizer.data.reset.ResetMode
@@ -78,6 +79,23 @@ class ResetControllerTest {
         assertEquals(listOf("backup"), events)
         assertFalse(c.state.value.running)
         assertEquals(ResetFailure.BACKUP, c.state.value.failure)
+    }
+
+    @Test
+    fun backupTooLarge_reportsTheReason_withoutResetting() {
+        val events = mutableListOf<String>()
+        val c = ResetController(
+            scope = scope,
+            safetyBackup = SafetyBackup { throw BackupTooLargeException(10) },
+            dataReset = DataResetter { events += "reset" },
+            restart = { events += "restart" },
+        )
+
+        c.start(ResetMode.RECORDS)
+
+        assertEquals(emptyList<String>(), events)
+        assertFalse(c.state.value.running)
+        assertEquals(ResetFailure.BACKUP_TOO_LARGE, c.state.value.failure)
     }
 
     @Test
