@@ -1,6 +1,6 @@
 # Treino no Personal Organizer: desenho
 
-Data: 2026-12-24. Status: aguardando aprovação.
+Data: 2026-12-24. Status: aprovada pelo usuário em 2026-12-24.
 
 Apresentação com telas de exemplo: https://claude.ai/artifact/Mqaw9o3yjDRgaZ7cUix5qa
 
@@ -241,7 +241,7 @@ Sai tudo numa versão. Ordem:
 
 Cada etapa termina com `./gradlew assembleDebug testDebugUnitTest` passando. Telas novas seguem os padrões visuais atuais (tema claro e escuro, alvos de toque de 48 dp, TalkBack, fonte grande, telas largas) e ganham screenshots com Roborazzi como as existentes.
 
-A etapa 1 precisa de infraestrutura de teste que ainda não existe: `room-testing` (só em teste), os schemas exportados acessíveis aos testes e a adaptação de `RoomSchemaHashTest` para mais de uma versão.
+A etapa 1 precisa de infraestrutura de teste que ainda não existe: criar em teste um banco de uma versão antiga a partir do schema exportado, e adaptar `RoomSchemaHashTest` para mais de uma versão.
 
 O alarme com a tela apagada só se confirma num aparelho real; isso é um passo manual antes de publicar, de preferência incluindo um aparelho que encerra apps agressivamente (Samsung ou Xiaomi).
 
