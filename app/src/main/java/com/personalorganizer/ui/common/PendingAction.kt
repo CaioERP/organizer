@@ -45,9 +45,15 @@ class PendingActionQueue(
     /** Chaves que a UI deve esconder enquanto a ação está pendente ou sendo gravada. */
     val hidden: StateFlow<Set<String>> = _hidden.asStateFlow()
 
+    /**
+     * Agenda [commit] para depois do prazo do Desfazer. Se [key] já está escondida (pendente ou sendo
+     * gravada), a chamada é ignorada: um toque duplo mantém a ação e o prazo originais, em vez de
+     * gravar a primeira na hora e deixar a segunda pendente.
+     */
     fun submit(key: String, commit: suspend () -> Unit) {
         val next = Pending(key, commit)
         val previous = synchronized(lock) {
+            if (key in hiddenKeys) return
             val old = pending
             pending = next
             hiddenKeys += key

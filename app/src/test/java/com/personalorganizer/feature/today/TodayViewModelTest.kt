@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flow
@@ -393,6 +394,57 @@ class TodayViewModelTest {
         // O Desfazer vale só para a última: a primeira já foi gravada.
         assertTrue(vm.undoPending())
         withTimeout(5_000) { vm.state.first { s -> s.dueReminders.map { it.id } == listOf(b) } }
+
+        // Depois do Desfazer e de todo o prazo, b nunca é gravado.
+        mainDispatcher.scheduler.advanceTimeBy(UNDO_WINDOW_MS * 3)
+        mainDispatcher.scheduler.runCurrent()
+        delay(300)
+        assertEquals(listOf(a), repo.observeLogsOn(today).first().map { it.first.reminderId })
+        assertEquals(listOf(b), repo.observeDueOrOverdue(today).first().map { it.id })
+        collector.cancel()
+    }
+
+    @Test
+    fun doubleTapOnRecurringReminder_advancesOnlyOnePeriodAndLogsOnce() = runBlocking {
+        val repo = BrainReminderRepository(db, logicalDay)
+        val id = repo.saveReminder(null, "Tomar remédio", null, Repeat.DAILY, today, null)
+        val vm = reminderVm(repo)
+        val collector = keepSubscribed(vm)
+        withTimeout(5_000) { vm.state.first { s -> s.dueReminders.any { it.id == id } } }
+
+        vm.markReminderDoneWithUndo(id)
+        vm.markReminderDoneWithUndo(id)
+        delay(300)
+        // Nada é gravado antes do prazo: a segunda chamada foi ignorada, não gravada na hora.
+        assertEquals(emptyList(), repo.observeLogsOn(today).first())
+
+        mainDispatcher.scheduler.advanceTimeBy(UNDO_WINDOW_MS * 2)
+        mainDispatcher.scheduler.runCurrent()
+        waitUntil { repo.observeLogsOn(today).first().isNotEmpty() }
+        delay(300)
+
+        assertEquals(1, repo.observeLogsOn(today).first().size)
+        assertEquals(today.plusDays(1).toEpochDay(), repo.getReminder(id)!!.nextDueEpochDay)
+        collector.cancel()
+    }
+
+    @Test
+    fun doubleTapThenUndo_leavesTheRecurringReminderUntouched() = runBlocking {
+        val repo = BrainReminderRepository(db, logicalDay)
+        val id = repo.saveReminder(null, "Tomar remédio", null, Repeat.DAILY, today, null)
+        val vm = reminderVm(repo)
+        val collector = keepSubscribed(vm)
+        withTimeout(5_000) { vm.state.first { s -> s.dueReminders.any { it.id == id } } }
+
+        vm.markReminderDoneWithUndo(id)
+        vm.markReminderDoneWithUndo(id)
+        assertTrue(vm.undoPending())
+        mainDispatcher.scheduler.advanceTimeBy(UNDO_WINDOW_MS * 3)
+        mainDispatcher.scheduler.runCurrent()
+        delay(300)
+
+        assertEquals(emptyList(), repo.observeLogsOn(today).first())
+        assertEquals(listOf(id), repo.observeDueOrOverdue(today).first().map { it.id })
         collector.cancel()
     }
 
