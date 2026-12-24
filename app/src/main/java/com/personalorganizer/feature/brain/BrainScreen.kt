@@ -20,6 +20,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
@@ -50,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -436,6 +438,7 @@ fun BrainContent(
                     .testTag("brain_filter_row")
                     .fillMaxWidth()
                     .horizontalScroll(filterScroll)
+                    .selectableGroup()
                     .padding(horizontal = Space.screen),
                 horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
@@ -592,36 +595,40 @@ fun BrainContent(
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
-                ) {
-                    feed.forEach { (day, items) ->
-                        item(key = "hdr_${day.toEpochDay()}") {
-                            Text(
-                                text = formatBrainDayHeader(day, state.today),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .padding(top = Space.l, bottom = Space.xs)
-                                    .semantics { heading() },
-                            )
-                        }
-                        itemsIndexed(
-                            items = items,
-                            key = { _, item -> brainItemKey(item) },
-                        ) { idx, item ->
-                            BrainItemRow(
-                                item = item,
-                                onOpenNote = onOpenNote,
-                                onOpenLink = onOpenLink,
-                                onEditLink = onEditLink,
-                                onToggleLinkStatus = onToggleLinkStatus,
-                                onEditTask = onEditTask,
-                                showLinkStatusAction = !isSearching && state.filter == BrainFilter.LINKS,
-                            )
-                            if (idx < items.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                // Tudo, Notas, Links e a busca dividem esta lista: a chave faz cada um começar no topo,
+                // sem apagar a posição de rolagem quando a tela é restaurada com o mesmo filtro.
+                key(state.filter, isSearching) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
+                    ) {
+                        feed.forEach { (day, items) ->
+                            item(key = "hdr_${day.toEpochDay()}") {
+                                Text(
+                                    text = formatBrainDayHeader(day, state.today),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(top = Space.l, bottom = Space.xs)
+                                        .semantics { heading() },
+                                )
+                            }
+                            itemsIndexed(
+                                items = items,
+                                key = { _, item -> brainItemKey(item) },
+                            ) { idx, item ->
+                                BrainItemRow(
+                                    item = item,
+                                    onOpenNote = onOpenNote,
+                                    onOpenLink = onOpenLink,
+                                    onEditLink = onEditLink,
+                                    onToggleLinkStatus = onToggleLinkStatus,
+                                    onEditTask = onEditTask,
+                                    showLinkStatusAction = !isSearching && state.filter == BrainFilter.LINKS,
+                                )
+                                if (idx < items.lastIndex) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                }
                             }
                         }
                     }

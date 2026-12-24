@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -37,6 +38,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -503,5 +510,85 @@ class BrainScreenTest {
         } finally {
             container.db.close()
         }
+    }
+
+    private fun manyNotesState(filter: BrainFilter = BrainFilter.ALL) = BrainUiState(
+        today = today,
+        filter = filter,
+        loaded = true,
+        feed = listOf(
+            today to (0 until 40).map { i ->
+                BrainItem.NoteItem(Note(i + 1L, today, "Nota $i", "corpo $i", emptyList(), emptyList(), 100L - i))
+            },
+        ),
+    )
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    fun switchingFromAllToNotesStartsAtTheTop() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                var filter by remember { mutableStateOf(BrainFilter.ALL) }
+                BrainContent(
+                    state = manyNotesState(filter),
+                    onSelectFilter = { filter = it },
+                    onSelectLinkFilter = {},
+                    onQueryChange = {},
+                    onOpenNote = {},
+                    onOpenLink = {},
+                    onEditLink = {},
+                    onToggleLinkStatus = {},
+                    onToggleTaskComplete = {},
+                    onEditTask = {},
+                    onQuickAdd = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Nota 0").assertIsDisplayed()
+        composeRule.onNode(hasScrollAction() and !hasTestTag("brain_filter_row")).performScrollToNode(hasText("Nota 35"))
+        composeRule.onNodeWithText("Nota 0").assertIsNotDisplayed()
+
+        composeRule.onNodeWithText("Notas").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Nota 0").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    fun allFilterScrollPositionSurvivesStateRestoration() {
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                BrainContent(
+                    state = manyNotesState(),
+                    onSelectFilter = {},
+                    onSelectLinkFilter = {},
+                    onQueryChange = {},
+                    onOpenNote = {},
+                    onOpenLink = {},
+                    onEditLink = {},
+                    onToggleLinkStatus = {},
+                    onToggleTaskComplete = {},
+                    onEditTask = {},
+                    onQuickAdd = {},
+                )
+            }
+        }
+        composeRule.onNode(hasScrollAction() and !hasTestTag("brain_filter_row")).performScrollToNode(hasText("Nota 35"))
+        composeRule.onNodeWithText("Nota 0").assertIsNotDisplayed()
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Nota 35").assertIsDisplayed()
+        composeRule.onNodeWithText("Nota 0").assertIsNotDisplayed()
+    }
+
+    @Test
+    fun filterRowIsASelectableGroup() {
+        setStateContent(BrainUiState(today = today))
+        composeRule.onNodeWithTag("brain_filter_row")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
     }
 }
