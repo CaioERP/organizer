@@ -621,6 +621,123 @@ class PendingRestoreTest {
         assertFalse(PendingRestore.hasFailureToReport(filesDir))
     }
 
+    private fun saveAfterTheFailure() = mediaDirs.forEach { write(filesDir, "$it/tirada_depois.jpg") }
+
+    private fun assertOldAndLaterFilesAreThere() {
+        assertMedia(
+            listOf("atual.jpg", "tirada_depois.jpg"),
+            listOf("atual.mp4", "tirada_depois.jpg"),
+            listOf("atual.jpg", "tirada_depois.jpg"),
+        )
+        assertNoFolderBackups()
+        assertContentEquals(byteArrayOf(1, 1, 1), dbFile.readBytes())
+        assertFalse(staging.exists())
+    }
+
+    /** O app abriu com o banco antigo e a pessoa anexou uma foto antes de a volta terminar. */
+    @Test
+    fun finishingAFailedRollbackKeepsWhatWasSavedSinceTheFailure() {
+        seedAllAndStage()
+        PendingRestore.applyIfPresent(filesDir, dbFile, rename = brokenAfterDatabaseRename())
+        saveAfterTheFailure()
+
+        PendingRestore.finishFailedRestore(filesDir, dbFile)
+
+        assertOldAndLaterFilesAreThere()
+    }
+
+    @Test
+    fun aProcessDeathWhileFinishingARollbackKeepsWhatWasSavedSinceTheFailure() {
+        for (hadWorkoutFolders in listOf(true, false)) {
+            for (at in 1..9) {
+                clearFiles()
+                if (hadWorkoutFolders) seedCurrentWorkoutMedia()
+                stageAllFolders()
+                PendingRestore.applyIfPresent(filesDir, dbFile, rename = brokenAfterDatabaseRename())
+                saveAfterTheFailure()
+                var renames = 0
+                assertFailsWith<ProcessDeath>("rename $at") {
+                    PendingRestore.discard(filesDir, dbFile, rename = { source, target ->
+                        if (++renames >= at) throw ProcessDeath()
+                        replaceFile(source, target)
+                    })
+                }
+
+                PendingRestore.applyIfPresent(filesDir, dbFile)
+
+                if (hadWorkoutFolders) {
+                    assertOldAndLaterFilesAreThere()
+                } else {
+                    assertMedia(
+                        listOf("atual.jpg", "tirada_depois.jpg"),
+                        listOf("tirada_depois.jpg"),
+                        listOf("tirada_depois.jpg"),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Sem pasta antes da restauração não há `.bak` para onde a volta levaria o que veio depois. */
+    @Test
+    fun aFolderThatDidNotExistBeforeTheRestoreKeepsWhatWasSavedSinceTheFailure() {
+        stageAllFolders()
+        PendingRestore.applyIfPresent(filesDir, dbFile, rename = brokenAfterDatabaseRename())
+        saveAfterTheFailure()
+
+        PendingRestore.finishFailedRestore(filesDir, dbFile)
+
+        assertMedia(listOf("atual.jpg", "tirada_depois.jpg"), listOf("tirada_depois.jpg"), listOf("tirada_depois.jpg"))
+        assertNoFolderBackups()
+    }
+
+    /** Sobra de um processo que morreu escrevendo a lista, antes de trocar a pasta. */
+    @Test
+    fun aListLeftHalfWrittenIsRewrittenBeforeTheSwap() {
+        seedAllAndStage()
+        File(staging, "PHOTOS_FILES").writeText("nov")
+        PendingRestore.applyIfPresent(filesDir, dbFile, rename = brokenAfterDatabaseRename())
+        saveAfterTheFailure()
+
+        PendingRestore.finishFailedRestore(filesDir, dbFile)
+
+        assertOldAndLaterFilesAreThere()
+    }
+
+    private fun swapAllByHandWithoutTheLists() {
+        swapAllByHand()
+        mediaDirs.forEach { File(staging, "${it.uppercase()}_FILES").delete() }
+    }
+
+    /** Trocada pela versão anterior do app, que não anotava o que o backup trouxe. */
+    @Test
+    fun withoutTheListOfWhatTheBackupBroughtEveryFileIsKept() {
+        swapAllByHandWithoutTheLists()
+        saveAfterTheFailure()
+
+        PendingRestore.discard(filesDir, dbFile)
+
+        assertMedia(
+            listOf("atual.jpg", "nova.jpg", "tirada_depois.jpg"),
+            listOf("atual.mp4", "nova.mp4", "tirada_depois.jpg"),
+            listOf("atual.jpg", "nova.jpg", "tirada_depois.jpg"),
+        )
+        assertNoFolderBackups()
+        assertFalse(staging.exists())
+    }
+
+    @Test
+    fun aKeptFileNeverOverwritesOneAlreadyThere() {
+        swapAllByHandWithoutTheLists()
+        File(filesDir, "photos/atual.jpg").writeBytes(byteArrayOf(5))
+
+        PendingRestore.discard(filesDir, dbFile)
+
+        assertContentEquals(byteArrayOf(2), File(filesDir, "photos/atual.jpg").readBytes())
+        val contents = File(filesDir, "photos").listFiles().orEmpty().map { it.readBytes().toList() }
+        assertTrue(listOf(5.toByte()) in contents, contents.toString())
+    }
+
     private class ProcessDeath : Error()
 
     /** O banco falha ao entrar e o processo morre no rename número [at] da volta. */
@@ -636,9 +753,13 @@ class PendingRestoreTest {
         }
     }
 
-    private fun resetToCurrentData() {
+    private fun clearFiles() {
         filesDir.listFiles().orEmpty().forEach { it.deleteRecursively() }
         setUp()
+    }
+
+    private fun resetToCurrentData() {
+        clearFiles()
         seedAllAndStage()
     }
 
@@ -673,6 +794,7 @@ class PendingRestoreTest {
     private fun swapAllByHand() {
         seedAllAndStage()
         mediaDirs.forEach {
+            File(staging, "${it.uppercase()}_FILES").writeText(File(staging, it).list().orEmpty().joinToString("\n"))
             File(filesDir, it).renameTo(File(filesDir, "$it.bak"))
             File(staging, it).renameTo(File(filesDir, it))
             File(staging, "${it.uppercase()}_DONE").writeBytes(ByteArray(0))

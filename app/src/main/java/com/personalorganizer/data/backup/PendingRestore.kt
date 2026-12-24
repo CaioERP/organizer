@@ -25,7 +25,8 @@ internal fun replaceFile(source: File, target: File) {
  * Nenhuma etapa apaga o dado atual antes de o novo estar no lugar:
  * 1. banco e preferências são copiados para irmãos `*.restore_tmp` (se a cópia falhar, nada mudou);
  * 2. cada pasta de [MediaDirs.ALL] é trocada por renomeações (`<pasta>` → `<pasta>.bak`,
- *    `restore_pending/<pasta>` → `<pasta>`) e ganha a sua marca no staging;
+ *    `restore_pending/<pasta>` → `<pasta>`): antes, o staging anota os arquivos que o backup trouxe; depois,
+ *    ganha a marca da pasta;
  * 3. com a marca [COMMITTING] gravada, o banco entra por renomeação, saem os sidecars do banco antigo e
  *    só então entram as preferências;
  * 4. os `<pasta>.bak` e o staging são apagados por último.
@@ -40,6 +41,7 @@ internal fun replaceFile(source: File, target: File) {
  * - Falha depois disso: não há volta. Mídias e banco já são os do backup; o próximo início termina o resto.
  *
  * Um `<pasta>.bak` pode ser a única cópia dos arquivos do usuário: só é apagado com a restauração concluída.
+ * Na volta, o que a pasta restaurada tem além do que o backup trouxe foi salvo depois e vai para o `.bak` antes.
  */
 object PendingRestore {
     const val STAGING_DIR = "restore_pending"
@@ -69,6 +71,9 @@ object PendingRestore {
     // Para as fotos de notas os nomes são os da versão anterior (`PHOTOS_DONE`, `photos.bak`): uma restauração
     // começada por ela é retomada daqui.
     private fun doneMark(staging: File, dir: String) = File(staging, "${dir.uppercase()}_DONE")
+
+    /** Os nomes dos arquivos que o backup trouxe para a pasta, um por linha. */
+    private fun broughtList(staging: File, dir: String) = File(staging, "${dir.uppercase()}_FILES")
 
     private fun backupOf(filesDir: File, dir: String) = File(filesDir, "$dir.bak")
 
@@ -292,6 +297,11 @@ object PendingRestore {
         val current = File(filesDir, dir)
         val backup = backupOf(filesDir, dir)
         if (!staged.isDirectory) return // já trocada
+        // Antes da troca, para a volta saber o que veio depois. Uma lista cortada no meio só faz guardar demais.
+        val list = broughtList(staging, dir)
+        val listTmp = File(list.path + TMP_SUFFIX)
+        listTmp.writeText(staged.list().orEmpty().joinToString("\n"))
+        rename(listTmp, list)
         // Sem a pasta atual e com o .bak: morreu entre os dois renames; basta o segundo.
         if (current.exists()) {
             // Um .bak que já exista pode ser a única cópia: a pasta atual se junta a ele.
@@ -302,8 +312,25 @@ object PendingRestore {
 
     /** Leva os arquivos de [source] para [target] e apaga [source], já vazia. */
     private fun moveInto(source: File, target: File, rename: (File, File) -> Unit) {
-        source.listFiles().orEmpty().forEach { rename(it, File(target, it.name)) }
+        source.listFiles().orEmpty().forEach { moveKeeping(it, target, rename) }
         delete(source)
+    }
+
+    /** Leva [source] para a pasta [target] sem passar por cima de nada: um nome ocupado ganha um prefixo. */
+    private fun moveKeeping(source: File, target: File, rename: (File, File) -> Unit) {
+        var destination = File(target, source.name)
+        var copy = 1
+        while (destination.exists()) destination = File(target, "${copy++}_${source.name}")
+        rename(source, destination)
+    }
+
+    /**
+     * Tira da pasta restaurada o que o backup não trouxe: foi salvo depois e só existe ali. Sem a lista (pasta
+     * trocada pela versão anterior do app), tudo conta como da pessoa: sobra um órfão, mas nada se perde.
+     */
+    private fun keepLaterFiles(restored: File, list: File, backup: File, rename: (File, File) -> Unit) {
+        val brought = if (list.isFile) list.readLines().toHashSet() else emptySet<String>()
+        restored.listFiles().orEmpty().filter { it.name !in brought }.forEach { moveKeeping(it, backup, rename) }
     }
 
     /**
@@ -332,11 +359,20 @@ object PendingRestore {
         val done = doneMark(staging, dir)
         val backup = backupOf(filesDir, dir)
         if (!done.exists() && !backup.exists()) return // nada foi trocado
-        delete(done)
         val staged = File(staging, dir)
         val current = File(filesDir, dir)
-        // Sem a pasta em staging, a atual é a restaurada: volta para lá.
-        if (!staged.isDirectory && current.exists()) rename(current, staged)
+        // Sem a pasta em staging, a atual é a restaurada.
+        val restored = !staged.isDirectory && current.exists()
+        // Sem pasta antes da restauração não há `.bak`: um vazio deixa a volta ser retomada já sem a marca.
+        if (restored && !backup.isDirectory && !backup.mkdirs()) {
+            throw IOException("Não deu para criar a pasta ${backup.name}")
+        }
+        delete(done)
+        if (restored) {
+            // Ela volta para o staging só com o que veio do backup.
+            keepLaterFiles(current, broughtList(staging, dir), backup, rename)
+            rename(current, staged)
+        }
         if (backup.exists()) {
             // Se o app recriou a pasta, o que há nela vai junto.
             if (current.exists()) moveInto(current, backup, rename)
