@@ -11,6 +11,7 @@ object Palette {
     val ink = Color(0xFF1C2033)
     val soft = Color(0xFF5B6072)
     val line = Color(0xFFE2E4EA)
+    val outline = Color(0xFF7F8496)
     val paper = Color(0xFFF5F6F8)
     val surface = Color(0xFFFFFFFF)
     val surfaceHigh = Color(0xFFECEEF3)
@@ -48,6 +49,7 @@ data class OrganizerColors(
     val ink: Color,
     val soft: Color,
     val line: Color,
+    val outline: Color,
     val paper: Color,
     val surface: Color,
     val surfaceHigh: Color,
@@ -65,6 +67,7 @@ val LightOrganizerColors = OrganizerColors(
     ink = Palette.ink,
     soft = Palette.soft,
     line = Palette.line,
+    outline = Palette.outline,
     paper = Palette.paper,
     surface = Palette.surface,
     surfaceHigh = Palette.surfaceHigh,
@@ -82,6 +85,7 @@ val DarkOrganizerColors = OrganizerColors(
     ink = Color(0xFFECEDF2),
     soft = Color(0xFFA3A8B8),
     line = Color(0xFF323646),
+    outline = Color(0xFF757B91),
     paper = Color(0xFF14161F),
     surface = Color(0xFF1D202B),
     surfaceHigh = Color(0xFF272B38),

@@ -151,7 +151,7 @@ fun BrainDaySectionsContent(
                     onOpenPhoto = onOpenPhoto,
                 )
                 if (idx < notes.lastIndex) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
             Spacer(modifier = Modifier.height(14.dp))
@@ -169,7 +169,7 @@ fun BrainDaySectionsContent(
                     onLongClick = { onEditLink(link.id) },
                 )
                 if (idx < links.lastIndex) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
             Spacer(modifier = Modifier.height(14.dp))

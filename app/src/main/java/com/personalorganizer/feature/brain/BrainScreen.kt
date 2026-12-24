@@ -589,7 +589,7 @@ fun BrainContent(
                                 showLinkStatusAction = !isSearching && state.filter == BrainFilter.LINKS,
                             )
                             if (idx < items.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
                         }
                     }
@@ -684,7 +684,7 @@ private fun BrainSearchField(
             .height(48.dp)
             .clip(MaterialTheme.shapes.medium)
             .background(colors.surface)
-            .border(1.dp, colors.line, MaterialTheme.shapes.medium),
+            .border(1.dp, colors.outline, MaterialTheme.shapes.medium),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -757,7 +757,7 @@ private fun FilterPill(
             modifier = Modifier
                 .clip(MaterialTheme.shapes.large)
                 .background(if (selected) colors.action else Color.Transparent)
-                .border(1.5.dp, if (selected) colors.action else colors.line, MaterialTheme.shapes.large)
+                .border(1.5.dp, if (selected) colors.action else colors.outline, MaterialTheme.shapes.large)
                 .indication(interactionSource, ripple())
                 .padding(horizontal = Space.m, vertical = Space.s),
             verticalAlignment = Alignment.CenterVertically,

@@ -134,7 +134,7 @@ fun ListDetailScreen(
                         onToggle = { vm.setChecked(item.id, true) },
                         onDelete = { vm.deleteItem(item.id) },
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
 
                 if (state.checked.isNotEmpty()) {
@@ -164,7 +164,7 @@ fun ListDetailScreen(
                                 onToggle = { vm.setChecked(item.id, false) },
                                 onDelete = { vm.deleteItem(item.id) },
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }

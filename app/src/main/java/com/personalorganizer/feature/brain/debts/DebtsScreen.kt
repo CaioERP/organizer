@@ -158,7 +158,7 @@ fun DebtsScreen(
                         onClick = { onEdit(debt) },
                     )
                     if (idx < paidDebts.lastIndex) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
@@ -297,7 +297,7 @@ private fun SummaryCard(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier,
     ) {
         Column(modifier = Modifier.padding(12.dp)) {

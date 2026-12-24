@@ -65,7 +65,7 @@ fun YesNoQuestion(
                 color = if (yesSelected) colors.action else Color.Transparent,
                 border = BorderStroke(
                     width = 1.5.dp,
-                    color = if (yesSelected) colors.action else colors.line,
+                    color = if (yesSelected) colors.action else colors.outline,
                 ),
             ) {
                 Column(
@@ -90,7 +90,7 @@ fun YesNoQuestion(
                 color = if (noSelected) colors.action else Color.Transparent,
                 border = BorderStroke(
                     width = 1.5.dp,
-                    color = if (noSelected) colors.action else colors.line,
+                    color = if (noSelected) colors.action else colors.outline,
                 ),
             ) {
                 Column(
@@ -122,7 +122,7 @@ fun YesNoQuestion(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     focusedBorderColor = colors.action,
-                    unfocusedBorderColor = colors.line,
+                    unfocusedBorderColor = colors.outline,
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )

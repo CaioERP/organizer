@@ -532,7 +532,7 @@ private fun WeekdayToggles(
                         .size(40.dp)
                         .clip(shape)
                         .background(if (selected) colors.action.copy(alpha = 0.16f) else Color.Transparent)
-                        .border(1.dp, if (selected) colors.action else colors.line, shape),
+                        .border(1.dp, if (selected) colors.action else colors.outline, shape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

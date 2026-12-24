@@ -178,7 +178,7 @@ private fun OnboardingProgressTopBar(
                         .clip(MaterialTheme.shapes.small)
                         .background(
                             if (index <= step) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outline,
+                            else MaterialTheme.colorScheme.outlineVariant,
                         ),
                 )
             }

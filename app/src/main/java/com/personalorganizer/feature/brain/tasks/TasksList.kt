@@ -101,7 +101,7 @@ fun TasksList(
                     onSwipeDelete = onSwipeDelete,
                 )
                 if (index < pending.lastIndex) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }
@@ -140,7 +140,7 @@ fun TasksList(
                         onSwipeDelete = onSwipeDelete,
                     )
                     if (index < completed.lastIndex) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }

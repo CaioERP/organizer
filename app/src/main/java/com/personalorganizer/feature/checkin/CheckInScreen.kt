@@ -203,7 +203,7 @@ fun CheckInContent(
                     .weight(1f)
                     .height(56.dp),
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.5.dp, MaterialTheme.organizerColors.line),
+                border = BorderStroke(1.5.dp, MaterialTheme.organizerColors.outline),
             ) {
                 Text(
                     text = stringResource(R.string.checkin_skip),

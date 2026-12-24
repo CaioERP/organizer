@@ -72,4 +72,13 @@ class ColorContrastTest {
     fun inkOnPaperIsAtLeast7() {
         schemes.forEach { (name, c) -> assertAtLeast(7.0, c.ink, c.paper, "$name ink/paper") }
     }
+
+    @Test
+    fun controlOutlineIsVisibleOnEverySurface() {
+        schemes.forEach { (name, c) ->
+            assertAtLeast(3.0, c.outline, c.paper, "$name outline/paper")
+            assertAtLeast(3.0, c.outline, c.surface, "$name outline/surface")
+            assertAtLeast(3.0, c.outline, c.surfaceHigh, "$name outline/surfaceHigh")
+        }
+    }
 }

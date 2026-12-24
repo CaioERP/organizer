@@ -123,7 +123,7 @@ fun RemindersList(
                             }
                         }
                         if (idx < active.lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
@@ -141,7 +141,7 @@ fun RemindersList(
                             onClick = { onEditDate(date.id) },
                         )
                         if (idx < dates.lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }

@@ -193,7 +193,7 @@ private fun CalendarDayCell(
     val colors = MaterialTheme.organizerColors
     val fillColor = when {
         moodLevel != null -> colors.mood[(moodLevel - 1).coerceIn(0, 4)]
-        checkInDone -> MaterialTheme.colorScheme.outline
+        checkInDone -> MaterialTheme.colorScheme.outlineVariant
         else -> Color.Transparent
     }
 
@@ -203,7 +203,7 @@ private fun CalendarDayCell(
         else -> MaterialTheme.colorScheme.onBackground
     }
 
-    val outlineColor = MaterialTheme.colorScheme.outline
+    val outlineColor = MaterialTheme.colorScheme.outlineVariant
     val pausedStrokeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val selectedStrokeColor = colors.ink
     val indicatorColor = dayIndicatorColor(moodLevel, MaterialTheme.colorScheme.onBackground, colors.mood)

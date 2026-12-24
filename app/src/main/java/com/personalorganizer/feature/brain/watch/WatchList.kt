@@ -128,7 +128,7 @@ fun WatchList(
                     },
                 )
                 if (idx < items.lastIndex) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }

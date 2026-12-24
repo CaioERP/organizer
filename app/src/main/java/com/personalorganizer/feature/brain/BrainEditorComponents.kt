@@ -312,7 +312,7 @@ fun LocalPhotoThumbnail(
                 modifier = Modifier
                     .size(20.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.outline),
+                    .background(MaterialTheme.colorScheme.outlineVariant),
             )
         }
     }

@@ -218,7 +218,7 @@ private fun StepButton(
         size = 56.dp,
         tint = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier.border(
-            BorderStroke(1.5.dp, MaterialTheme.organizerColors.line),
+            BorderStroke(1.5.dp, MaterialTheme.organizerColors.outline),
             CircleShape,
         ),
     )
@@ -230,7 +230,7 @@ private fun NumberChip(label: String, filled: Boolean, onClick: () -> Unit) {
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = if (filled) colors.surfaceHigh else Color.Transparent,
-        border = if (filled) null else BorderStroke(1.dp, colors.line),
+        border = if (filled) null else BorderStroke(1.dp, colors.outline),
         modifier = Modifier
             .heightIn(min = 48.dp)
             .clickable(onClick = onClick),
