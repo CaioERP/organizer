@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.data.backup.BACKUP_DB_VERSION
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,7 +42,7 @@ class MigrationTest {
 
         val db = open(MIGRATED)
 
-        assertEquals(2, db.version)
+        assertEquals(BACKUP_DB_VERSION, db.version)
         VERSION_1_TABLES.forEach { table ->
             assertContentEquals(table, before.getValue(table), db.query(selectAll(table)).rows())
         }
@@ -55,7 +56,7 @@ class MigrationTest {
 
         val db = AppDatabase.build(context).also { opened += it }.openHelper.writableDatabase
 
-        assertEquals(2, db.version)
+        assertEquals(BACKUP_DB_VERSION, db.version)
         assertEquals(listOf(listOf<Any?>("Água 💧")), db.query("SELECT name FROM categories WHERE id = 7").rows())
     }
 
@@ -77,19 +78,31 @@ class MigrationTest {
         NEW_TABLES.forEach { assertEquals(0, db.count(it), it) }
 
         db.execSQL(
-            "INSERT INTO exercises VALUES (1, 'supino_reto', 'Supino reto', 'CHEST', 'LOAD_REPS', 'BARBELL', " +
-                "2500, NULL, 90, NULL, NULL, NULL, 1)",
+            "INSERT INTO exercises (id, catalogKey, name, muscle, type, equipment, loadStepGrams, note, " +
+                "defaultRestSeconds, mediaKind, mediaValue, archivedAt, createdAt) VALUES (1, 'supino_reto', " +
+                "'Supino reto', 'CHEST', 'LOAD_REPS', 'BARBELL', 2500, NULL, 90, NULL, NULL, NULL, 1)",
         )
-        db.execSQL("INSERT INTO workouts VALUES (1, 'Treino A', 0, 1)")
-        db.execSQL("INSERT INTO workout_items VALUES (1, 1, 1, 0, 3, 1, 8, 12, NULL, 90, 0)")
-        db.execSQL("INSERT INTO workout_sessions VALUES (1, 1, 'Treino A', 20000, 1, NULL, 1)")
+        db.execSQL("INSERT INTO workouts (id, name, sortOrder, createdAt) VALUES (1, 'Treino A', 0, 1)")
         db.execSQL(
-            "INSERT INTO workout_session_exercises VALUES (1, 1, 1, 0, 'Supino reto', 'CHEST', 'LOAD_REPS', " +
-                "8, 12, NULL, 90, 0)",
+            "INSERT INTO workout_items (id, workoutId, exerciseId, position, sets, warmupSets, targetRepsMin, " +
+                "targetRepsMax, targetSeconds, restSeconds, supersetWithNext) " +
+                "VALUES (1, 1, 1, 0, 3, 1, 8, 12, NULL, 90, 0)",
         )
-        db.execSQL("INSERT INTO workout_sets VALUES (1, 1, 0, 0, 40000, 10, NULL, NULL, NULL, 2)")
-        db.execSQL("INSERT INTO body_measurements VALUES (1, 20000, 'WEIGHT', 80000)")
-        db.execSQL("INSERT INTO progress_photos VALUES (1, 20000, 'foto.jpg', 1)")
+        db.execSQL(
+            "INSERT INTO workout_sessions (id, workoutId, name, epochDay, startedAt, endedAt, lastActivityAt) " +
+                "VALUES (1, 1, 'Treino A', 20000, 1, NULL, 1)",
+        )
+        db.execSQL(
+            "INSERT INTO workout_session_exercises (id, sessionId, exerciseId, position, name, muscle, type, " +
+                "targetRepsMin, targetRepsMax, targetSeconds, restSeconds, supersetWithNext) " +
+                "VALUES (1, 1, 1, 0, 'Supino reto', 'CHEST', 'LOAD_REPS', 8, 12, NULL, 90, 0)",
+        )
+        db.execSQL(
+            "INSERT INTO workout_sets (id, sessionExerciseId, position, warmup, loadGrams, reps, seconds, " +
+                "distanceMeters, stopwatchStartedAt, confirmedAt) VALUES (1, 1, 0, 0, 40000, 10, NULL, NULL, NULL, 2)",
+        )
+        db.execSQL("INSERT INTO body_measurements (id, epochDay, metric, value) VALUES (1, 20000, 'WEIGHT', 80000)")
+        db.execSQL("INSERT INTO progress_photos (id, epochDay, fileName, createdAt) VALUES (1, 20000, 'foto.jpg', 1)")
         NEW_TABLES.forEach { assertEquals(1, db.count(it), it) }
 
         db.execSQL("DELETE FROM workouts WHERE id = 1")
