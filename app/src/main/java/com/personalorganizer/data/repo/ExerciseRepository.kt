@@ -13,6 +13,7 @@ import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.MuscleGroup
 import com.personalorganizer.domain.workout.defaultLoadStepGrams
 import com.personalorganizer.domain.workout.defaultTarget
+import com.personalorganizer.domain.workout.removeItemsKeepingBlocks
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -130,16 +131,16 @@ class ExerciseRepository(
     }
 
     private suspend fun resetBuiltItems(exercise: ExerciseEntity) {
-        val target = defaultTarget(exercise.type)
+        val target = defaultTarget(exercise.type, exercise.defaultRestSeconds)
         dao.updateItems(
             dao.itemsOfExercise(exercise.id).map {
                 it.copy(
                     sets = target.sets,
-                    warmupSets = 0,
+                    warmupSets = target.warmupSets,
                     targetRepsMin = target.repsMin,
                     targetRepsMax = target.repsMax,
                     targetSeconds = target.seconds,
-                    restSeconds = exercise.defaultRestSeconds,
+                    restSeconds = target.restSeconds,
                 )
             },
         )
@@ -148,14 +149,10 @@ class ExerciseRepository(
     /** Tira o exercício dos treinos montados, desfaz o bi-set de que ele fazia parte e renumera as posições. */
     private suspend fun removeFromWorkouts(exerciseId: Long) {
         dao.itemsOfWorkoutsUsing(exerciseId).groupBy { it.workoutId }.values.forEach { items ->
-            val (removed, kept) = items.withIndex().partition { it.value.exerciseId == exerciseId }
-            dao.deleteItems(removed.map { it.value })
-            dao.updateItems(
-                kept.mapIndexed { position, (index, item) ->
-                    val lostPartner = items.getOrNull(index + 1)?.exerciseId == exerciseId
-                    item.copy(position = position, supersetWithNext = item.supersetWithNext && !lostPartner)
-                },
-            )
+            val removed = items.filter { it.exerciseId == exerciseId }
+            val kept = removeItemsKeepingBlocks(items) { it.exerciseId == exerciseId }
+            dao.deleteItems(removed)
+            if (kept.isNotEmpty()) dao.updateItems(kept)
         }
     }
 
@@ -195,7 +192,7 @@ private fun ExerciseTemplate.toEntity(now: Long) = ExerciseEntity(
     createdAt = now,
 )
 
-private fun ExerciseEntity.toExercise() = Exercise(
+internal fun ExerciseEntity.toExercise() = Exercise(
     id = id,
     catalogKey = catalogKey,
     name = name,
