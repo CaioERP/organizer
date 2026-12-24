@@ -644,4 +644,36 @@
     <string name="exercise_discard_body">O que você mudou não foi salvo.</string>
     <string name="exercise_discard_action">Descartar</string>
     <string name="exercise_keep_editing">Continuar editando</string>
+
+    <!-- Plano 16: montagem de treino e modelos -->
+    <string name="workout_new_title">Novo treino</string>
+    <string name="workout_rename_title">Renomear treino</string>
+    <string name="workout_rename_cd">Renomear treino</string>
+    <string name="workout_name_label">Nome do treino</string>
+    <string name="workout_error_name_required">Dê um nome ao treino</string>
+    <string name="workout_create">Criar</string>
+    <string name="workout_save_name">Salvar</string>
+    <string name="workout_builder_empty">Adicione o primeiro exercício</string>
+    <string name="workout_add_exercises">Adicionar exercícios</string>
+    <string name="workout_superset_label">Bi-set</string>
+    <string name="workout_drag_handle_cd">Arrastar para reordenar</string>
+    <string name="workout_item_menu_cd">Mais opções para %1$s</string>
+    <string name="workout_edit_exercise">Editar exercício</string>
+    <string name="workout_join_next">Juntar com o próximo</string>
+    <string name="workout_split_superset">Separar</string>
+    <string name="workout_move_up">Mover para cima</string>
+    <string name="workout_move_down">Mover para baixo</string>
+    <string name="workout_remove_item">Tirar do treino</string>
+    <string name="workout_item_removed_message">Exercício tirado do treino</string>
+    <string name="workout_item_sets">Séries</string>
+    <string name="workout_item_warmup">Aquecimento</string>
+    <string name="workout_item_reps_min">Mínimo de repetições</string>
+    <string name="workout_item_reps_max">Máximo de repetições</string>
+    <string name="workout_item_min_above_max">O mínimo não pode passar do máximo</string>
+    <string name="workout_item_time">Tempo alvo</string>
+    <string name="workout_item_rest">Descanso</string>
+    <string name="workout_item_superset_rest_note">No bi-set, o descanso vem depois do segundo exercício</string>
+    <string name="workout_item_save">Salvar</string>
+    <string name="workout_templates_title">Modelos de treino</string>
+    <string name="workout_use_template">Usar este modelo</string>
 </resources>
