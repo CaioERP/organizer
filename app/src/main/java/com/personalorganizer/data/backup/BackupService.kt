@@ -22,13 +22,16 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /** Versão do schema do [AppDatabase]. Um teste confere que continua igual à do banco aberto. */
-internal const val BACKUP_DB_VERSION = 1
+internal const val BACKUP_DB_VERSION = 2
 
 /**
- * `identityHash` do schema versão 1 (`app/schemas/.../1.json`). Um backup só é aceito se o `room_master_table`
- * dele tiver este hash; um teste confere que a constante bate com o JSON exportado.
+ * `identityHash` de cada versão do schema (`app/schemas/.../<versão>.json`). Um backup só é aceito se o
+ * `room_master_table` dele tiver o hash esperado; um teste confere que o mapa bate com os JSONs exportados.
  */
-internal const val ROOM_IDENTITY_HASH = "c7936afa5d2727978903e09b7e2229fb"
+internal val ROOM_IDENTITY_HASHES: Map<Int, String> = mapOf(
+    1 to "c7936afa5d2727978903e09b7e2229fb",
+    2 to "48b93987c6ccf8281d4f64417d4c5fc5",
+)
 
 sealed interface RestoreCheck {
     data class Ok(val createdAt: Instant, val appVersion: String) : RestoreCheck
@@ -202,7 +205,7 @@ class BackupService(
             if (!hasRoomTable) return RestoreCheck.Corrupted
             val hash = opened.rawQuery("SELECT identity_hash FROM room_master_table WHERE id = 42", null)
                 .use { if (it.moveToFirst()) it.getString(0) else null }
-            if (hash != ROOM_IDENTITY_HASH) return RestoreCheck.Corrupted
+            if (hash != ROOM_IDENTITY_HASHES.getValue(BACKUP_DB_VERSION)) return RestoreCheck.Corrupted
             return null
         } catch (e: Exception) {
             return RestoreCheck.Corrupted

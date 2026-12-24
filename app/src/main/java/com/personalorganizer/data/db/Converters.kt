@@ -6,6 +6,11 @@ import com.personalorganizer.domain.model.AnswerType
 import com.personalorganizer.domain.reminders.Repeat
 import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.domain.watch.WatchStatus
+import com.personalorganizer.domain.workout.BodyMetric
+import com.personalorganizer.domain.workout.Equipment
+import com.personalorganizer.domain.workout.ExerciseMediaKind
+import com.personalorganizer.domain.workout.ExerciseType
+import com.personalorganizer.domain.workout.MuscleGroup
 
 class Converters {
     @TypeConverter
@@ -55,4 +60,34 @@ class Converters {
 
     @TypeConverter
     fun toDebtDirection(value: String): DebtDirection = DebtDirection.valueOf(value)
+
+    @TypeConverter
+    fun fromMuscleGroup(value: MuscleGroup): String = value.name
+
+    @TypeConverter
+    fun toMuscleGroup(value: String): MuscleGroup = MuscleGroup.valueOf(value)
+
+    @TypeConverter
+    fun fromExerciseType(value: ExerciseType): String = value.name
+
+    @TypeConverter
+    fun toExerciseType(value: String): ExerciseType = ExerciseType.valueOf(value)
+
+    @TypeConverter
+    fun fromEquipment(value: Equipment): String = value.name
+
+    @TypeConverter
+    fun toEquipment(value: String): Equipment = Equipment.valueOf(value)
+
+    @TypeConverter
+    fun fromExerciseMediaKind(value: ExerciseMediaKind): String = value.name
+
+    @TypeConverter
+    fun toExerciseMediaKind(value: String): ExerciseMediaKind = ExerciseMediaKind.valueOf(value)
+
+    @TypeConverter
+    fun fromBodyMetric(value: BodyMetric): String = value.name
+
+    @TypeConverter
+    fun toBodyMetric(value: String): BodyMetric = BodyMetric.valueOf(value)
 }

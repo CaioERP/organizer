@@ -25,8 +25,16 @@ import androidx.room.TypeConverters
         ListItemEntity::class,
         WatchItemEntity::class,
         DebtEntity::class,
+        ExerciseEntity::class,
+        WorkoutEntity::class,
+        WorkoutItemEntity::class,
+        WorkoutSessionEntity::class,
+        WorkoutSessionExerciseEntity::class,
+        WorkoutSetEntity::class,
+        BodyMeasurementEntity::class,
+        ProgressPhotoEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -53,6 +61,7 @@ abstract class AppDatabase : RoomDatabase() {
                 "organizer.db",
             )
                 .setJournalMode(JournalMode.TRUNCATE)
+                .addMigrations(*ALL_MIGRATIONS)
                 .build()
     }
 }

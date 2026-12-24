@@ -122,7 +122,7 @@ class BackupServiceTest {
     fun stageRestoreRecognisesAnotherVersionByManifest() = runTest {
         val dbFile = env.buildValidDatabaseFile()
         val zip = env.zipOf(
-            "manifest.json" to env.manifestJson(dbVersion = 2),
+            "manifest.json" to env.manifestJson(dbVersion = BACKUP_DB_VERSION + 1),
             "organizer.db" to dbFile.readBytes(),
         )
         assertEquals(RestoreCheck.NewerVersion, env.service().stageRestore(ByteArrayInputStream(zip)))
@@ -132,9 +132,9 @@ class BackupServiceTest {
 
     @Test
     fun stageRestoreRecognisesNewerVersionByUserVersion() = runTest {
-        val dbFile = env.buildValidDatabaseFile(userVersion = 2)
+        val dbFile = env.buildValidDatabaseFile(userVersion = BACKUP_DB_VERSION + 1)
         val zip = env.zipOf(
-            "manifest.json" to env.manifestJson(dbVersion = 1),
+            "manifest.json" to env.manifestJson(),
             "organizer.db" to dbFile.readBytes(),
         )
         assertEquals(RestoreCheck.NewerVersion, env.service().stageRestore(ByteArrayInputStream(zip)))
@@ -384,7 +384,7 @@ class BackupServiceTest {
         val hash = env.db.openHelper.readableDatabase
             .query("SELECT identity_hash FROM room_master_table WHERE id = 42")
             .use { it.moveToFirst(); it.getString(0) }
-        assertEquals(ROOM_IDENTITY_HASH, hash)
+        assertEquals(ROOM_IDENTITY_HASHES.getValue(BACKUP_DB_VERSION), hash)
     }
 
     @Test

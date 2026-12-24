@@ -171,9 +171,9 @@ class BackupEnv(val context: Context, startAt: Instant = Instant.parse("2026-12-
 
     /** Banco SQLite mínimo e válido (com a tabela do Room), para montar backups à mão. */
     fun buildValidDatabaseFile(
-        userVersion: Int = 1,
+        userVersion: Int = BACKUP_DB_VERSION,
         withRoomTable: Boolean = true,
-        identityHash: String? = ROOM_IDENTITY_HASH,
+        identityHash: String? = ROOM_IDENTITY_HASHES.getValue(BACKUP_DB_VERSION),
     ): File {
         val file = File(context.cacheDir, "handmade-${System.nanoTime()}.db")
         val handmade = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null)
@@ -204,7 +204,7 @@ class BackupEnv(val context: Context, startAt: Instant = Instant.parse("2026-12-
         return bytes.toByteArray()
     }
 
-    fun manifestJson(dbVersion: Int = 1, format: Int = 1, photoCount: Int = 0): ByteArray =
+    fun manifestJson(dbVersion: Int = BACKUP_DB_VERSION, format: Int = 1, photoCount: Int = 0): ByteArray =
         BackupArchive.encodeManifest(
             BackupManifest(
                 format = format,
