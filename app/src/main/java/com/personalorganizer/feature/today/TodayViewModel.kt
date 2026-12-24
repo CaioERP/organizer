@@ -31,8 +31,15 @@ import com.personalorganizer.domain.streak.Streak
 import com.personalorganizer.domain.streak.StreakUnit
 import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.feature.brain.BrainItem
+import com.personalorganizer.feature.brain.reminderKey
+import com.personalorganizer.ui.common.PendingActionQueue
+import com.personalorganizer.ui.common.UNDO_WINDOW_MS
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,6 +55,8 @@ import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+
+private const val UNDO_GRACE_MS = 500L
 
 data class TodayUiState(
     val today: LocalDate,
@@ -77,10 +86,15 @@ class TodayViewModel(
     private val debts: DebtRepository? = null,
     private val reminderScheduler: ReminderScheduling? = null,
     private val dayOverview: DayOverviewRepository? = null,
+    // Escopo do app: a gravação pendente não pode morrer junto com a tela.
+    private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : ViewModel() {
     private val refreshTrigger = MutableStateFlow(logicalDay.today() to 0L)
 
     private val initialToday = refreshTrigger.value.first
+
+    // Concluir um lembrete espera o prazo do Desfazer (mais uma folga, como no Cérebro).
+    private val pendingActions = PendingActionQueue(viewModelScope, graceMs = UNDO_GRACE_MS)
 
     val state: StateFlow<TodayUiState> = refreshTrigger
         .flatMapLatest { (day, _) ->
@@ -120,7 +134,8 @@ class TodayViewModel(
             val forTodayFlow = combine(
                 brainReminders?.observeDueOrOverdue(day) ?: flowOf(emptyList()),
                 brainReminders?.observeDatesInAlertWindow(day) ?: flowOf(emptyList()),
-            ) { due, dates -> due to dates }
+                pendingActions.hidden,
+            ) { due, dates, hidden -> due.filter { reminderKey(it.id) !in hidden } to dates }
 
             val baseFlow = combine(
                 checkIns.observeDay(day),
@@ -216,15 +231,31 @@ class TodayViewModel(
         }
     }
 
-    fun markReminderDone(id: Long) {
+    /** Marca como feito depois do prazo do Desfazer: o lembrete some na hora e [undoPending] o traz de volta. */
+    fun markReminderDoneWithUndo(id: Long, expectedDueEpochDay: Long, windowMs: Long = UNDO_WINDOW_MS) {
         val repo = brainReminders ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                reminderScheduler?.cancelBrainReminder(id)
-                repo.markDone(id)
-                reminderScheduler?.rescheduleAll()
-            }
+        pendingActions.submit(reminderKey(id), windowMs) {
+            reminderScheduler?.cancelBrainReminder(id)
+            repo.markDone(id, expectedDueEpochDay)
+            reminderScheduler?.rescheduleAll()
         }
+    }
+
+    /** Desfaz a última conclusão, se ainda estiver pendente. */
+    fun undoPending(): Boolean = pendingActions.undo()
+
+    /**
+     * Grava já a ação pendente, sem esperar o prazo: em segundo plano o processo pode morrer antes dele.
+     * Começa na própria chamada ([CoroutineStart.UNDISPATCHED]), então o Desfazer deixa de valer na hora.
+     */
+    fun flushPending() {
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) { pendingActions.flush() }
+    }
+
+    override fun onCleared() {
+        // O viewModelScope já foi cancelado aqui; sair da tela antes do prazo não pode perder a ação.
+        flushPending()
+        super.onCleared()
     }
 
     fun createList(name: String, emoji: String?, pinned: Boolean, onCreated: (Long) -> Unit) {

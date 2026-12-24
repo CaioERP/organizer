@@ -1,5 +1,12 @@
 package com.personalorganizer.feature.today
 
+import com.personalorganizer.testing.CloseAfterUiRule
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -9,6 +16,7 @@ import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithTag
@@ -45,6 +53,7 @@ import com.personalorganizer.domain.streak.Streak
 import com.personalorganizer.domain.streak.StreakUnit
 import com.personalorganizer.feature.brain.BrainItem
 import com.personalorganizer.ui.theme.OrganizerTheme
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,7 +63,10 @@ import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 class TodayScreenTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val closeAfterUi = CloseAfterUiRule()
+
+    @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
     private val today = LocalDate.of(2026, 12, 19)
@@ -112,7 +124,7 @@ class TodayScreenTest {
             ),
         )
         composeRule.onNodeWithText("Sua semana").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Humor médio: Bom").assertIsDisplayed()
+        composeRule.onNodeWithText("Humor médio: Bem").assertIsDisplayed()
         composeRule.onNodeWithText("18 de 21 hábitos").assertIsDisplayed()
         composeRule.onNodeWithText("Melhor dia: quarta").assertIsDisplayed()
     }
@@ -362,11 +374,74 @@ class TodayScreenTest {
             }
         }
         val title = composeRule.onNodeWithText("Para hoje").getUnclippedBoundsInRoot()
-        val box = composeRule.onNode(isToggleable()).getUnclippedBoundsInRoot()
-        // A área de toque (48 dp) pode começar antes da margem, mas o desenho da caixa (24 dp,
-        // centralizado) tem de começar na margem do título.
+        // A linha inteira é o alvo de toque (começa antes da margem); o desenho da caixa (20 dp,
+        // centralizado na área de 48 dp) tem de começar na margem do título.
+        val box = composeRule.onNodeWithTag("reminder_checkbox", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val drawnLeft = box.left + (box.right - box.left - 20.dp) / 2
         kotlin.test.assertEquals(title.left.value, drawnLeft.value, 0.6f)
+    }
+
+    private fun reminderState(week: WeekSummary? = null) = TodayUiState(
+        today = LocalDate.of(2026, 12, 20),
+        day = DayState(LocalDate.of(2026, 12, 20), listOf(sampleCategory()), emptyMap(), completed = true, paused = false),
+        missedDays = emptyList(),
+        streaks = emptyStreaks(),
+        dueReminders = listOf(
+            DueReminder(id = 5L, title = "Pagar aluguel", note = null, due = LocalDate.of(2026, 12, 20), time = null, overdueDays = 0),
+        ),
+        week = week,
+    )
+
+    @Test
+    fun paraHoje_comesBeforeSuaSemana() {
+        val week = WeekSummary(
+            start = LocalDate.of(2026, 12, 14),
+            end = LocalDate.of(2026, 12, 20),
+            moodAverage = 4.0,
+            habitsDone = 18,
+            habitsTotal = 21,
+            bestDay = LocalDate.of(2026, 12, 16),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = reminderState(week),
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        val forToday = composeRule.onNodeWithText("Para hoje").getBoundsInRoot()
+        val weekTitle = composeRule.onNodeWithText("Sua semana").getBoundsInRoot()
+        assertTrue("Para hoje deve vir antes de Sua semana", forToday.top < weekTitle.top)
+    }
+
+    @Test
+    fun paraHoje_tappingTheReminderTextCompletesAndOffersUndo() {
+        var doneId: Long? = null
+        var undone = 0
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = reminderState(),
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                    onMarkReminderDone = { id, _ -> doneId = id },
+                    onUndoReminder = { undone++ },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Pagar aluguel").performClick()
+        kotlin.test.assertEquals(5L, doneId)
+        composeRule.onNodeWithText("Lembrete feito").assertIsDisplayed()
+        composeRule.onNodeWithText("Desfazer").assertIsDisplayed()
+        kotlin.test.assertEquals(0, undone)
+
+        composeRule.onNodeWithText("Desfazer").performClick()
+        composeRule.waitForIdle()
+        kotlin.test.assertEquals(1, undone)
     }
 
     @Test
@@ -529,7 +604,7 @@ class TodayScreenTest {
                     onOpenCheckIn = {},
                     onOpenCategories = {},
                     onSetPaused = {},
-                    onMarkReminderDone = { doneId = it },
+                    onMarkReminderDone = { id, _ -> doneId = id },
                 )
             }
         }
@@ -566,26 +641,22 @@ class TodayScreenTest {
     @Test
     @Config(qualifiers = "w411dp-h915dp")
     fun quickCaptureDebt_opensDebtEditorSheet() {
-        val container = AppContainer(ApplicationProvider.getApplicationContext())
-        try {
-            composeRule.setContent {
-                OrganizerTheme(ThemeMode.LIGHT) {
-                    TodayScreen(
-                        container = container,
-                        onOpenCheckIn = {},
-                        onOpenCategories = {},
-                    )
-                }
+        val container = closeAfterUi.register(AppContainer(ApplicationProvider.getApplicationContext()))
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayScreen(
+                    container = container,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                )
             }
-            composeRule.onNodeWithContentDescription("Adicionar").performClick()
-            composeRule.onNodeWithText("Acerto").performClick()
-            composeRule.waitUntil(5_000) {
-                composeRule.onAllNodesWithText("Novo acerto").fetchSemanticsNodes().isNotEmpty()
-            }
-            composeRule.onNodeWithText("Novo acerto").assertExists()
-        } finally {
-            container.db.close()
         }
+        composeRule.onNodeWithContentDescription("Adicionar").performClick()
+        composeRule.onNodeWithText("Acerto").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Novo acerto").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Novo acerto").assertExists()
     }
 
 
@@ -633,5 +704,76 @@ class TodayScreenTest {
             }
         }
         composeRule.onNodeWithText("Hoje").assertIsDisplayed()
+    }
+
+    @Test
+    fun screenTitleIsAHeading() {
+        showWeek(null)
+        composeRule.onNode(hasText("Hoje") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    fun quickCaptureAndTaskSheetSurviveRotation() {
+        val container = closeAfterUi.register(AppContainer(ApplicationProvider.getApplicationContext()))
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayScreen(
+                    container = container,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Adicionar").performClick()
+        composeRule.onNodeWithText("Algo para fazer sem data fixa").assertExists()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("Algo para fazer sem data fixa").assertExists()
+        composeRule.onNodeWithText("Tarefa").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Nova tarefa").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Pagar a conta")
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("Nova tarefa").assertExists()
+        composeRule.onNodeWithText("Pagar a conta").assertExists()
+    }
+
+    @Test
+    fun updateSheetDoesNotReopenAfterRestorationWhenTheUpdateIsNotKnownYet() {
+        val container = closeAfterUi.register(AppContainer(ApplicationProvider.getApplicationContext()))
+        // A fonte de verdade da atualização é um MutableStateFlow privado do repositório.
+        val field = container.updates.javaClass.getDeclaredField("_available").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val available = field.get(container.updates) as kotlinx.coroutines.flow.MutableStateFlow<com.personalorganizer.update.ReleaseInfo?>
+        val release = com.personalorganizer.update.ReleaseInfo(
+            version = "9.9.9", notes = "Notas da versão", apkUrl = "u", apkApiUrl = "a", sizeBytes = 1L,
+        )
+        available.value = release
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayScreen(container = container, onOpenCheckIn = {}, onOpenCategories = {})
+            }
+        }
+        composeRule.onNodeWithText("Ver novidades").performClick()
+        composeRule.onNodeWithText("Novidades da versão 9.9.9").assertExists()
+
+        // Processo recriado: a checagem ainda não terminou, então não há atualização conhecida.
+        available.value = null
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("Novidades da versão 9.9.9").assertCountEquals(0)
+
+        // Quando a checagem termina, só o banner aparece; a folha não abre sozinha.
+        available.value = release
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Versão 9.9.9 disponível").assertExists()
+        composeRule.onAllNodesWithText("Novidades da versão 9.9.9").assertCountEquals(0)
     }
 }

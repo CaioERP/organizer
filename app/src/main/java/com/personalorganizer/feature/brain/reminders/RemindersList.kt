@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -61,24 +63,23 @@ enum class RemindersSubTab { REMINDERS, DATES }
 
 private val SHORT_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM", Locale.forLanguageTag("pt-BR"))
 
-@Composable
-fun RemindersList(
+/** Lembretes e datas importantes como itens preguiçosos, com chave por tipo de linha. */
+fun LazyListScope.remindersItems(
     today: LocalDate,
     reminders: List<ReminderEntity>,
     dates: List<UpcomingDate>,
     subTab: RemindersSubTab,
     onSelectSubTab: (RemindersSubTab) -> Unit,
-    onMarkDone: (Long) -> Unit,
-    onSkip: (Long) -> Unit,
+    onMarkDone: (id: Long, dueEpochDay: Long) -> Unit,
+    onSkip: (id: Long, dueEpochDay: Long) -> Unit,
     onEditReminder: (Long) -> Unit,
     onEditDate: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-    onSwipeDone: ((Long) -> Unit)? = null,
+    onSwipeDone: ((id: Long, dueEpochDay: Long) -> Unit)? = null,
     onSwipeDelete: ((Long) -> Unit)? = null,
 ) {
-    val remindersLabel = stringResource(R.string.reminders_subtab_reminders)
-    val datesLabel = stringResource(R.string.reminders_subtab_dates)
-    Column(modifier = modifier.fillMaxWidth()) {
+    item(key = "reminders_subtabs", contentType = "subtabs") {
+        val remindersLabel = stringResource(R.string.reminders_subtab_reminders)
+        val datesLabel = stringResource(R.string.reminders_subtab_dates)
         SegmentedControl(
             options = RemindersSubTab.entries,
             selected = subTab,
@@ -86,62 +87,78 @@ fun RemindersList(
             onSelect = onSelectSubTab,
             modifier = Modifier.padding(vertical = Space.s),
         )
+    }
 
-        when (subTab) {
-            RemindersSubTab.REMINDERS -> {
-                val active = reminders.filter { it.nextDueEpochDay != null }
-                    .sortedWith(
-                        compareBy<ReminderEntity> { it.nextDueEpochDay ?: Long.MAX_VALUE }
-                            .thenBy { it.minuteOfDay ?: Int.MAX_VALUE },
-                    )
-                if (active.isEmpty()) {
+    when (subTab) {
+        RemindersSubTab.REMINDERS -> {
+            val active = reminders.filter { it.nextDueEpochDay != null }
+                .sortedWith(
+                    compareBy<ReminderEntity> { it.nextDueEpochDay ?: Long.MAX_VALUE }
+                        .thenBy { it.minuteOfDay ?: Int.MAX_VALUE },
+                )
+            if (active.isEmpty()) {
+                item(key = "reminders_empty", contentType = "empty") {
                     EmptyState(
                         icon = OrganizerIcons.Reminder,
                         message = stringResource(R.string.reminders_empty),
                     )
-                } else {
-                    active.forEachIndexed { idx, reminder ->
-                        key(reminder.id) {
-                            val row = @Composable {
-                                ReminderRow(
-                                    today = today,
-                                    reminder = reminder,
-                                    onMarkDone = { onMarkDone(reminder.id) },
-                                    onSkip = { onSkip(reminder.id) },
-                                    onClick = { onEditReminder(reminder.id) },
-                                )
-                            }
-                            if (onSwipeDone == null && onSwipeDelete == null) {
-                                row()
-                            } else {
-                                SwipeRow(
-                                    onSwipeRight = onSwipeDone?.let { done -> { done(reminder.id) } },
-                                    onSwipeLeft = onSwipeDelete?.let { delete -> { delete(reminder.id) } },
-                                    rightLabel = stringResource(R.string.swipe_reminder_done),
-                                    leftLabel = stringResource(R.string.swipe_reminder_delete),
-                                ) { row() }
-                            }
+                }
+            } else {
+                itemsIndexed(
+                    items = active,
+                    key = { _, reminder -> "reminder_${reminder.id}" },
+                    contentType = { _, _ -> "reminder" },
+                ) { idx, reminder ->
+                    Column {
+                        // A ocorrência que está na tela: é ela que Feito/Pular/deslizar valem.
+                        val dueEpochDay = checkNotNull(reminder.nextDueEpochDay)
+                        val row = @Composable {
+                            ReminderRow(
+                                today = today,
+                                reminder = reminder,
+                                onMarkDone = { onMarkDone(reminder.id, dueEpochDay) },
+                                onSkip = { onSkip(reminder.id, dueEpochDay) },
+                                onClick = { onEditReminder(reminder.id) },
+                            )
+                        }
+                        if (onSwipeDone == null && onSwipeDelete == null) {
+                            row()
+                        } else {
+                            SwipeRow(
+                                onSwipeRight = onSwipeDone?.let { done -> { done(reminder.id, dueEpochDay) } },
+                                onSwipeLeft = onSwipeDelete?.let { delete -> { delete(reminder.id) } },
+                                rightLabel = stringResource(R.string.swipe_reminder_done),
+                                leftLabel = stringResource(R.string.swipe_reminder_delete),
+                            ) { row() }
                         }
                         if (idx < active.lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
             }
-            RemindersSubTab.DATES -> {
-                if (dates.isEmpty()) {
+        }
+        RemindersSubTab.DATES -> {
+            if (dates.isEmpty()) {
+                item(key = "dates_empty", contentType = "empty") {
                     EmptyState(
                         icon = OrganizerIcons.Date,
                         message = stringResource(R.string.dates_empty),
                     )
-                } else {
-                    dates.forEachIndexed { idx, date ->
+                }
+            } else {
+                itemsIndexed(
+                    items = dates,
+                    key = { _, date -> "date_${date.id}" },
+                    contentType = { _, _ -> "date" },
+                ) { idx, date ->
+                    Column {
                         ImportantDateRow(
                             date = date,
                             onClick = { onEditDate(date.id) },
                         )
                         if (idx < dates.lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }

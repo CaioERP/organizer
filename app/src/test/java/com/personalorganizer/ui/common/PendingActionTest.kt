@@ -32,6 +32,33 @@ class PendingActionTest {
     }
 
     @Test
+    fun submitWithItsOwnWindow_waitsThatWindowPlusTheGrace() = runTest {
+        val queue = PendingActionQueue(this, graceMs = 500)
+        val committed = mutableListOf<String>()
+
+        queue.submit("a", windowMs = 30_000) { committed += "a" }
+        advanceTimeBy(30_499)
+        assertTrue(committed.isEmpty())
+
+        advanceTimeBy(2)
+        assertEquals(listOf("a"), committed)
+    }
+
+    /** Sem prazo (leitor de tela em Android antigo), somar a folga não pode estourar para negativo. */
+    @Test
+    fun unlimitedWindow_isNeverWrittenByTheTimer() = runTest {
+        val queue = PendingActionQueue(this, graceMs = 500)
+        val committed = mutableListOf<String>()
+
+        queue.submit("a", windowMs = Long.MAX_VALUE) { committed += "a" }
+        advanceTimeBy(3_600_000)
+        assertTrue(committed.isEmpty())
+
+        queue.flush()
+        assertEquals(listOf("a"), committed)
+    }
+
+    @Test
     fun undoCancels() = runTest {
         val queue = PendingActionQueue(this, delayMs = 5_000)
         val committed = mutableListOf<String>()
@@ -62,6 +89,81 @@ class PendingActionTest {
         advanceTimeBy(10_000)
         runCurrent()
         assertEquals(listOf("a"), committed)
+        assertTrue(queue.hidden.value.isEmpty())
+    }
+
+    @Test
+    fun sameKeyTwice_commitsOnlyTheFirstAction() = runTest {
+        val queue = PendingActionQueue(this, delayMs = 5_000)
+        val committed = mutableListOf<String>()
+
+        queue.submit("a") { committed += "primeira" }
+        queue.submit("a") { committed += "segunda" }
+        runCurrent()
+
+        // A segunda chamada com a mesma chave é ignorada: nada é gravado na hora.
+        assertTrue(committed.isEmpty())
+        assertEquals(setOf("a"), queue.hidden.value)
+
+        advanceTimeBy(5_001)
+        runCurrent()
+        assertEquals(listOf("primeira"), committed)
+        assertTrue(queue.hidden.value.isEmpty())
+    }
+
+    @Test
+    fun sameKeyTwice_undoCancelsEverythingEvenAfterTheDeadline() = runTest {
+        val queue = PendingActionQueue(this, delayMs = 5_000)
+        val committed = mutableListOf<String>()
+
+        queue.submit("a") { committed += "primeira" }
+        queue.submit("a") { committed += "segunda" }
+        assertTrue(queue.undo())
+        assertFalse(queue.undo())
+        assertTrue(queue.hidden.value.isEmpty())
+
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertTrue(committed.isEmpty())
+    }
+
+    @Test
+    fun sameKeyWhileTheActionIsBeingWritten_isIgnored() = runTest {
+        val queue = PendingActionQueue(this, delayMs = 5_000)
+        val committed = mutableListOf<String>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+        queue.submit("a") {
+            release.await()
+            committed += "primeira"
+        }
+        // b força a gravação imediata de a, que fica suspensa em release.
+        queue.submit("b") { committed += "b" }
+        assertEquals(setOf("a", "b"), queue.hidden.value)
+
+        queue.submit("a") { committed += "segunda" }
+        release.complete(Unit)
+        advanceTimeBy(60_000)
+        runCurrent()
+
+        assertEquals(listOf("b", "primeira"), committed.sorted())
+        assertTrue(queue.hidden.value.isEmpty())
+    }
+
+    @Test
+    fun keyIsAcceptedAgainAfterCommitOrUndo() = runTest {
+        val queue = PendingActionQueue(this, delayMs = 5_000)
+        val committed = mutableListOf<String>()
+
+        queue.submit("a") { committed += "a1" }
+        advanceTimeBy(5_001)
+        runCurrent()
+        queue.submit("a") { committed += "a2" }
+        assertTrue(queue.undo())
+        queue.submit("a") { committed += "a3" }
+        queue.flush()
+
+        assertEquals(listOf("a1", "a3"), committed)
         assertTrue(queue.hidden.value.isEmpty())
     }
 

@@ -127,6 +127,7 @@ class BrainReminderScheduler(
         const val ACTION_BRAIN_DONE = "com.personalorganizer.ACTION_BRAIN_DONE"
         const val ACTION_BRAIN_SKIP = "com.personalorganizer.ACTION_BRAIN_SKIP"
         const val EXTRA_REMINDER_ID = "reminder_id"
+        const val EXTRA_DUE_EPOCH_DAY = "due_epoch_day"
         const val REQ_BRAIN_BASE = 10_000
     }
 }

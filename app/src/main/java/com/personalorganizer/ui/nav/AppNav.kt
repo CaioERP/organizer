@@ -1,6 +1,26 @@
 package com.personalorganizer.ui.nav
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import com.personalorganizer.ui.common.CONTENT_MAX_WIDTH
+import com.personalorganizer.ui.common.usesNavigationRail
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,6 +30,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,7 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -245,276 +269,455 @@ fun AppNav(
     }
 
     val imeVisible = WindowInsets.isImeVisible
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            if (showBottomBar && !imeVisible) {
-                OrganizerBottomBar(
-                    selectedTab = when {
-                        destination.hasRoute<DaysRoute>() -> BottomTab.DAYS
-                        destination.hasRoute<BrainRoute>() -> BottomTab.BRAIN
-                        destination.hasRoute<ProgressRoute>() -> BottomTab.PROGRESS
-                        destination.hasRoute<SettingsRoute>() -> BottomTab.SETTINGS
-                        else -> BottomTab.TODAY
-                    },
-                    onSelect = { tab ->
-                        navController.navigate(tab.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
+    val selectedTab = when {
+        destination == null -> BottomTab.TODAY
+        destination.hasRoute<DaysRoute>() -> BottomTab.DAYS
+        destination.hasRoute<BrainRoute>() -> BottomTab.BRAIN
+        destination.hasRoute<ProgressRoute>() -> BottomTab.PROGRESS
+        destination.hasRoute<SettingsRoute>() -> BottomTab.SETTINGS
+        else -> BottomTab.TODAY
+    }
+    val onSelectTab: (BottomTab) -> Unit = { tab ->
+        navController.navigate(tab.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    // O BoxWithConstraints só mede a largura. O NavHost fica sempre na mesma posição da composição
+    // (Scaffold > Row > Box): trocar barra por trilho não pode recriá-lo nem perder a pilha.
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val wide = usesNavigationRail(maxWidth)
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                if (shouldShowBottomBar(wide, showBottomBar, imeVisible)) {
+                    OrganizerBottomBar(selectedTab = selectedTab, onSelect = onSelectTab)
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding),
+            ) {
+                if (shouldShowRail(wide, showBottomBar)) {
+                    OrganizerNavigationRail(selectedTab = selectedTab, onSelect = onSelectTab)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .then(
+                            if (shouldShowRail(wide, showBottomBar)) {
+                                // O trilho já ocupa a borda inicial; o conteúdo não repete esse recuo.
+                                Modifier.consumeWindowInsets(railInsets(WindowInsetsSides.Start))
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = startDestination,
+                        modifier = Modifier
+                            .fillMaxSize(),
+                        enterTransition = { fadeIn(Motion.tween(Motion.SHORT)) },
+                        exitTransition = { fadeOut(Motion.tween(Motion.SHORT)) },
+                        popEnterTransition = { fadeIn(Motion.tween(Motion.SHORT)) },
+                        popExitTransition = { fadeOut(Motion.tween(Motion.SHORT)) },
+                    ) {
+                        screen<OnboardingRoute> {
+                            OnboardingScreen(
+                                container = container,
+                                onCreateCustom = { navController.navigate(CategoryEditorRoute()) },
+                                onFinished = {
+                                    if (navController.currentDestination?.hasRoute<OnboardingRoute>() == true) {
+                                        navController.navigate(TodayRoute) {
+                                            popUpTo(OnboardingRoute) { inclusive = true }
+                                        }
+                                    }
+                                },
+                            )
                         }
-                    },
-                )
-            }
-        },
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = startDestination,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding),
-            enterTransition = { fadeIn(Motion.tween(Motion.SHORT)) },
-            exitTransition = { fadeOut(Motion.tween(Motion.SHORT)) },
-            popEnterTransition = { fadeIn(Motion.tween(Motion.SHORT)) },
-            popExitTransition = { fadeOut(Motion.tween(Motion.SHORT)) },
-        ) {
-            composable<OnboardingRoute> {
-                OnboardingScreen(
-                    container = container,
-                    onCreateCustom = { navController.navigate(CategoryEditorRoute()) },
-                    onFinished = {
-                        if (navController.currentDestination?.hasRoute<OnboardingRoute>() == true) {
-                            navController.navigate(TodayRoute) {
-                                popUpTo(OnboardingRoute) { inclusive = true }
-                            }
+                        screen<TodayRoute> {
+                            TodayScreen(
+                                container = container,
+                                onOpenCheckIn = { day ->
+                                    navController.navigate(CheckInRoute(day.toEpochDay()))
+                                },
+                                onOpenCategories = {
+                                    navController.navigate(CategoriesRoute)
+                                },
+                                onOpenDay = { day ->
+                                    navController.navigate(DayRoute(day.toEpochDay()))
+                                },
+                                onNewNote = {
+                                    navController.navigate(NoteEditorRoute())
+                                },
+                                onNewLink = {
+                                    navController.navigate(LinkEditorRoute())
+                                },
+                                onOpenNote = { noteId ->
+                                    navController.navigate(NoteEditorRoute(id = noteId))
+                                },
+                                onEditLink = { linkId ->
+                                    navController.navigate(LinkEditorRoute(id = linkId))
+                                },
+                                onNewReminder = {
+                                    navController.navigate(ReminderEditorRoute())
+                                },
+                                onNewDate = {
+                                    navController.navigate(ImportantDateEditorRoute())
+                                },
+                                onOpenList = { listId ->
+                                    navController.navigate(ListDetailRoute(listId))
+                                },
+                                onOpenProgress = {
+                                    navController.navigate(ProgressRoute) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                            )
                         }
-                    },
-                )
-            }
-            composable<TodayRoute> {
-                TodayScreen(
-                    container = container,
-                    onOpenCheckIn = { day ->
-                        navController.navigate(CheckInRoute(day.toEpochDay()))
-                    },
-                    onOpenCategories = {
-                        navController.navigate(CategoriesRoute)
-                    },
-                    onOpenDay = { day ->
-                        navController.navigate(DayRoute(day.toEpochDay()))
-                    },
-                    onNewNote = {
-                        navController.navigate(NoteEditorRoute())
-                    },
-                    onNewLink = {
-                        navController.navigate(LinkEditorRoute())
-                    },
-                    onOpenNote = { noteId ->
-                        navController.navigate(NoteEditorRoute(id = noteId))
-                    },
-                    onEditLink = { linkId ->
-                        navController.navigate(LinkEditorRoute(id = linkId))
-                    },
-                    onNewReminder = {
-                        navController.navigate(ReminderEditorRoute())
-                    },
-                    onNewDate = {
-                        navController.navigate(ImportantDateEditorRoute())
-                    },
-                    onOpenList = { listId ->
-                        navController.navigate(ListDetailRoute(listId))
-                    },
-                    onOpenProgress = {
-                        navController.navigate(ProgressRoute) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
+                        screen<DaysRoute> {
+                            DaysScreen(
+                                container = container,
+                                onOpenDay = { day ->
+                                    navController.navigate(DayRoute(day.toEpochDay()))
+                                },
+                            )
                         }
-                    },
-                )
-            }
-            composable<DaysRoute> {
-                DaysScreen(
-                    container = container,
-                    onOpenDay = { day ->
-                        navController.navigate(DayRoute(day.toEpochDay()))
-                    },
-                )
-            }
-            composable<DayRoute> { entry ->
-                val route = entry.toRoute<DayRoute>()
-                val day = LocalDate.ofEpochDay(route.epochDay)
-                val vm: DayPageViewModel = viewModel(
-                    key = "day_${route.epochDay}",
-                    factory = object : ViewModelProvider.Factory {
-                        @Suppress("UNCHECKED_CAST")
-                        override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                            return DayPageViewModel(
-                                day = day,
-                                logicalDay = container.logicalDay,
-                                checkIns = container.checkIns,
-                                categories = container.categories,
-                            ) as T
+                        screen<DayRoute> { entry ->
+                            val route = entry.toRoute<DayRoute>()
+                            val day = LocalDate.ofEpochDay(route.epochDay)
+                            val vm: DayPageViewModel = viewModel(
+                                key = "day_${route.epochDay}",
+                                factory = object : ViewModelProvider.Factory {
+                                    @Suppress("UNCHECKED_CAST")
+                                    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                                        return DayPageViewModel(
+                                            day = day,
+                                            logicalDay = container.logicalDay,
+                                            checkIns = container.checkIns,
+                                            categories = container.categories,
+                                        ) as T
+                                    }
+                                },
+                            )
+                            DayPageScreen(
+                                viewModel = vm,
+                                onEditCheckIn = { target ->
+                                    navController.navigate(CheckInRoute(target.toEpochDay()))
+                                },
+                                onNavigateDay = { target ->
+                                    navController.navigate(DayRoute(target.toEpochDay())) {
+                                        popUpTo<DayRoute> { inclusive = true }
+                                    }
+                                },
+                                onBack = { navController.popBackStack() },
+                                extraSections = { sectionDay ->
+                                    BrainDaySections(
+                                        day = sectionDay,
+                                        container = container,
+                                        onOpenNote = { noteId ->
+                                            navController.navigate(NoteEditorRoute(id = noteId))
+                                        },
+                                        onOpenLink = { link ->
+                                            openUrlExternally(container.appContext, link.url)
+                                        },
+                                        onOpenPhoto = { fileName ->
+                                            navController.navigate(PhotoViewerRoute(fileName))
+                                        },
+                                        onAddNote = { d ->
+                                            navController.navigate(NoteEditorRoute(epochDay = d.toEpochDay()))
+                                        },
+                                        onAddLink = { d ->
+                                            navController.navigate(LinkEditorRoute(epochDay = d.toEpochDay()))
+                                        },
+                                        onEditLink = { linkId ->
+                                            navController.navigate(LinkEditorRoute(id = linkId))
+                                        },
+                                        onAddReminder = { d ->
+                                            navController.navigate(ReminderEditorRoute(epochDay = d.toEpochDay()))
+                                        },
+                                    )
+                                },
+                            )
                         }
-                    },
-                )
-                DayPageScreen(
-                    viewModel = vm,
-                    onEditCheckIn = { target ->
-                        navController.navigate(CheckInRoute(target.toEpochDay()))
-                    },
-                    onNavigateDay = { target ->
-                        navController.navigate(DayRoute(target.toEpochDay())) {
-                            popUpTo<DayRoute> { inclusive = true }
+                        screen<BrainRoute> {
+                            BrainScreen(
+                                container = container,
+                                onNewNote = { navController.navigate(NoteEditorRoute()) },
+                                onOpenNote = { noteId -> navController.navigate(NoteEditorRoute(id = noteId)) },
+                                onNewLink = { navController.navigate(LinkEditorRoute()) },
+                                onEditLink = { linkId -> navController.navigate(LinkEditorRoute(id = linkId)) },
+                                onNewReminder = { navController.navigate(ReminderEditorRoute()) },
+                                onEditReminder = { id -> navController.navigate(ReminderEditorRoute(id = id)) },
+                                onNewDate = { navController.navigate(ImportantDateEditorRoute()) },
+                                onEditDate = { id -> navController.navigate(ImportantDateEditorRoute(id = id)) },
+                                onOpenList = { id -> navController.navigate(ListDetailRoute(id)) },
+                            )
                         }
-                    },
-                    onBack = { navController.popBackStack() },
-                    extraSections = { sectionDay ->
-                        BrainDaySections(
-                            day = sectionDay,
-                            container = container,
-                            onOpenNote = { noteId ->
-                                navController.navigate(NoteEditorRoute(id = noteId))
-                            },
-                            onOpenLink = { link ->
-                                openUrlExternally(container.appContext, link.url)
-                            },
-                            onOpenPhoto = { fileName ->
-                                navController.navigate(PhotoViewerRoute(fileName))
-                            },
-                            onAddNote = { d ->
-                                navController.navigate(NoteEditorRoute(epochDay = d.toEpochDay()))
-                            },
-                            onAddLink = { d ->
-                                navController.navigate(LinkEditorRoute(epochDay = d.toEpochDay()))
-                            },
-                            onEditLink = { linkId ->
-                                navController.navigate(LinkEditorRoute(id = linkId))
-                            },
-                            onAddReminder = { d ->
-                                navController.navigate(ReminderEditorRoute(epochDay = d.toEpochDay()))
-                            },
-                        )
-                    },
-                )
-            }
-            composable<BrainRoute> {
-                BrainScreen(
-                    container = container,
-                    onNewNote = { navController.navigate(NoteEditorRoute()) },
-                    onOpenNote = { noteId -> navController.navigate(NoteEditorRoute(id = noteId)) },
-                    onNewLink = { navController.navigate(LinkEditorRoute()) },
-                    onEditLink = { linkId -> navController.navigate(LinkEditorRoute(id = linkId)) },
-                    onNewReminder = { navController.navigate(ReminderEditorRoute()) },
-                    onEditReminder = { id -> navController.navigate(ReminderEditorRoute(id = id)) },
-                    onNewDate = { navController.navigate(ImportantDateEditorRoute()) },
-                    onEditDate = { id -> navController.navigate(ImportantDateEditorRoute(id = id)) },
-                    onOpenList = { id -> navController.navigate(ListDetailRoute(id)) },
-                )
-            }
-            composable<ProgressRoute> {
-                ProgressScreen(container = container)
-            }
-            composable<SettingsRoute> {
-                SettingsScreen(
-                    container = container,
-                    onBack = null,
-                    onOpenCategories = { navController.navigate(CategoriesRoute) },
-                )
-            }
-            composable<CategoriesRoute> {
-                CategoriesScreen(
-                    container = container,
-                    onBack = { navController.popBackStack() },
-                    onCreateNew = { navController.navigate(CategoryEditorRoute()) },
-                    onEdit = { id -> navController.navigate(CategoryEditorRoute(id)) },
-                )
-            }
-            composable<CategoryEditorRoute> { entry ->
-                val route = entry.toRoute<CategoryEditorRoute>()
-                CategoryEditorScreen(
-                    id = route.id,
-                    container = container,
-                    onClose = { navController.popBackStack() },
-                )
-            }
-            composable<CheckInRoute> { entry ->
-                val route = entry.toRoute<CheckInRoute>()
-                CheckInScreen(
-                    day = LocalDate.ofEpochDay(route.epochDay),
-                    container = container,
-                    onClose = { navController.popBackStack() },
-                    onAddNote = {
-                        navController.navigate(NoteEditorRoute(epochDay = route.epochDay)) {
-                            popUpTo<CheckInRoute> { inclusive = true }
+                        screen<ProgressRoute> {
+                            ProgressScreen(container = container)
                         }
-                    },
-                )
-            }
-            composable<NoteEditorRoute> { entry ->
-                val route = entry.toRoute<NoteEditorRoute>()
-                NoteEditorScreen(
-                    id = route.id,
-                    epochDay = route.epochDay,
-                    container = container,
-                    onOpenPhoto = { fileName ->
-                        navController.navigate(PhotoViewerRoute(fileName))
-                    },
-                    onClose = { navController.popBackStack() },
-                )
-            }
-            composable<PhotoViewerRoute> { entry ->
-                val route = entry.toRoute<PhotoViewerRoute>()
-                PhotoViewerScreen(
-                    fileName = route.fileName,
-                    container = container,
-                    onClose = { navController.popBackStack() },
-                )
-            }
-            composable<LinkEditorRoute> { entry ->
-                val route = entry.toRoute<LinkEditorRoute>()
-                LinkEditorScreen(
-                    id = route.id,
-                    prefillText = route.prefillText,
-                    epochDay = route.epochDay,
-                    container = container,
-                    onClose = { navController.popBackStack() },
-                )
-            }
-            composable<ReminderEditorRoute> { entry ->
-                val route = entry.toRoute<ReminderEditorRoute>()
-                ReminderEditorScreen(
-                    id = route.id,
-                    epochDay = route.epochDay,
-                    container = container,
-                    onClose = { navController.popBackStack() },
-                )
-            }
-            composable<ImportantDateEditorRoute> { entry ->
-                val route = entry.toRoute<ImportantDateEditorRoute>()
-                ImportantDateEditorScreen(
-                    id = route.id,
-                    container = container,
-                    onClose = { navController.popBackStack() },
-                )
-            }
-            composable<ListDetailRoute> { entry ->
-                val route = entry.toRoute<ListDetailRoute>()
-                ListDetailScreen(
-                    listId = route.id,
-                    container = container,
-                    onClose = { navController.popBackStack() },
-                )
+                        screen<SettingsRoute> {
+                            SettingsScreen(
+                                container = container,
+                                onBack = null,
+                                onOpenCategories = { navController.navigate(CategoriesRoute) },
+                            )
+                        }
+                        screen<CategoriesRoute> {
+                            CategoriesScreen(
+                                container = container,
+                                onBack = { navController.popBackStack() },
+                                onCreateNew = { navController.navigate(CategoryEditorRoute()) },
+                                onEdit = { id -> navController.navigate(CategoryEditorRoute(id)) },
+                            )
+                        }
+                        screen<CategoryEditorRoute> { entry ->
+                            val route = entry.toRoute<CategoryEditorRoute>()
+                            CategoryEditorScreen(
+                                id = route.id,
+                                container = container,
+                                onClose = { navController.popBackStack() },
+                            )
+                        }
+                        screen<CheckInRoute> { entry ->
+                            val route = entry.toRoute<CheckInRoute>()
+                            CheckInScreen(
+                                day = LocalDate.ofEpochDay(route.epochDay),
+                                container = container,
+                                onClose = { navController.popBackStack() },
+                                onAddNote = {
+                                    navController.navigate(NoteEditorRoute(epochDay = route.epochDay)) {
+                                        popUpTo<CheckInRoute> { inclusive = true }
+                                    }
+                                },
+                            )
+                        }
+                        screen<NoteEditorRoute> { entry ->
+                            val route = entry.toRoute<NoteEditorRoute>()
+                            NoteEditorScreen(
+                                id = route.id,
+                                epochDay = route.epochDay,
+                                container = container,
+                                onOpenPhoto = { fileName ->
+                                    navController.navigate(PhotoViewerRoute(fileName))
+                                },
+                                onClose = { navController.popBackStack() },
+                            )
+                        }
+                        screen<PhotoViewerRoute>(fullWidth = true) { entry ->
+                            val route = entry.toRoute<PhotoViewerRoute>()
+                            PhotoViewerScreen(
+                                fileName = route.fileName,
+                                container = container,
+                                onClose = { navController.popBackStack() },
+                            )
+                        }
+                        screen<LinkEditorRoute> { entry ->
+                            val route = entry.toRoute<LinkEditorRoute>()
+                            LinkEditorScreen(
+                                id = route.id,
+                                prefillText = route.prefillText,
+                                epochDay = route.epochDay,
+                                container = container,
+                                onClose = { navController.popBackStack() },
+                            )
+                        }
+                        screen<ReminderEditorRoute> { entry ->
+                            val route = entry.toRoute<ReminderEditorRoute>()
+                            ReminderEditorScreen(
+                                id = route.id,
+                                epochDay = route.epochDay,
+                                container = container,
+                                onClose = { navController.popBackStack() },
+                            )
+                        }
+                        screen<ImportantDateEditorRoute> { entry ->
+                            val route = entry.toRoute<ImportantDateEditorRoute>()
+                            ImportantDateEditorScreen(
+                                id = route.id,
+                                container = container,
+                                onClose = { navController.popBackStack() },
+                            )
+                        }
+                        screen<ListDetailRoute> { entry ->
+                            val route = entry.toRoute<ListDetailRoute>()
+                            ListDetailScreen(
+                                listId = route.id,
+                                container = container,
+                                onClose = { navController.popBackStack() },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+/** Barra inferior só em telas estreitas e sem o teclado aberto. */
+internal fun shouldShowBottomBar(wide: Boolean, topLevelRoute: Boolean, imeVisible: Boolean): Boolean =
+    !wide && topLevelRoute && !imeVisible
+
+/** O trilho some nas mesmas rotas que escondem a barra, mas o teclado não o esconde (ele rola). */
+internal fun shouldShowRail(wide: Boolean, topLevelRoute: Boolean): Boolean = wide && topLevelRoute
+
+/** Bordas que o trilho já ocupa: barras do sistema e recorte de tela do lado dele. */
+@Composable
+private fun railInsets(sides: WindowInsetsSides = WindowInsetsSides.Start + WindowInsetsSides.Vertical): WindowInsets =
+    WindowInsets.systemBars.union(WindowInsets.displayCutout).only(sides)
+
+@Composable
+private fun OrganizerNavigationRail(
+    selectedTab: BottomTab,
+    onSelect: (BottomTab) -> Unit,
+) {
+    val colors = MaterialTheme.organizerColors
+    val pillWidth = 56.dp
+    // O fundo cobre o recuo inicial (recorte de câmera, barra lateral); os ícones ficam nos RAIL_WIDTH restantes.
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val startInset = railInsets(WindowInsetsSides.Start).let { insets ->
+        with(density) {
+            maxOf(insets.getLeft(density, layoutDirection), insets.getRight(density, layoutDirection)).toDp()
+        }
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .testTag("nav_rail")
+            .fillMaxHeight()
+            .width(RAIL_WIDTH + startInset),
+    ) {
+        Column(
+            modifier = Modifier
+                .windowInsetsPadding(railInsets())
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically),
+        ) {
+            BottomTab.entries.forEach { tab ->
+                val selected = tab == selectedTab
+                val labelColor = if (selected) colors.ink else colors.soft
+                val iconColor by animateColorAsState(
+                    targetValue = if (selected) contentColorOn(colors.highlight) else colors.soft,
+                    animationSpec = Motion.tween(Motion.MEDIUM),
+                    label = "railIcon",
+                )
+                val pillColor by animateColorAsState(
+                    targetValue = if (selected) colors.highlight else Color.Transparent,
+                    animationSpec = Motion.tween(Motion.MEDIUM),
+                    label = "railPill",
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .selectable(
+                            selected = selected,
+                            onClick = { onSelect(tab) },
+                            role = Role.Tab,
+                        )
+                        .padding(vertical = Space.s),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = pillWidth, height = 32.dp)
+                            .clip(CircleShape)
+                            .background(pillColor),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = null,
+                            tint = iconColor,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    NavigationLabel(text = stringResource(tab.labelRes), color = labelColor)
+                }
+            }
+        }
+    }
+}
+
+private val RAIL_WIDTH = 88.dp
+
+private const val NAV_LABEL_MAX_FONT_SCALE = 1.2f
+
+/**
+ * Rótulo de uma aba. A largura da aba não cresce com a fonte, então a escala para em
+ * NAV_LABEL_MAX_FONT_SCALE, igual para as cinco; as reticências cobrem o que ainda não couber.
+ * O leitor de tela continua lendo o nome inteiro.
+ */
+@Composable
+private fun NavigationLabel(text: String, color: Color) {
+    val density = LocalDensity.current
+    val capped = if (density.fontScale > NAV_LABEL_MAX_FONT_SCALE) {
+        Density(density.density, NAV_LABEL_MAX_FONT_SCALE)
+    } else {
+        density
+    }
+    CompositionLocalProvider(LocalDensity provides capped) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Moldura de cada rota: o limite de CONTENT_MAX_WIDTH e os recuos laterais valem por destino,
+ * não para o NavHost inteiro, então a transição entre uma nota e a foto não faz a nota saltar de largura.
+ * A foto (fullWidth) ocupa a tela toda, sem limite nem recuo.
+ */
+@Composable
+internal fun RouteFrame(fullWidth: Boolean, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (fullWidth) Modifier else Modifier.windowInsetsPadding(railInsets(WindowInsetsSides.Horizontal))),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .testTag("nav_content")
+                .fillMaxHeight()
+                .widthIn(max = if (fullWidth) Dp.Infinity else CONTENT_MAX_WIDTH)
+                .fillMaxWidth(),
+        ) {
+            content()
+        }
+    }
+}
+
+/** `composable` com a moldura da rota: único ponto onde o limite de largura é aplicado. */
+private inline fun <reified T : Any> NavGraphBuilder.screen(
+    fullWidth: Boolean = false,
+    noinline content: @Composable (NavBackStackEntry) -> Unit,
+) {
+    composable<T> { entry -> RouteFrame(fullWidth) { content(entry) } }
 }
 
 @Composable
@@ -527,6 +730,7 @@ private fun OrganizerBottomBar(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
+                .windowInsetsPadding(railInsets(WindowInsetsSides.Horizontal))
                 .navigationBarsPadding(),
         ) {
             val pillWidth = 56.dp
@@ -582,12 +786,7 @@ private fun OrganizerBottomBar(
                             modifier = Modifier.size(24.dp),
                         )
                     }
-                    Text(
-                        text = stringResource(tab.labelRes),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = labelColor,
-                        maxLines = 1,
-                    )
+                    NavigationLabel(text = stringResource(tab.labelRes), color = labelColor)
                 }
             }
             }

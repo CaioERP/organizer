@@ -7,12 +7,14 @@ import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.settings.SettingsRepository
+import com.personalorganizer.domain.model.Answer
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.domain.model.Frequency
 import com.personalorganizer.domain.model.GoalDirection
 import com.personalorganizer.domain.model.HabitRule
 import com.personalorganizer.domain.model.appJson
+import com.personalorganizer.domain.model.isAnswered
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -115,6 +117,72 @@ class CheckInRepositoryTest {
         assertTrue(answer.skipped)
         assertNull(answer.value)
         assertEquals(1, state.answeredCount)
+    }
+
+    @Test
+    fun clearAnswer_removesTheAnswerOfThatCategoryAndDayOnly() = runTest {
+        val settings = createSettings(backgroundScope)
+        val checkIns = CheckInRepository(db, logicalDay, categories, settings)
+        categories.activateFromCatalog(listOf("agua", "sono"))
+        val (agua, sono) = categories.observeAll().first()
+        val today = LocalDate.of(2026, 12, 19)
+        val yesterday = today.minusDays(1)
+        checkIns.answer(today, agua.id, AnswerValue.Number(7.0))
+        checkIns.answer(today, sono.id, AnswerValue.Number(8.0))
+        checkIns.answer(yesterday, agua.id, AnswerValue.Number(3.0))
+
+        checkIns.clearAnswer(today, agua.id)
+
+        val state = checkIns.observeDay(today).first()
+        assertNull(state.answers[agua.id])
+        assertEquals(AnswerValue.Number(8.0), state.answers[sono.id]?.value)
+        assertEquals(1, state.answeredCount)
+        assertEquals(AnswerValue.Number(3.0), checkIns.observeDay(yesterday).first().answers[agua.id]?.value)
+    }
+
+    @Test
+    fun clearAnswer_thenAnswerAgain_savesTheNewValue() = runTest {
+        val settings = createSettings(backgroundScope)
+        val checkIns = CheckInRepository(db, logicalDay, categories, settings)
+        categories.activateFromCatalog(listOf("agua"))
+        val agua = categories.observeAll().first().single()
+        val today = LocalDate.of(2026, 12, 19)
+
+        checkIns.answer(today, agua.id, AnswerValue.Number(7.0))
+        checkIns.clearAnswer(today, agua.id)
+        checkIns.answer(today, agua.id, AnswerValue.Number(9.0))
+
+        assertEquals(AnswerValue.Number(9.0), checkIns.observeDay(today).first().answers[agua.id]?.value)
+    }
+
+    @Test
+    fun clearAnswer_followsTheSameEditRuleAsAnswer() = runTest {
+        val settings = createSettings(backgroundScope)
+        val checkIns = CheckInRepository(db, logicalDay, categories, settings)
+        categories.activateFromCatalog(listOf("agua"))
+        val agua = categories.observeAll().first().single()
+        val oldDay = LocalDate.of(2026, 12, 10)
+
+        // Dia antigo ainda aberto para edição: o check-in foi concluído.
+        currentLocal = LocalDateTime.of(2026, 12, 10, 12, 0)
+        checkIns.answer(oldDay, agua.id, AnswerValue.Number(7.0))
+        currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
+        assertFailsWith<OutsideCheckInWindow> { checkIns.clearAnswer(oldDay, agua.id) }
+        assertEquals(AnswerValue.Number(7.0), checkIns.observeDay(oldDay).first().answers[agua.id]?.value)
+
+        currentLocal = LocalDateTime.of(2026, 12, 10, 12, 0)
+        checkIns.complete(oldDay)
+        currentLocal = LocalDateTime.of(2026, 12, 19, 12, 0)
+        checkIns.clearAnswer(oldDay, agua.id)
+        assertNull(checkIns.observeDay(oldDay).first().answers[agua.id])
+    }
+
+    @Test
+    fun answeredCount_usesTheSharedAnsweredCriterion() {
+        assertTrue(Answer(AnswerValue.Number(1.0), skipped = false).isAnswered())
+        assertTrue(Answer(null, skipped = true).isAnswered())
+        assertFalse(Answer(null, skipped = false).isAnswered())
+        assertFalse((null as Answer?).isAnswered())
     }
 
     @Test

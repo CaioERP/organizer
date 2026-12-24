@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -58,24 +63,44 @@ import com.personalorganizer.ui.theme.organizerColors
 @Composable
 fun NumberQuestion(
     categoryId: Long,
+    question: String,
     config: CategoryConfig.Number,
     currentValue: AnswerValue.Number?,
     onAnswer: (AnswerValue.Number) -> Unit,
+    onClear: () -> Unit,
     modifier: Modifier = Modifier,
     recentValues: List<Double> = emptyList(),
 ) {
-    var text by remember(categoryId) {
+    // Saveable: um número pela metade ("7,") não vai para o banco e se perderia ao bloquear o app.
+    var text by rememberSaveable(categoryId) {
         mutableStateOf(currentValue?.let { formatNumber(it.value) } ?: "")
     }
 
+    // Depois da primeira edição nesta pergunta, o texto local é a fonte da verdade: a emissão do banco
+    // chega com atraso e devolveria um valor antigo (digitar 75 rápido voltaria a 7).
+    var edited by rememberSaveable(categoryId) { mutableStateOf(false) }
+
     LaunchedEffect(categoryId, currentValue?.value) {
         val parsedCurrent = parseDecimalPtBr(text)
-        if (currentValue != null && parsedCurrent != currentValue.value) {
+        if (!edited && currentValue != null && parsedCurrent != currentValue.value) {
             text = formatNumber(currentValue.value)
         }
     }
 
+    // Região viva só para o que muda pelos botões; na digitação o leitor de tela já ecoa as teclas.
+    var announceValue by remember(categoryId) { mutableStateOf(false) }
+
+    // O leitor de tela fala a descrição no lugar do texto do campo, então ela leva também o valor.
+    val spokenValue = when {
+        text.isNotBlank() -> "$text ${config.unit}".trim()
+        config.unit.isNotBlank() -> stringResource(R.string.checkin_number_empty_unit, config.unit)
+        else -> stringResource(R.string.checkin_number_empty)
+    }
+    val fieldDescription = "$question $spokenValue"
+
     fun commit(value: Double) {
+        edited = true
+        announceValue = true
         text = formatNumber(value)
         onAnswer(AnswerValue.Number(value))
     }
@@ -132,10 +157,15 @@ fun NumberQuestion(
                 BasicTextField(
                     value = text,
                     onValueChange = { raw ->
+                        edited = true
+                        announceValue = false
                         text = raw
                         val parsed = parseDecimalPtBr(raw)
                         if (parsed != null) {
                             onAnswer(AnswerValue.Number(parsed))
+                        } else {
+                            // Campo vazio ou texto que não é número: nada de valor antigo gravado.
+                            onClear()
                         }
                     },
                     singleLine = true,
@@ -144,7 +174,11 @@ fun NumberQuestion(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
                         .width(IntrinsicSize.Min)
-                        .widthIn(min = 56.dp),
+                        .widthIn(min = 56.dp)
+                        .semantics {
+                            contentDescription = fieldDescription
+                            if (announceValue) liveRegion = LiveRegionMode.Polite
+                        },
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.Center) {
                             if (text.isEmpty()) {
@@ -218,7 +252,7 @@ private fun StepButton(
         size = 56.dp,
         tint = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier.border(
-            BorderStroke(1.5.dp, MaterialTheme.organizerColors.line),
+            BorderStroke(1.5.dp, MaterialTheme.organizerColors.outline),
             CircleShape,
         ),
     )
@@ -230,7 +264,7 @@ private fun NumberChip(label: String, filled: Boolean, onClick: () -> Unit) {
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = if (filled) colors.surfaceHigh else Color.Transparent,
-        border = if (filled) null else BorderStroke(1.dp, colors.line),
+        border = if (filled) null else BorderStroke(1.dp, colors.outline),
         modifier = Modifier
             .heightIn(min = 48.dp)
             .clickable(onClick = onClick),

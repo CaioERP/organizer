@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.categories
 
+import com.personalorganizer.ui.common.ScreenTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -113,10 +114,9 @@ fun CategoriesScreen(
                     contentDescription = stringResource(R.string.action_back),
                     onClick = onBack,
                 )
-                Text(
+                ScreenTitle(
                     text = stringResource(R.string.categories_title),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
                 )
             }
             Button(
@@ -217,7 +217,7 @@ private fun ActiveCategoryRow(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -329,7 +329,7 @@ private fun ArchivedCategoryRow(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

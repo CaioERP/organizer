@@ -1,7 +1,6 @@
 package com.personalorganizer.ui.lock
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +20,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -31,9 +29,9 @@ import com.personalorganizer.R
 import com.personalorganizer.ui.theme.Space
 
 /**
- * Camada opaca sobre o app. [onUnlock] é chamado quando a tela aparece (abre o prompt sozinho)
- * e quando o usuário toca em "Desbloquear" depois de cancelar. [onBack] trata o Voltar (manda a
- * task para trás) em vez de desempilhar as telas escondidas.
+ * Tela de bloqueio; o app em si fica fora da composição (ver [LockGate]). [onUnlock] é chamado quando a
+ * tela aparece (abre o prompt sozinho) e quando o usuário toca em "Desbloquear" depois de cancelar.
+ * [onBack] trata o Voltar mandando a task para trás, sem encerrar a Activity.
  */
 @Composable
 fun LockScreen(onUnlock: () -> Unit, onBack: () -> Unit) {
@@ -42,9 +40,7 @@ fun LockScreen(onUnlock: () -> Unit, onBack: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            // Engole os toques: o app embaixo continua composto, mas não recebe nada.
-            .pointerInput(Unit) {},
+            .background(MaterialTheme.colorScheme.background),
     ) {
         Column(
             modifier = Modifier
@@ -87,6 +83,3 @@ fun LockScreen(onUnlock: () -> Unit, onBack: () -> Unit) {
         }
     }
 }
-
-/** O deep link só chega ao [com.personalorganizer.ui.nav.AppNav] com o app descoberto; antes disso fica guardado. */
-fun <T : Any> deepLinkForNav(covered: Boolean, pending: T?): T? = if (covered) null else pending

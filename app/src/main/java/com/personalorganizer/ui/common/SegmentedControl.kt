@@ -39,7 +39,7 @@ fun <T> SegmentedControl(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
             .background(colors.surfaceHigh)
-            .border(1.dp, colors.line, MaterialTheme.shapes.small)
+            .border(1.dp, colors.outline, MaterialTheme.shapes.small)
             .padding(2.dp)
             .selectableGroup(),
     ) {

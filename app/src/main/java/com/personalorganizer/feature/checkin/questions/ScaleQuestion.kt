@@ -1,8 +1,10 @@
 package com.personalorganizer.feature.checkin.questions
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +41,9 @@ fun ScaleQuestion(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         for (level in 5 downTo 1) {
@@ -48,7 +52,11 @@ fun ScaleQuestion(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onAnswer(AnswerValue.Scale(level)) },
+                    .selectable(
+                        selected = selected,
+                        role = Role.RadioButton,
+                        onClick = { onAnswer(AnswerValue.Scale(level)) },
+                    ),
                 shape = MaterialTheme.shapes.medium,
                 color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                 border = BorderStroke(

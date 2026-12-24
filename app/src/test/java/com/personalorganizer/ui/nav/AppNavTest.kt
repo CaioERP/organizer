@@ -1,6 +1,17 @@
 package com.personalorganizer.ui.nav
 
+import com.personalorganizer.testing.waitForText
+import com.personalorganizer.testing.waitUntilIdle
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.performScrollTo
+import com.personalorganizer.ui.lock.LockGate
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -9,6 +20,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -20,6 +33,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -36,8 +52,25 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
+/**
+ * Repõe as configurações com atraso real (outra thread). O DataStore real também responde fora da thread de
+ * UI, então `waitForIdle()` não espera por ele: o app só desenha e consome o link depois da leitura.
+ */
+private class SlowSettingsDataStore(
+    private val delegate: DataStore<Preferences>,
+    private val delayMs: () -> Long,
+) : DataStore<Preferences> {
+    override val data: Flow<Preferences> = delegate.data.onEach {
+        withContext(Dispatchers.IO) { Thread.sleep(delayMs()) }
+    }
+
+    override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+        delegate.updateData(transform)
+}
+
 @RunWith(RobolectricTestRunner::class)
 class AppNavTest {
+    private var settingsDelayMs = 0L
     private val composeRule = createComposeRule()
     private val tempFolder = TemporaryFolder()
 
@@ -76,7 +109,7 @@ class AppNavTest {
             clock = clock,
             zone = { sp },
             db = db,
-            dataStore = dataStore,
+            dataStore = SlowSettingsDataStore(dataStore) { settingsDelayMs },
         )
     }
 
@@ -93,7 +126,7 @@ class AppNavTest {
                 AppNav(container = container)
             }
         }
-        composeRule.waitForIdle()
+        composeRule.waitForText("Dias")
         composeRule.onAllNodesWithText("Hoje").onFirst().assertIsDisplayed()
         composeRule.onNodeWithText("Dias").assertIsDisplayed()
         composeRule.onNodeWithText("Cérebro").assertIsDisplayed()
@@ -107,7 +140,7 @@ class AppNavTest {
                 AppNav(container = container)
             }
         }
-        composeRule.waitForIdle()
+        composeRule.waitForText("Vamos montar seu dia")
         composeRule.onNodeWithText("Dias").assertDoesNotExist()
         composeRule.onNodeWithText("Vamos montar seu dia").assertIsDisplayed()
     }
@@ -120,7 +153,7 @@ class AppNavTest {
                 AppNav(container = container)
             }
         }
-        composeRule.waitForIdle()
+        composeRule.waitForText("Dias")
         composeRule.onAllNodesWithText("Hoje").onFirst().assertIsDisplayed()
         composeRule.onNodeWithText("Vamos montar seu dia").assertDoesNotExist()
     }
@@ -142,7 +175,8 @@ class AppNavTest {
                 )
             }
         }
-        composeRule.waitForIdle()
+        composeRule.waitUntilIdle { consumed }
+        composeRule.waitForText("Concluir o dia")
         kotlin.test.assertTrue(consumed)
         composeRule.onNodeWithText("Concluir o dia").assertIsDisplayed()
     }
@@ -160,6 +194,28 @@ class AppNavTest {
                 )
             }
         }
+        composeRule.waitUntilIdle { consumed }
+        composeRule.waitForIdle()
+        kotlin.test.assertTrue(consumed)
+        composeRule.onNodeWithText("Vamos montar seu dia").assertIsDisplayed()
+        composeRule.onNodeWithText("Concluir o dia").assertDoesNotExist()
+    }
+
+    @Test
+    fun appNav_linkBeforeOnboarding_isIgnored_whenSettingsLoadSlowly() {
+        settingsDelayMs = 400
+        val today = LocalDate.of(2026, 12, 19)
+        var consumed = false
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(
+                    container = container,
+                    pendingDeepLink = AppDeepLink.CheckIn(today.toEpochDay()),
+                    onConsumeDeepLink = { consumed = true },
+                )
+            }
+        }
+        composeRule.waitUntilIdle { consumed }
         composeRule.waitForIdle()
         kotlin.test.assertTrue(consumed)
         composeRule.onNodeWithText("Vamos montar seu dia").assertIsDisplayed()
@@ -184,6 +240,7 @@ class AppNavTest {
                 )
             }
         }
+        composeRule.waitUntilIdle { consumed }
         composeRule.waitForIdle()
         kotlin.test.assertTrue(consumed)
         composeRule.onAllNodesWithText("Hoje").onFirst().assertIsDisplayed()
@@ -198,7 +255,7 @@ class AppNavTest {
                 AppNav(container = container)
             }
         }
-        composeRule.waitForIdle()
+        composeRule.waitForText("Dias")
         listOf("Hoje", "Dias", "Cérebro", "Progresso", "Ajustes").forEach {
             composeRule.onAllNodesWithText(it).onFirst().assertIsDisplayed()
         }
@@ -214,6 +271,8 @@ class AppNavTest {
 
     @Test
     fun appNav_saveLinkBeforeOnboarding_opensAfterOnboarding() {
+        // Leitura lenta de propósito: fixa o pior caso, em que o app ainda não desenhou nada no primeiro quadro.
+        settingsDelayMs = 400
         var consumed = false
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
@@ -224,15 +283,104 @@ class AppNavTest {
                 )
             }
         }
-        composeRule.waitForIdle()
+        composeRule.waitForText("Vamos montar seu dia")
         kotlin.test.assertFalse(consumed)
         composeRule.onNodeWithText("Vamos montar seu dia").assertIsDisplayed()
 
         runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
-        composeRule.waitUntil(timeoutMillis = 5_000) { consumed }
+        composeRule.waitUntilIdle { consumed }
         composeRule.waitForIdle()
 
         kotlin.test.assertTrue(consumed)
         composeRule.onAllNodesWithText("Salvar link").onFirst().assertIsDisplayed()
+    }
+
+    /** Mesmo arranjo da MainActivity: o link só existe para o AppNav enquanto ele está descoberto. */
+    @Composable
+    private fun GatedNav(covered: Boolean, link: AppDeepLink?, onConsume: () -> Unit) {
+        OrganizerTheme(ThemeMode.LIGHT) {
+            LockGate(covered = covered) {
+                AppNav(container = container, pendingDeepLink = link, onConsumeDeepLink = onConsume)
+            }
+        }
+    }
+
+    private fun openSettingsThenCategories() {
+        composeRule.waitForText("Dias")
+        composeRule.onNodeWithText("Ajustes").performClick()
+        composeRule.waitForText("Seu nome")
+        composeRule.onNodeWithText("Gerenciar categorias").performScrollTo().performClick()
+        composeRule.waitForText("Nova categoria")
+    }
+
+    @Test
+    fun lockGate_keepsCurrentScreenAndBackStack() {
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        var covered by mutableStateOf(false)
+        composeRule.setContent { GatedNav(covered, link = null, onConsume = {}) }
+        openSettingsThenCategories()
+
+        covered = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Nova categoria").assertDoesNotExist()
+
+        covered = false
+        composeRule.waitForText("Nova categoria")
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForText("Seu nome")
+    }
+
+    @Test
+    fun lockGate_keepsNavigationWhenStateIsRestoredWhileCovered() {
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        val restoration = StateRestorationTester(composeRule)
+        var startCovered = false
+        lateinit var covered: MutableState<Boolean>
+        restoration.setContent {
+            covered = remember { mutableStateOf(startCovered) }
+            GatedNav(covered.value, link = null, onConsume = {})
+        }
+        openSettingsThenCategories()
+
+        startCovered = true
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("Nova categoria").assertDoesNotExist()
+
+        covered.value = false
+        composeRule.waitForText("Nova categoria")
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForText("Seu nome")
+    }
+
+    @Test
+    fun lockGate_deliversLinkOnlyAfterUncovering() {
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        var covered by mutableStateOf(false)
+        var link by mutableStateOf<AppDeepLink?>(null)
+        var consumed = false
+        composeRule.setContent {
+            GatedNav(covered, link) {
+                consumed = true
+                link = null
+            }
+        }
+        openSettingsThenCategories()
+
+        covered = true
+        composeRule.waitForIdle()
+        link = AppDeepLink.SaveLink("https://example.com/artigo")
+        composeRule.waitForIdle()
+        kotlin.test.assertFalse(consumed)
+        composeRule.onNodeWithText("Salvar link").assertDoesNotExist()
+
+        covered = false
+        composeRule.waitForIdle()
+        composeRule.waitUntilIdle { consumed }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("Salvar link").onFirst().assertIsDisplayed()
+
+        // O link entrou por cima da pilha restaurada, não de uma nova.
+        composeRule.onNodeWithContentDescription("Fechar").performClick()
+        composeRule.waitForText("Nova categoria")
     }
 }

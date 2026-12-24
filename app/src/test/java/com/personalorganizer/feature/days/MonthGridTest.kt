@@ -1,14 +1,32 @@
 package com.personalorganizer.feature.days
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import com.personalorganizer.data.repo.CalendarDay
+import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.ui.theme.OrganizerTheme
 import com.personalorganizer.ui.theme.Palette
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
+@RunWith(RobolectricTestRunner::class)
 class MonthGridTest {
+    @get:Rule
+    val composeRule = createComposeRule()
     @Test
     fun monthCells_december2026_startsOnTuesday() {
         val cells = monthCells(YearMonth.of(2026, 12))
@@ -55,5 +73,167 @@ class MonthGridTest {
         assertEquals(DayBorderKind.PAUSED_DASHED, dayBorderKind(selected = false, paused = true, hasFill = false))
         assertEquals(DayBorderKind.EMPTY_OUTLINE, dayBorderKind(selected = false, paused = false, hasFill = false))
         assertEquals(DayBorderKind.NONE, dayBorderKind(selected = false, paused = false, hasFill = true))
+    }
+
+    @Test
+    fun dayBorderKind_checkInWithoutMoodUsesTheStrongerOutline() {
+        assertEquals(
+            DayBorderKind.CHECKIN_OUTLINE,
+            dayBorderKind(selected = false, paused = false, hasFill = false, checkInDone = true),
+        )
+        // Sem check-in o dia vazio mantém o contorno suave.
+        assertEquals(
+            DayBorderKind.EMPTY_OUTLINE,
+            dayBorderKind(selected = false, paused = false, hasFill = false, checkInDone = false),
+        )
+        // Com humor o preenchimento já basta.
+        assertEquals(
+            DayBorderKind.NONE,
+            dayBorderKind(selected = false, paused = false, hasFill = true, checkInDone = true),
+        )
+    }
+
+    @Test
+    fun dayBorderKind_selectionAndPauseKeepPriorityOverTheCheckInOutline() {
+        assertEquals(
+            DayBorderKind.SELECTED_SOLID,
+            dayBorderKind(selected = true, paused = false, hasFill = false, checkInDone = true),
+        )
+        assertEquals(
+            DayBorderKind.PAUSED_DASHED,
+            dayBorderKind(selected = false, paused = true, hasFill = false, checkInDone = true),
+        )
+        assertEquals(
+            DayBorderKind.SELECTED_PAUSED_DASHED,
+            dayBorderKind(selected = true, paused = true, hasFill = false, checkInDone = true),
+        )
+    }
+
+    @Test
+    fun calendarDayDescription_formatsAllStates() {
+        var fullDesc = ""
+        var emptyDesc = ""
+        var checkInOnlyDesc = ""
+        var futureEmptyDesc = ""
+        var futureMarkerDesc = ""
+
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                fullDesc = calendarDayDescription(
+                    date = LocalDate.of(2026, 12, 20),
+                    day = CalendarDay(
+                        date = LocalDate.of(2026, 12, 20),
+                        moodLevel = 4,
+                        checkInDone = true,
+                        allHabitsDone = true,
+                        paused = true,
+                        hasMarkers = true,
+                        isFuture = false,
+                    ),
+                    isToday = true,
+                )
+                emptyDesc = calendarDayDescription(
+                    date = LocalDate.of(2026, 12, 3),
+                    day = null,
+                    isToday = false,
+                )
+                checkInOnlyDesc = calendarDayDescription(
+                    date = LocalDate.of(2026, 12, 3),
+                    day = CalendarDay(
+                        date = LocalDate.of(2026, 12, 3),
+                        moodLevel = null,
+                        checkInDone = true,
+                        allHabitsDone = false,
+                        paused = false,
+                        hasMarkers = false,
+                        isFuture = false,
+                    ),
+                    isToday = false,
+                )
+                futureEmptyDesc = calendarDayDescription(
+                    date = LocalDate.of(2026, 12, 25),
+                    day = CalendarDay(
+                        date = LocalDate.of(2026, 12, 25),
+                        moodLevel = null,
+                        checkInDone = false,
+                        allHabitsDone = false,
+                        paused = false,
+                        hasMarkers = false,
+                        isFuture = true,
+                    ),
+                    isToday = false,
+                )
+                futureMarkerDesc = calendarDayDescription(
+                    date = LocalDate.of(2026, 12, 25),
+                    day = CalendarDay(
+                        date = LocalDate.of(2026, 12, 25),
+                        moodLevel = null,
+                        checkInDone = false,
+                        allHabitsDone = false,
+                        paused = false,
+                        hasMarkers = true,
+                        isFuture = true,
+                    ),
+                    isToday = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "20 de dezembro, hoje, humor Bem, todos os hábitos, pausa, tem lembrete ou data",
+            fullDesc,
+        )
+        assertEquals("3 de dezembro, sem registro", emptyDesc)
+        assertEquals("3 de dezembro, check-in feito", checkInOnlyDesc)
+        assertEquals("25 de dezembro", futureEmptyDesc)
+        assertEquals("25 de dezembro, tem lembrete ou data", futureMarkerDesc)
+    }
+
+    @Test
+    fun calendarDayCell_exposesRoleButtonSelectedAndNoDuplicateNumber() {
+        val month = YearMonth.of(2026, 12)
+        val today = LocalDate.of(2026, 12, 20)
+        val selected = LocalDate.of(2026, 12, 10)
+        val days = (1..month.lengthOfMonth()).map { d ->
+            val date = month.atDay(d)
+            CalendarDay(
+                date = date,
+                moodLevel = if (date == today) 4 else null,
+                checkInDone = date == today,
+                allHabitsDone = false,
+                paused = false,
+                hasMarkers = false,
+                isFuture = date.isAfter(today),
+            )
+        }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                MonthGrid(
+                    month = month,
+                    days = days,
+                    today = today,
+                    selected = selected,
+                    onDayClick = {},
+                )
+            }
+        }
+
+        val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+        composeRule.onNodeWithContentDescription("10 de dezembro, sem registro")
+            .assert(isButton)
+            .assertIsSelected()
+        composeRule.onNodeWithContentDescription("11 de dezembro, sem registro")
+            .assert(isButton)
+            .assertIsNotSelected()
+        composeRule.onNodeWithContentDescription("20 de dezembro, hoje, humor Bem")
+            .assert(isButton)
+
+        composeRule.onNodeWithText("10").assertDoesNotExist()
+        composeRule.onNodeWithText("20").assertDoesNotExist()
+
+        listOf("domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado").forEach { name ->
+            composeRule.onNodeWithContentDescription(name).assertExists()
+        }
     }
 }

@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.brain.reminders
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.BorderStroke
@@ -24,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -54,6 +54,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.personalorganizer.ui.common.OrganizerOutlinedButton
 import com.personalorganizer.ui.theme.Space
 
 private val EDITOR_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("pt-BR"))
@@ -83,7 +84,7 @@ fun ReminderEditorScreen(
     )
     val state by vm.state.collectAsState()
     val context = LocalContext.current
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = Modifier.imePadding(),
@@ -159,7 +160,7 @@ fun ReminderEditorScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
-                OutlinedButton(
+                OrganizerOutlinedButton(
                     onClick = {
                         DatePickerDialog(
                             context,
@@ -173,7 +174,7 @@ fun ReminderEditorScreen(
                 ) {
                     Text(state.date.format(EDITOR_DATE_FMT))
                 }
-                OutlinedButton(
+                OrganizerOutlinedButton(
                     onClick = {
                         val base = state.time ?: LocalTime.of(9, 0)
                         TimePickerDialog(

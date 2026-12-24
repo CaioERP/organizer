@@ -1,14 +1,20 @@
 package com.personalorganizer.feature.progress
 
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.CategoryConfig
@@ -89,6 +95,30 @@ class ProgressScreenTest {
     }
 
     @Test
+    fun moodCalendar_futureDayCellHasNoSemantics_butTodayDoes() {
+        val state = ProgressUiState(
+            today = today,
+            checkIn = Streak(current = 1, best = 1, unit = StreakUnit.DAYS),
+            moodStrip = List(35) { 4 },
+            habits = emptyList(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ProgressContent(state = state)
+            }
+        }
+        fun describedAs(prefix: String) = SemanticsMatcher("descrição começa com \"$prefix\"") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription)
+                ?.any { it.startsWith(prefix) } == true
+        }
+        // 22/12/2026 é terça (hoje); a grade termina no sábado seguinte, então 26/12 é futuro e mudo.
+        composeRule.onAllNodes(describedAs("26 de dezembro")).assertCountEquals(0)
+        composeRule.onAllNodes(describedAs("22 de dezembro")).assertCountEquals(1)
+        // O espaço e a tag continuam: o layout da grade não muda.
+        composeRule.onAllNodesWithTag("mood_cell").assertCountEquals(35)
+    }
+
+    @Test
     fun habitRow_usesCategoryDotOnly() {
         val state = ProgressUiState(
             today = today,
@@ -153,5 +183,39 @@ class ProgressScreenTest {
         }
         composeRule.onNodeWithText("🏃 Exercício").assertIsDisplayed()
         composeRule.onNodeWithText("2 de 3 na semana").assertIsDisplayed()
+    }
+
+    @Test
+    fun moodCalendar_showsWeekdaysLegendAndDayDescription() {
+        val state = ProgressUiState(
+            today = today,
+            checkIn = Streak(current = 1, best = 1, unit = StreakUnit.DAYS),
+            moodStrip = List(35) { 4 },
+            habits = emptyList(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ProgressContent(state = state)
+            }
+        }
+        listOf("domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado").forEach { name ->
+            composeRule.onNodeWithContentDescription(name).assertExists()
+        }
+        listOf("Péssimo", "Ruim", "Normal", "Bem", "Ótimo", "Sem registro").forEach { label ->
+            composeRule.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+        }
+        composeRule.onNodeWithContentDescription("20 de dezembro, humor Bem").assertExists()
+    }
+
+    @Test
+    fun screenTitleIsAHeading() {
+        val state = ProgressUiState(
+            today = today,
+            checkIn = Streak(current = 1, best = 1, unit = StreakUnit.DAYS),
+            moodStrip = emptyList(),
+            habits = emptyList(),
+        )
+        composeRule.setContent { OrganizerTheme(ThemeMode.LIGHT) { ProgressContent(state = state) } }
+        composeRule.onNode(hasText("Progresso") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
     }
 }

@@ -17,7 +17,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -27,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
+import com.personalorganizer.ui.common.OrganizerOutlinedButton
 import com.personalorganizer.ui.common.StreakCountText
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.OrganizerTextStyles
@@ -108,10 +108,9 @@ fun CheckInDoneContent(
             }
         }
 
-        OutlinedButton(
+        OrganizerOutlinedButton(
             onClick = onAddNote,
             modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = MaterialTheme.shapes.medium,
         ) {
             Text(
                 text = stringResource(R.string.checkin_done_add_note),

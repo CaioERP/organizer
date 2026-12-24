@@ -1,5 +1,7 @@
 package com.personalorganizer.feature.today
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.personalorganizer.ui.common.ScreenTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -28,10 +31,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +83,8 @@ import com.personalorganizer.feature.update.UpdateSheet
 import com.personalorganizer.ui.common.SectionTitle
 import com.personalorganizer.ui.common.StreakCountText
 import com.personalorganizer.ui.common.alignCheckboxToMargin
+import com.personalorganizer.ui.common.rememberUndoAnnouncer
+import com.personalorganizer.ui.common.rememberUndoWindow
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.contentColorOn
 import com.personalorganizer.ui.theme.isDarkTheme
@@ -125,6 +134,7 @@ fun TodayScreen(
                     debts = container.debts,
                     reminderScheduler = container.reminders,
                     dayOverview = container.dayOverview,
+                    appScope = container.appScope,
                 ) as T
             }
         },
@@ -132,17 +142,30 @@ fun TodayScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         vm.refreshToday()
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        vm.flushPending()
+    }
+    // Se a tela sai de cena (troca de aba), o snackbar morre junto: grava o que esperava por ele.
+    DisposableEffect(vm) {
+        onDispose { vm.flushPending() }
+    }
+    val undoWindow = rememberUndoWindow()
     val state by vm.state.collectAsState()
     val settings by container.settings.settings.collectAsState(initial = null)
     val availableUpdate by container.updates.available.collectAsState()
-    var showUpdateSheet by remember { mutableStateOf(false) }
+    var showUpdateSheet by rememberSaveable { mutableStateOf(false) }
+    // Depois da morte do processo a atualização ainda não foi checada: sem ela a folha não pode ficar armada,
+    // senão abriria sozinha quando a checagem terminar.
+    LaunchedEffect(availableUpdate == null) {
+        if (availableUpdate == null) showUpdateSheet = false
+    }
     val allTags by container.tags.observeAll().collectAsState(initial = emptyList())
     val openDebts by container.debts.observeOpen().collectAsState(initial = emptyList())
-    var showQuickCapture by remember { mutableStateOf(false) }
-    var showTaskSheet by remember { mutableStateOf(false) }
-    var showListDialog by remember { mutableStateOf(false) }
-    var showWatchSheet by remember { mutableStateOf(false) }
-    var showDebtSheet by remember { mutableStateOf(false) }
+    var showQuickCapture by rememberSaveable { mutableStateOf(false) }
+    var showTaskSheet by rememberSaveable { mutableStateOf(false) }
+    var showListDialog by rememberSaveable { mutableStateOf(false) }
+    var showWatchSheet by rememberSaveable { mutableStateOf(false) }
+    var showDebtSheet by rememberSaveable { mutableStateOf(false) }
 
     TodayContent(
         state = state,
@@ -157,7 +180,8 @@ fun TodayScreen(
         onOpenNote = onOpenNote,
         onOpenLink = { link -> openUrlExternally(container.appContext, link.url) },
         onEditLink = onEditLink,
-        onMarkReminderDone = vm::markReminderDone,
+        onMarkReminderDone = { id, due -> vm.markReminderDoneWithUndo(id, due, undoWindow()) },
+        onUndoReminder = { vm.undoPending() },
         onOpenProgress = onOpenProgress,
     )
 
@@ -246,11 +270,14 @@ fun TodayContent(
     onOpenNote: (Long) -> Unit = {},
     onOpenLink: (Link) -> Unit = {},
     onEditLink: (Long) -> Unit = {},
-    onMarkReminderDone: (Long) -> Unit = {},
+    onMarkReminderDone: (id: Long, dueEpochDay: Long) -> Unit = { _, _ -> },
     availableUpdateVersion: String? = null,
     onSeeUpdateNotes: () -> Unit = {},
     onOpenProgress: () -> Unit = {},
+    onUndoReminder: () -> Unit = {},
 ) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val undoAnnouncer = rememberUndoAnnouncer(snackbarHostState)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -269,14 +296,13 @@ fun TodayContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Text(
+        ScreenTitle(
             text = if (userName != null) {
                 stringResource(R.string.today_greeting, userName)
             } else {
                 stringResource(R.string.today_title)
             },
             style = MaterialTheme.typography.displayMedium,
-            color = MaterialTheme.colorScheme.onBackground,
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -321,19 +347,22 @@ fun TodayContent(
             }
         }
 
-        val week = state.week
-        if (week != null) {
-            Spacer(modifier = Modifier.height(Space.xxl))
-            WeekSummarySection(week = week)
-        }
-
         if (state.dueReminders.isNotEmpty() || state.upcomingDates.isNotEmpty()) {
             Spacer(modifier = Modifier.height(Space.xxl))
             ForTodaySection(
                 dueReminders = state.dueReminders,
                 upcomingDates = state.upcomingDates,
-                onMarkReminderDone = onMarkReminderDone,
+                onMarkReminderDone = { id, dueEpochDay ->
+                    onMarkReminderDone(id, dueEpochDay)
+                    undoAnnouncer.announce(R.string.swipe_reminder_done_message, onUndoReminder)
+                },
             )
+        }
+
+        val week = state.week
+        if (week != null) {
+            Spacer(modifier = Modifier.height(Space.xxl))
+            WeekSummarySection(week = week)
         }
 
         if (state.streaks.checkIn.current > 0) {
@@ -378,11 +407,18 @@ fun TodayContent(
                     onEditLink = onEditLink,
                 )
                 if (idx < state.savedToday.lastIndex) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = Space.l, end = Space.l, bottom = 84.dp),
+        )
 
         if (onQuickAdd != null) {
             QuickAddFab(
@@ -437,22 +473,32 @@ private fun WeekSummarySection(week: WeekSummary) {
 private fun ForTodaySection(
     dueReminders: List<DueReminder>,
     upcomingDates: List<UpcomingDate>,
-    onMarkReminderDone: (Long) -> Unit,
+    onMarkReminderDone: (id: Long, dueEpochDay: Long) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         SectionTitle(text = stringResource(R.string.today_for_today))
         dueReminders.forEach { rem ->
+            // A linha inteira é o alvo de toque (checkbox com o texto), não só a caixinha.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .alignCheckboxToMargin(),
+                    .alignCheckboxToMargin()
+                    .toggleable(
+                        value = false,
+                        role = Role.Checkbox,
+                        onValueChange = { if (it) onMarkReminderDone(rem.id, rem.due.toEpochDay()) },
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(
-                    checked = false,
-                    onCheckedChange = { if (it) onMarkReminderDone(rem.id) },
-                )
+                // Sem onCheckedChange o Checkbox perde a área de 48 dp; o Box mantém o recuo de alignCheckboxToMargin.
+                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Checkbox(
+                        checked = false,
+                        onCheckedChange = null,
+                        modifier = Modifier.testTag("reminder_checkbox"),
+                    )
+                }
                 Text(
                     text = rem.title,
                     style = MaterialTheme.typography.bodyLarge,
@@ -759,7 +805,7 @@ private fun MissedDayCard(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

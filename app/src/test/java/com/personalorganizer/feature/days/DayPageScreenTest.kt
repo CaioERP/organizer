@@ -5,6 +5,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import com.personalorganizer.domain.model.Answer
+import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.domain.model.Frequency
@@ -178,5 +180,72 @@ class DayPageScreenTest {
         composeRule.onNodeWithContentDescription("Mais opções").performClick()
         composeRule.onNodeWithText("Pausar este dia").assertIsDisplayed().performClick()
         assertEquals(true, paused)
+    }
+
+    private fun yesNoCategory(id: Long) = Category(
+        id = id,
+        catalogKey = null,
+        name = "Água $id",
+        emoji = "",
+        colorIndex = 1,
+        prompt = "Bebeu água?",
+        config = CategoryConfig.YesNo,
+        frequency = Frequency.Daily,
+        sortOrder = id.toInt(),
+        createdDay = LocalDate.of(2026, 12, 1),
+        archivedRanges = emptyList(),
+    )
+
+    private fun showCheckInButton(rows: List<Pair<Category, Answer?>>, completed: Boolean) {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                DayPageContent(
+                    state = DayPageUiState(
+                        day = LocalDate.of(2026, 12, 17),
+                        rows = rows,
+                        completed = completed,
+                        paused = false,
+                        canEdit = true,
+                        canPause = true,
+                        isFuture = false,
+                    ),
+                    onEditCheckIn = {},
+                    onNavigateDay = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+    }
+
+    @Test
+    fun checkInWithSomeAnswers_offersContinueInsteadOfAnswer() {
+        showCheckInButton(
+            rows = listOf(
+                yesNoCategory(1) to Answer(AnswerValue.YesNo(true), skipped = false),
+                yesNoCategory(2) to null,
+            ),
+            completed = false,
+        )
+        composeRule.onNodeWithText("Continuar").assertIsDisplayed()
+        composeRule.onNodeWithText("Responder").assertDoesNotExist()
+    }
+
+    @Test
+    fun checkInWithoutAnswers_offersAnswer() {
+        showCheckInButton(
+            rows = listOf(yesNoCategory(1) to null, yesNoCategory(2) to null),
+            completed = false,
+        )
+        composeRule.onNodeWithText("Responder").assertIsDisplayed()
+        composeRule.onNodeWithText("Continuar").assertDoesNotExist()
+    }
+
+    @Test
+    fun completedCheckIn_offersEdit() {
+        showCheckInButton(
+            rows = listOf(yesNoCategory(1) to Answer(AnswerValue.YesNo(true), skipped = false)),
+            completed = true,
+        )
+        composeRule.onNodeWithText("Editar").assertIsDisplayed()
     }
 }

@@ -1,5 +1,9 @@
 package com.personalorganizer.feature.checkin
 
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import com.personalorganizer.ui.common.ScreenTitle
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,6 +53,7 @@ import com.personalorganizer.data.catalog.Catalog
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.CategoryConfig
+import com.personalorganizer.domain.model.isAnswered
 import com.personalorganizer.feature.checkin.questions.ChoiceQuestion
 import com.personalorganizer.feature.checkin.questions.NumberQuestion
 import com.personalorganizer.feature.checkin.questions.ScaleQuestion
@@ -88,6 +93,7 @@ fun CheckInScreen(
         CheckInContent(
             state = state,
             onAnswer = vm::answer,
+            onClearAnswer = vm::clearAnswer,
             onSkip = vm::skip,
             onNext = vm::next,
             onBack = vm::back,
@@ -100,7 +106,8 @@ fun CheckInScreen(
 @Composable
 fun CheckInContent(
     state: CheckInUiState,
-    onAnswer: (AnswerValue) -> Unit,
+    onAnswer: (Long, AnswerValue) -> Unit,
+    onClearAnswer: (Long) -> Unit,
     onSkip: () -> Unit,
     onNext: () -> Unit,
     onBack: () -> Unit,
@@ -111,6 +118,8 @@ fun CheckInContent(
     val total = state.questions.size
     val isLast = total > 0 && state.index == total - 1
     val confirmHaptic = rememberConfirmHaptic()
+
+    BackHandler(enabled = state.index > 0, onBack = onBack)
 
     Column(
         modifier = Modifier
@@ -183,7 +192,7 @@ fun CheckInContent(
         ) { stepIndex ->
             val step = state.questions.getOrNull(stepIndex)
             if (step != null) {
-                CheckInStep(category = step, state = state, onAnswer = onAnswer)
+                CheckInStep(category = step, state = state, onAnswer = onAnswer, onClearAnswer = onClearAnswer)
             }
         }
 
@@ -200,7 +209,7 @@ fun CheckInContent(
                     .weight(1f)
                     .height(56.dp),
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.5.dp, MaterialTheme.organizerColors.line),
+                border = BorderStroke(1.5.dp, MaterialTheme.organizerColors.outline),
             ) {
                 Text(
                     text = stringResource(R.string.checkin_skip),
@@ -232,6 +241,7 @@ fun CheckInContent(
             } else if (category.config !is CategoryConfig.Scale) {
                 Button(
                     onClick = onNext,
+                    enabled = state.answers[category.id].isAnswered(),
                     modifier = Modifier
                         .weight(2f)
                         .height(56.dp),
@@ -255,8 +265,14 @@ fun CheckInContent(
 private fun CheckInStep(
     category: Category,
     state: CheckInUiState,
-    onAnswer: (AnswerValue) -> Unit,
+    onAnswer: (Long, AnswerValue) -> Unit,
+    onClearAnswer: (Long) -> Unit,
 ) {
+    // Presos à pergunta desta página: durante a animação a que está saindo ainda pode emitir eventos,
+    // e eles não podem cair na pergunta seguinte.
+    val answerThis: (AnswerValue) -> Unit = { onAnswer(category.id, it) }
+    val clearThis: () -> Unit = { onClearAnswer(category.id) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -266,10 +282,10 @@ private fun CheckInStep(
                 Text(text = category.emoji, fontSize = 32.sp)
                 Spacer(modifier = Modifier.height(Space.s))
             }
-            Text(
+            ScreenTitle(
                 text = category.prompt,
                 style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             Spacer(modifier = Modifier.height(Space.xl))
 
@@ -280,39 +296,41 @@ private fun CheckInStep(
             when (val config = category.config) {
                 CategoryConfig.YesNo -> YesNoQuestion(
                     currentValue = value as? AnswerValue.YesNo,
-                    onAnswer = onAnswer,
+                    onAnswer = answerThis,
                     categoryId = category.id,
                     noteLabel = Catalog.noteLabelFor(category.catalogKey),
                 )
                 is CategoryConfig.Number -> NumberQuestion(
                     categoryId = category.id,
+                    question = category.prompt,
                     config = config,
                     currentValue = value as? AnswerValue.Number,
-                    onAnswer = onAnswer,
+                    onAnswer = answerThis,
+                    onClear = clearThis,
                     recentValues = state.recentNumbers[category.id].orEmpty(),
                 )
                 is CategoryConfig.Scale -> ScaleQuestion(
                     config = config,
                     currentValue = value as? AnswerValue.Scale,
-                    onAnswer = onAnswer,
+                    onAnswer = answerThis,
                 )
                 is CategoryConfig.Text -> TextQuestion(
                     categoryId = category.id,
                     config = config,
                     currentValue = value as? AnswerValue.Text,
-                    onAnswer = onAnswer,
+                    onAnswer = answerThis,
                 )
                 is CategoryConfig.Choice -> ChoiceQuestion(
                     config = config,
                     accentColor = accent,
                     currentValue = value as? AnswerValue.Choice,
-                    onAnswer = onAnswer,
+                    onAnswer = answerThis,
                 )
                 is CategoryConfig.YesDetail -> YesDetailQuestion(
                     config = config,
                     accentColor = accent,
                     currentValue = value as? AnswerValue.YesDetail,
-                    onAnswer = onAnswer,
+                    onAnswer = answerThis,
                 )
             }
     }

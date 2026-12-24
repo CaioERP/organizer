@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.brain.links
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -80,7 +81,7 @@ fun LinkEditorScreen(
     )
     val state by vm.state.collectAsState()
     var menuExpanded by remember { mutableStateOf(false) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     val closeCd = stringResource(R.string.checkin_close)
     val menuCd = stringResource(R.string.today_menu_cd)
 

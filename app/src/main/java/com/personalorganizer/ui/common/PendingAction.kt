@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Tempo que o snackbar de Desfazer fica na tela. */
+/** Tempo mínimo do "Desfazer"; o sistema de acessibilidade pode pedir mais (ver rememberUndoWindow). */
 const val UNDO_WINDOW_MS = 5_000L
 
 private const val TAG = "PendingAction"
@@ -21,14 +21,15 @@ private const val TAG = "PendingAction"
 /**
  * Fila de uma única ação adiada, que sustenta o "Desfazer" dos gestos de deslizar.
  *
- * A UI esconde a linha na hora ([hidden]) e a ação só é gravada depois de [delayMs]. Se outra ação
- * chega antes, a anterior é gravada imediatamente e o Desfazer passa a valer só para a nova. A
+ * A UI esconde a linha na hora ([hidden]) e a ação só é gravada depois do prazo passado em [submit]
+ * ([delayMs] se não for informado) mais a folga [graceMs]. Se outra ação chega antes, a anterior é gravada imediatamente e o Desfazer passa a valer só para a nova. A
  * gravação roda em [NonCancellable]: cancelar o temporizador (Desfazer) é a única forma de não gravar.
  * Uma gravação que falha é registrada em [onError] e não derruba o app.
  */
 class PendingActionQueue(
     private val scope: CoroutineScope,
     private val delayMs: Long = UNDO_WINDOW_MS,
+    private val graceMs: Long = 0L,
     private val onError: (Throwable) -> Unit = { Log.e(TAG, "Falha ao gravar a ação pendente", it) },
 ) {
     private class Pending(val key: String, val commit: suspend () -> Unit) {
@@ -45,9 +46,15 @@ class PendingActionQueue(
     /** Chaves que a UI deve esconder enquanto a ação está pendente ou sendo gravada. */
     val hidden: StateFlow<Set<String>> = _hidden.asStateFlow()
 
-    fun submit(key: String, commit: suspend () -> Unit) {
+    /**
+     * Agenda [commit] para depois do prazo do Desfazer. Se [key] já está escondida (pendente ou sendo
+     * gravada), a chamada é ignorada: um toque duplo mantém a ação e o prazo originais, em vez de
+     * gravar a primeira na hora e deixar a segunda pendente.
+     */
+    fun submit(key: String, windowMs: Long = delayMs, commit: suspend () -> Unit) {
         val next = Pending(key, commit)
         val previous = synchronized(lock) {
+            if (key in hiddenKeys) return
             val old = pending
             pending = next
             hiddenKeys += key
@@ -60,7 +67,8 @@ class PendingActionQueue(
             scope.launch(start = CoroutineStart.UNDISPATCHED) { run(previous) }
         }
         next.timer = scope.launch {
-            delay(delayMs)
+            // Long.MAX_VALUE (sem prazo) não pode estourar para negativo ao somar a folga.
+            delay(if (windowMs > Long.MAX_VALUE - graceMs) Long.MAX_VALUE else windowMs + graceMs)
             val mine = synchronized(lock) {
                 if (pending === next) {
                     pending = null

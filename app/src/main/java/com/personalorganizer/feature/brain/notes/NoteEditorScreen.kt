@@ -113,7 +113,7 @@ fun NoteEditorScreen(
     }
 
     var menuExpanded by remember { mutableStateOf(false) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     val closeCd = stringResource(R.string.checkin_close)
     val menuCd = stringResource(R.string.today_menu_cd)
     val removePhotoCd = stringResource(R.string.note_remove_photo_cd)

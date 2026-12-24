@@ -1,13 +1,13 @@
 package com.personalorganizer.feature.days
 
+import com.personalorganizer.ui.common.ScreenTitle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,11 +30,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,7 +84,6 @@ fun DaysScreen(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DaysContent(
     state: DaysUiState,
@@ -113,10 +113,11 @@ fun DaysContent(
                 contentDescription = prevCd,
                 onClick = onPreviousMonth,
             )
-            Text(
+            ScreenTitle(
                 text = formatMonthYear(state.month),
                 style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
+                // Anuncia o mês novo ao trocar pelas setas, que continuam com o foco.
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             OrganizerIconButton(
                 icon = OrganizerIcons.Next,
@@ -137,19 +138,11 @@ fun DaysContent(
 
         Spacer(modifier = Modifier.height(Space.l))
 
-        val moodColors = MaterialTheme.organizerColors.mood
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Space.m),
-            verticalArrangement = Arrangement.spacedBy(Space.s),
-        ) {
-            LegendSwatch(color = moodColors[0], label = stringResource(R.string.days_legend_terrible))
-            LegendSwatch(color = moodColors[1], label = stringResource(R.string.days_legend_bad))
-            LegendSwatch(color = moodColors[2], label = stringResource(R.string.days_legend_normal))
-            LegendSwatch(color = moodColors[3], label = stringResource(R.string.days_legend_good))
-            LegendSwatch(color = moodColors[4], label = stringResource(R.string.days_legend_great))
+        MoodLegend {
+            LegendCheckInWithoutMood(label = stringResource(R.string.days_legend_checkin_no_mood))
             LegendDot(label = stringResource(R.string.days_legend_all_habits))
             LegendPause(label = stringResource(R.string.days_legend_pause))
+            LegendMarker(label = stringResource(R.string.days_legend_marker))
         }
 
         state.summary?.let { summary ->
@@ -159,8 +152,9 @@ fun DaysContent(
     }
 }
 
+/** Mesmo desenho do dia com check-in sem humor no calendário: `surfaceHigh` com contorno `outline`. */
 @Composable
-private fun LegendSwatch(color: Color, label: String) {
+private fun LegendCheckInWithoutMood(label: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.xs),
@@ -169,7 +163,8 @@ private fun LegendSwatch(color: Color, label: String) {
             modifier = Modifier
                 .size(12.dp)
                 .clip(MaterialTheme.shapes.small)
-                .background(color),
+                .background(MaterialTheme.organizerColors.surfaceHigh)
+                .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small),
         )
         Text(
             text = label,
@@ -219,6 +214,33 @@ private fun LegendPause(label: String) {
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 3f), 0f),
                 ),
             )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun LegendMarker(label: String) {
+    val fillColor = MaterialTheme.colorScheme.onBackground
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        Canvas(modifier = Modifier.size(8.dp)) {
+            val halfW = size.width / 2f
+            val halfH = size.height / 2f
+            val diamond = Path().apply {
+                moveTo(halfW, 0f)
+                lineTo(size.width, halfH)
+                lineTo(halfW, size.height)
+                lineTo(0f, halfH)
+                close()
+            }
+            drawPath(diamond, color = fillColor)
         }
         Text(
             text = label,

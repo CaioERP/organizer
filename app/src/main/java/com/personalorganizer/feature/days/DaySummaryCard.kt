@@ -106,12 +106,4 @@ fun DaySummaryCard(
 }
 
 @Composable
-private fun moodLabel(level: Int): String = stringResource(
-    when (level.coerceIn(1, 5)) {
-        1 -> R.string.days_legend_terrible
-        2 -> R.string.days_legend_bad
-        3 -> R.string.days_legend_normal
-        4 -> R.string.days_legend_good
-        else -> R.string.days_legend_great
-    },
-)
+private fun moodLabel(level: Int): String = stringResource(moodLabelRes(level))

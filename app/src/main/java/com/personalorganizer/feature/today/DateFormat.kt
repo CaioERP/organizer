@@ -17,7 +17,7 @@ internal fun weekdayPtBr(dayOfWeek: DayOfWeek): String = when (dayOfWeek) {
     DayOfWeek.SUNDAY -> "domingo"
 }
 
-private fun monthPtBr(month: Month): String = when (month) {
+internal fun monthPtBr(month: Month): String = when (month) {
     Month.JANUARY -> "janeiro"
     Month.FEBRUARY -> "fevereiro"
     Month.MARCH -> "março"

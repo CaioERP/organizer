@@ -183,6 +183,12 @@ data class Category(
 
 data class Answer(val value: AnswerValue?, val skipped: Boolean)
 
+/**
+ * Critério único de "respondida": tem valor ou foi pulada. Vale para o progresso do Hoje, o "Próximo"
+ * do check-in, a página do dia e a primeira pergunta sem resposta.
+ */
+fun Answer?.isAnswered(): Boolean = this != null && (skipped || value != null)
+
 val appJson: Json = Json {
     ignoreUnknownKeys = true
     classDiscriminator = "t"

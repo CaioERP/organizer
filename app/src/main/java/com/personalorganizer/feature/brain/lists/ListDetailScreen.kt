@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.brain.lists
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,10 +66,10 @@ fun ListDetailScreen(
         },
     )
     val state by vm.state.collectAsState()
-    var newItemText by remember { mutableStateOf("") }
-    var checkedExpanded by remember { mutableStateOf(true) }
-    var showEditDialog by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var newItemText by rememberSaveable { mutableStateOf("") }
+    var checkedExpanded by rememberSaveable { mutableStateOf(true) }
+    var showEditDialog by rememberSaveable { mutableStateOf(false) }
+    var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
 
     Scaffold(
@@ -134,7 +135,7 @@ fun ListDetailScreen(
                         onToggle = { vm.setChecked(item.id, true) },
                         onDelete = { vm.deleteItem(item.id) },
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
 
                 if (state.checked.isNotEmpty()) {
@@ -164,7 +165,7 @@ fun ListDetailScreen(
                                 onToggle = { vm.setChecked(item.id, false) },
                                 onDelete = { vm.deleteItem(item.id) },
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }

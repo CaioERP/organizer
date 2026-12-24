@@ -1,14 +1,23 @@
 package com.personalorganizer.ui.theme
 
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.junit4.createComposeRule
 import com.personalorganizer.data.settings.ThemeMode
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.File
 import kotlin.math.pow
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@RunWith(RobolectricTestRunner::class)
 class ThemeTest {
+    @get:Rule
+    val composeRule = createComposeRule()
     private fun relativeLuminance(color: Color): Double {
         fun channel(c: Float): Double {
             val v = c.toDouble()
@@ -93,6 +102,56 @@ class ThemeTest {
                 wcagContrast(fg, accent) >= 4.4,
                 "Expected >= 4.4 contrast for $fg on $accent, got ${wcagContrast(fg, accent)}",
             )
+        }
+    }
+
+    @Test
+    fun materialOutlineRolesAreSplit() {
+        val captured = mutableMapOf<ThemeMode, Pair<ColorScheme, OrganizerColors>>()
+        composeRule.setContent {
+            listOf(ThemeMode.LIGHT, ThemeMode.DARK).forEach { mode ->
+                OrganizerTheme(mode) {
+                    captured[mode] = MaterialTheme.colorScheme to MaterialTheme.organizerColors
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        listOf(ThemeMode.LIGHT, ThemeMode.DARK).forEach { mode ->
+            val (s, o) = requireNotNull(captured[mode])
+            assertEquals(o.outline, s.outline, "$mode outline")
+            assertEquals(o.line, s.outlineVariant, "$mode outlineVariant")
+        }
+    }
+
+    @Test
+    fun noRoleFallsBackToMaterialBaseline() {
+        listOf(
+            Triple("light", LightColors, androidx.compose.material3.lightColorScheme()),
+            Triple("dark", DarkColors, androidx.compose.material3.darkColorScheme()),
+        ).forEach { (name, ours, base) ->
+            val roles = listOf<Triple<String, Color, Color>>(
+                Triple("inverseSurface", ours.inverseSurface, base.inverseSurface),
+                Triple("inverseOnSurface", ours.inverseOnSurface, base.inverseOnSurface),
+                Triple("inversePrimary", ours.inversePrimary, base.inversePrimary),
+                Triple("errorContainer", ours.errorContainer, base.errorContainer),
+                Triple("onErrorContainer", ours.onErrorContainer, base.onErrorContainer),
+                Triple("surfaceTint", ours.surfaceTint, base.surfaceTint),
+                Triple("surfaceDim", ours.surfaceDim, base.surfaceDim),
+                Triple("surfaceBright", ours.surfaceBright, base.surfaceBright),
+            )
+            roles.forEach { (role, mine, baseline) ->
+                if (mine == Color.White) return@forEach
+                assertTrue(mine != baseline, "$name $role still equals the Material baseline")
+            }
+        }
+    }
+
+    @Test
+    fun surfaceDimIsDarkerThanSurfaceBrightInBothThemes() {
+        listOf("light" to LightColors, "dark" to DarkColors).forEach { (name, scheme) ->
+            val dim = relativeLuminance(scheme.surfaceDim)
+            val bright = relativeLuminance(scheme.surfaceBright)
+            assertTrue(dim < bright, "$name: surfaceDim ($dim) should be darker than surfaceBright ($bright)")
         }
     }
 }

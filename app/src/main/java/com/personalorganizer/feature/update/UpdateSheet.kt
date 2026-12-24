@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.update
 
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,6 +45,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.data.reset.ResetMode
+import com.personalorganizer.ui.common.OrganizerOutlinedButton
 import com.personalorganizer.update.ReleaseInfo
 import com.personalorganizer.ui.theme.Space
 
@@ -195,10 +196,9 @@ fun UpdateSheetContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
-                    OutlinedButton(
+                    OrganizerOutlinedButton(
                         onClick = onClose,
                         modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(stringResource(R.string.checkin_close))
                     }
@@ -228,10 +228,9 @@ fun UpdateSheetContent(
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                OutlinedButton(
+                OrganizerOutlinedButton(
                     onClick = onCancelDownload,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(stringResource(R.string.update_action_cancel))
                 }
@@ -258,10 +257,9 @@ fun UpdateSheetContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
-                    OutlinedButton(
+                    OrganizerOutlinedButton(
                         onClick = onClose,
                         modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(stringResource(R.string.common_cancel))
                     }
@@ -291,13 +289,12 @@ fun UpdateSheetContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
-                    OutlinedButton(
+                    OrganizerOutlinedButton(
                         onClick = {
                             onDismissError()
                             onClose()
                         },
                         modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(stringResource(R.string.checkin_close))
                     }
@@ -360,16 +357,15 @@ private fun rememberUpdateSettingsViewModel(container: AppContainer): UpdateSett
 fun UpdateSettingsSection(container: AppContainer) {
     val vm = rememberUpdateSettingsViewModel(container)
     val state by vm.state.collectAsState()
-    var sheetRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var sheetRelease by rememberSaveable(stateSaver = ReleaseInfoSaver) { mutableStateOf<ReleaseInfo?>(null) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Space.s),
     ) {
-        OutlinedButton(
+        OrganizerOutlinedButton(
             onClick = vm::checkNow,
             enabled = !state.checking,
-            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
@@ -420,6 +416,26 @@ fun UpdateSettingsSection(container: AppContainer) {
     }
 }
 
+/** Guarda a versão aberta na folha de notas ao girar a tela; `null` vira lista vazia. */
+private val ReleaseInfoSaver = listSaver<ReleaseInfo?, Any>(
+    save = { r ->
+        if (r == null) emptyList() else listOf(r.version, r.notes, r.apkUrl, r.apkApiUrl, r.sizeBytes)
+    },
+    restore = { l ->
+        if (l.isEmpty()) {
+            null
+        } else {
+            ReleaseInfo(
+                version = l[0] as String,
+                notes = l[1] as String,
+                apkUrl = l[2] as String,
+                apkApiUrl = l[3] as String,
+                sizeBytes = l[4] as Long,
+            )
+        }
+    },
+)
+
 /** Token do GitHub (só para repositório privado): fica na seção "Avançado" de Ajustes. */
 @Composable
 fun UpdateTokenSection(container: AppContainer) {
@@ -461,12 +477,11 @@ fun UpdateTokenSection(container: AppContainer) {
                 Text(stringResource(R.string.settings_update_token_save))
             }
             if (state.hasToken) {
-                OutlinedButton(
+                OrganizerOutlinedButton(
                     onClick = {
                         vm.clearToken()
                         tokenInput = ""
                     },
-                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(stringResource(R.string.settings_update_token_remove))

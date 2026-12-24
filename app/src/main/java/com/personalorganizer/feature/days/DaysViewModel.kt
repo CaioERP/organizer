@@ -77,10 +77,12 @@ class DaysViewModel(
 
     /**
      * Toque em um dia: o primeiro seleciona (mostra o resumo), o segundo no mesmo dia
-     * devolve true para abrir a página. Dias futuros não são selecionáveis.
+     * devolve true para abrir a página. Dias futuros abrem direto se tiverem marcadores.
      */
     fun onDayTap(date: LocalDate): Boolean {
-        if (date.isAfter(logicalDay.today())) return false
+        if (date.isAfter(logicalDay.today())) {
+            return state.value.days.firstOrNull { it.date == date }?.hasMarkers == true
+        }
         if (selectedFlow.value == date) return true
         selectedFlow.value = date
         return false

@@ -1,7 +1,9 @@
 package com.personalorganizer.feature.checkin.questions
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +31,9 @@ fun ChoiceQuestion(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         config.options.forEach { option ->
@@ -37,7 +41,11 @@ fun ChoiceQuestion(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onAnswer(AnswerValue.Choice(option)) },
+                    .selectable(
+                        selected = selected,
+                        role = Role.RadioButton,
+                        onClick = { onAnswer(AnswerValue.Choice(option)) },
+                    ),
                 shape = RoundedCornerShape(16.dp),
                 color = if (selected) accentColor else Color.Transparent,
                 border = BorderStroke(

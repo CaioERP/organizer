@@ -1,15 +1,31 @@
 package com.personalorganizer.feature.checkin
 
-import com.personalorganizer.domain.model.Answer
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasSetTextAction
 import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.domain.model.Answer
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.CategoryConfig
@@ -21,12 +37,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class CheckInScreenTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private fun sampleCategory(
         id: Long,
@@ -61,7 +78,8 @@ class CheckInScreenTest {
                         questions = questions,
                         index = 1,
                     ),
-                    onAnswer = {},
+                    onAnswer = { _, _ -> },
+                    onClearAnswer = {},
                     onSkip = {},
                     onNext = {},
                     onBack = {},
@@ -85,7 +103,8 @@ class CheckInScreenTest {
                         questions = listOf(textCat),
                         index = 0,
                     ),
-                    onAnswer = { captured = it },
+                    onAnswer = { _, value -> captured = value },
+                    onClearAnswer = {},
                     onSkip = {},
                     onNext = {},
                     onBack = {},
@@ -104,12 +123,14 @@ class CheckInScreenTest {
     private fun setState(
         state: CheckInUiState,
         onAnswer: (AnswerValue) -> Unit = {},
+        onClearAnswer: () -> Unit = {},
     ) {
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
                 CheckInContent(
                     state = state,
-                    onAnswer = onAnswer,
+                    onAnswer = { _, value -> onAnswer(value) },
+                    onClearAnswer = { onClearAnswer() },
                     onSkip = {},
                     onNext = {},
                     onBack = {},
@@ -128,6 +149,52 @@ class CheckInScreenTest {
         setState(CheckInUiState(day = LocalDate.of(2026, 12, 19), questions = questions, index = 0))
         composeRule.onNodeWithText("1 de 3").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Pergunta 1 de 3").assertExists()
+    }
+
+    @Test
+    fun outgoingQuestionDuringTheTransition_emitsItsOwnCategoryId() {
+        val questions = listOf(
+            sampleCategory(1, "Água", "Quantos copos?", CategoryConfig.Number("copos", 8.0)),
+            sampleCategory(2, "Sono", "Quanto você dormiu?", CategoryConfig.Number("h", 7.0)),
+        )
+        var uiState by mutableStateOf(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = questions,
+                answers = mapOf(
+                    1L to Answer(AnswerValue.Number(3.0), skipped = false),
+                    2L to Answer(AnswerValue.Number(8.0), skipped = false),
+                ),
+            ),
+        )
+        val cleared = mutableListOf<Long>()
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                CheckInContent(
+                    state = uiState,
+                    onAnswer = { _, _ -> },
+                    onClearAnswer = { cleared += it },
+                    onSkip = {},
+                    onNext = {},
+                    onBack = {},
+                    onClose = {},
+                    onComplete = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread {
+            uiState = uiState.copy(index = 1)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeBy(48)
+        composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(2)
+
+        composeRule.onNode(hasSetTextAction() and hasText("3")).performTextClearance()
+        composeRule.mainClock.advanceTimeByFrame()
+
+        assertEquals(listOf(1L), cleared)
     }
 
     private fun sleepCategory() = sampleCategory(
@@ -220,7 +287,8 @@ class CheckInScreenTest {
                         index = 0,
                         answers = if (answer == null) emptyMap() else mapOf(1L to Answer(answer, skipped = false)),
                     ),
-                    onAnswer = onAnswer,
+                    onAnswer = { _, value -> onAnswer(value) },
+                    onClearAnswer = {},
                     onSkip = {},
                     onNext = {},
                     onBack = {},
@@ -257,5 +325,274 @@ class CheckInScreenTest {
         composeRule.onNodeWithText("Não").performClick()
         composeRule.waitForIdle()
         assertEquals(AnswerValue.YesNo(false, "salada"), captured)
+    }
+
+    @Test
+    fun emptyNumberShowsDashInsteadOfZero() {
+        setState(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = listOf(sleepCategory()),
+            ),
+        )
+        composeRule.onNodeWithText("–").assertIsDisplayed()
+        composeRule.onNodeWithText("0").assertDoesNotExist()
+    }
+
+    @Test
+    fun numberQuestion_erasingTheText_asksToClearTheAnswer() {
+        var clears = 0
+        val answers = mutableListOf<AnswerValue>()
+        setState(
+            CheckInUiState(day = LocalDate.of(2026, 12, 19), questions = listOf(sleepCategory())),
+            onAnswer = { answers += it },
+            onClearAnswer = { clears++ },
+        )
+        val field = composeRule.onNode(hasSetTextAction())
+        field.performTextInput("7")
+        composeRule.waitForIdle()
+        assertEquals(listOf<AnswerValue>(AnswerValue.Number(7.0)), answers)
+        assertEquals(0, clears)
+
+        field.performTextClearance()
+        composeRule.waitForIdle()
+        assertEquals(1, clears)
+        // Apagar não grava nada novo e não devolve texto ao campo.
+        assertEquals(1, answers.size)
+        composeRule.onNodeWithText("–").assertIsDisplayed()
+    }
+
+    @Test
+    fun numberQuestion_invalidPartialText_alsoClearsTheAnswer() {
+        var clears = 0
+        setState(
+            CheckInUiState(day = LocalDate.of(2026, 12, 19), questions = listOf(sleepCategory())),
+            onClearAnswer = { clears++ },
+        )
+        composeRule.onNode(hasSetTextAction()).performTextInput(",")
+        composeRule.waitForIdle()
+        assertEquals(1, clears)
+    }
+
+    private fun assertNextStartsDisabled(config: CategoryConfig) {
+        val questions = listOf(
+            sampleCategory(1, "Cat", "Pergunta?", config),
+            sampleCategory(2, "Água", "Bebeu água?", CategoryConfig.YesNo),
+        )
+        setState(CheckInUiState(day = LocalDate.of(2026, 12, 19), questions = questions))
+        composeRule.onNodeWithText("Próximo").assertIsNotEnabled()
+        composeRule.onNodeWithText("Pular").assertIsEnabled()
+    }
+
+    @Test
+    fun nextStartsDisabled_forYesNo() = assertNextStartsDisabled(CategoryConfig.YesNo)
+
+    @Test
+    fun nextStartsDisabled_forText() = assertNextStartsDisabled(CategoryConfig.Text(maxChars = 140))
+
+    @Test
+    fun nextStartsDisabled_forChoice() = assertNextStartsDisabled(CategoryConfig.Choice(listOf("A", "B")))
+
+    @Test
+    fun nextStartsDisabled_forYesDetail() = assertNextStartsDisabled(
+        CategoryConfig.YesDetail(
+            optionsLabel = "O quê?",
+            options = listOf("Caminhada", "Corrida"),
+            numberLabel = "Quanto tempo?",
+            numberUnit = "min",
+            numberChoices = listOf(15, 30),
+        ),
+    )
+
+    @Test
+    fun nextStaysDisabled_forAnAnswerWithoutValueOrSkip() {
+        val questions = listOf(
+            sleepCategory(),
+            sampleCategory(2, "Água", "Bebeu água?", CategoryConfig.YesNo),
+        )
+        setState(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = questions,
+                answers = mapOf(1L to Answer(value = null, skipped = false)),
+            ),
+        )
+        composeRule.onNodeWithText("Próximo").assertIsNotEnabled()
+    }
+
+    @Test
+    fun nextIsDisabledUntilAnswered() {
+        val questions = listOf(
+            sleepCategory(),
+            sampleCategory(2, "Água", "Bebeu água?", CategoryConfig.YesNo),
+        )
+        var uiState by mutableStateOf(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = questions,
+                index = 0,
+            ),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                CheckInContent(
+                    state = uiState,
+                    onAnswer = { _, _ -> },
+                    onClearAnswer = {},
+                    onSkip = {},
+                    onNext = {},
+                    onBack = {},
+                    onClose = {},
+                    onComplete = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Próximo").assertIsNotEnabled()
+        composeRule.onNodeWithText("Pular").assertIsEnabled()
+
+        uiState = uiState.copy(
+            answers = mapOf(1L to Answer(AnswerValue.Number(7.0), skipped = false)),
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Próximo").assertIsEnabled()
+        composeRule.onNodeWithText("Pular").assertIsEnabled()
+
+        uiState = uiState.copy(
+            answers = mapOf(1L to Answer(value = null, skipped = true)),
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Próximo").assertIsEnabled()
+        composeRule.onNodeWithText("Pular").assertIsEnabled()
+    }
+
+    @Test
+    fun systemBackGoesToPreviousQuestion() {
+        val questions = listOf(
+            sampleCategory(1, "Água", "Bebeu água?", CategoryConfig.YesNo),
+            sampleCategory(2, "Exercício", "Fez exercício?", CategoryConfig.YesNo),
+        )
+        var index by mutableStateOf(1)
+        var backs = 0
+        var closes = 0
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                CheckInContent(
+                    state = CheckInUiState(
+                        day = LocalDate.of(2026, 12, 19),
+                        questions = questions,
+                        index = index,
+                    ),
+                    onAnswer = { _, _ -> },
+                    onClearAnswer = {},
+                    onSkip = {},
+                    onNext = {},
+                    onBack = { backs++ },
+                    onClose = { closes++ },
+                    onComplete = {},
+                )
+            }
+        }
+
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(1, backs)
+        assertEquals(0, closes)
+
+        index = 0
+        composeRule.waitForIdle()
+        assertFalse(composeRule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(1, backs)
+        assertEquals(0, closes)
+    }
+
+    private val isRadio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+    private val hasGroup = SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)
+
+    private fun assertRadios(count: Int, selectedText: String?) {
+        composeRule.onAllNodes(isRadio).assertCountEquals(count)
+        composeRule.onAllNodes(isRadio and isSelected()).assertCountEquals(if (selectedText == null) 0 else 1)
+        if (selectedText != null) {
+            composeRule.onNode(isRadio and isSelected() and hasText(selectedText)).assertExists()
+        }
+        composeRule.onAllNodes(hasGroup).assertCountEquals(1)
+    }
+
+    @Test
+    fun questionPromptIsAHeadingAndAPoliteLiveRegion() {
+        val q = sampleCategory(1, "Água", "Bebeu água?", CategoryConfig.YesNo)
+        setState(CheckInUiState(day = LocalDate.of(2026, 12, 19), questions = listOf(q)))
+        composeRule.onNode(
+            hasText("Bebeu água?") and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
+        ).assertExists()
+    }
+
+    @Test
+    fun scaleOptionsAreRadioButtonsWithSelection() {
+        val q = sampleCategory(1, "Humor", "Como foi?", CategoryConfig.Scale(listOf("Péssimo", "Ruim", "Normal", "Bem", "Ótimo")))
+        setState(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = listOf(q),
+                answers = mapOf(1L to Answer(AnswerValue.Scale(4), skipped = false)),
+            ),
+        )
+        assertRadios(count = 5, selectedText = "Bem")
+    }
+
+    @Test
+    fun choiceOptionsAreRadioButtonsWithSelection() {
+        val q = sampleCategory(1, "Clima", "Como está?", CategoryConfig.Choice(listOf("Sol", "Chuva", "Nublado")))
+        setState(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = listOf(q),
+                answers = mapOf(1L to Answer(AnswerValue.Choice("Chuva"), skipped = false)),
+            ),
+        )
+        assertRadios(count = 3, selectedText = "Chuva")
+    }
+
+    @Test
+    fun yesNoOptionsAreRadioButtonsWithSelection() {
+        val q = sampleCategory(1, "Água", "Bebeu água?", CategoryConfig.YesNo)
+        setState(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = listOf(q),
+                answers = mapOf(1L to Answer(AnswerValue.YesNo(false, null), skipped = false)),
+            ),
+        )
+        assertRadios(count = 2, selectedText = "Não")
+    }
+
+    @Test
+    fun yesDetailOptionsAreRadioButtonsWithSelection() {
+        val q = sampleCategory(
+            1, "Treino", "Treinou?",
+            CategoryConfig.YesDetail(
+                optionsLabel = "Qual",
+                options = listOf("Corrida", "Peso"),
+                numberLabel = null,
+                numberUnit = null,
+                numberChoices = emptyList(),
+            ),
+        )
+        setState(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = listOf(q),
+                answers = mapOf(1L to Answer(AnswerValue.YesDetail(true, "Peso", null), skipped = false)),
+            ),
+        )
+        composeRule.onAllNodes(isRadio).assertCountEquals(4)
+        composeRule.onAllNodes(isRadio and isSelected()).assertCountEquals(2)
+        composeRule.onNode(isRadio and isSelected() and hasText("Peso")).assertExists()
+        composeRule.onNode(isRadio and isSelected() and hasText("Sim")).assertExists()
+        composeRule.onAllNodes(hasGroup).assertCountEquals(2)
     }
 }

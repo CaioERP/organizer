@@ -1,13 +1,18 @@
 package com.personalorganizer.feature.brain
 
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.runtime.LaunchedEffect
+import com.personalorganizer.ui.common.ScreenTitle
 import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.common.SegmentedControl
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Icon
@@ -15,6 +20,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
@@ -42,16 +48,17 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,25 +79,27 @@ import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.domain.watch.WatchStatus
 import com.personalorganizer.feature.brain.debts.DebtEditorSheet
-import com.personalorganizer.feature.brain.debts.DebtsScreen
+import com.personalorganizer.feature.brain.debts.debtsItems
+import com.personalorganizer.feature.brain.debts.rememberDebtSettler
 import com.personalorganizer.feature.brain.lists.ListEditorDialog
-import com.personalorganizer.feature.brain.lists.ListsOverview
-import com.personalorganizer.feature.brain.reminders.RemindersList
+import com.personalorganizer.feature.brain.lists.listsItems
+import com.personalorganizer.feature.brain.reminders.remindersItems
 import com.personalorganizer.feature.brain.reminders.RemindersSubTab
 import com.personalorganizer.feature.brain.tasks.TaskEditorSheet
-import com.personalorganizer.feature.brain.tasks.TasksList
+import com.personalorganizer.feature.brain.tasks.tasksItems
 import com.personalorganizer.feature.brain.watch.WatchEditorSheet
-import com.personalorganizer.feature.brain.watch.WatchList
+import com.personalorganizer.feature.brain.watch.WatchRatingDialog
+import com.personalorganizer.feature.brain.watch.watchItems
 import com.personalorganizer.feature.today.formatLongDate
 import androidx.annotation.StringRes
 import com.personalorganizer.data.repo.DebtSummary
 import com.personalorganizer.data.repo.PersonDebts
 import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.common.EmptyState
-import com.personalorganizer.ui.common.UNDO_WINDOW_MS
+import com.personalorganizer.ui.common.rememberUndoAnnouncer
+import com.personalorganizer.ui.common.rememberUndoWindow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 import com.personalorganizer.ui.theme.Space
@@ -126,6 +135,7 @@ fun BrainScreen(
                     watchItems = container.watchItems,
                     debts = container.debts,
                     reminderScheduler = container.reminders,
+                    appScope = container.appScope,
                 ) as T
             }
         },
@@ -133,17 +143,58 @@ fun BrainScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         vm.refreshToday()
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        vm.flushPending()
+    }
+    // Se a tela sai de cena (troca de aba), o snackbar morre junto: grava o que esperava por ele.
+    DisposableEffect(vm) {
+        onDispose { vm.flushPending() }
+    }
+    val undoWindow = rememberUndoWindow()
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
-    var showQuickCapture by remember { mutableStateOf(false) }
-    var showTaskSheet by remember { mutableStateOf(false) }
-    var editingTask by remember { mutableStateOf<TaskItem?>(null) }
-    var showListDialog by remember { mutableStateOf(false) }
-    var showWatchSheet by remember { mutableStateOf(false) }
-    var editingWatch by remember { mutableStateOf<WatchItemEntity?>(null) }
-    var editingWatchTags by remember { mutableStateOf<List<String>>(emptyList()) }
-    var showDebtSheet by remember { mutableStateOf(false) }
-    var editingDebt by remember { mutableStateOf<DebtEntity?>(null) }
+    // Folhas e diálogos sobrevivem à rotação. Itens em edição são guardados pelo id e relidos do estado
+    // atual, para a folha refletir o banco e fechar sozinha se o item deixar de existir.
+    var showQuickCapture by rememberSaveable { mutableStateOf(false) }
+    var showTaskSheet by rememberSaveable { mutableStateOf(false) }
+    var editingTaskId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showListDialog by rememberSaveable { mutableStateOf(false) }
+    // A leitura das tags é assíncrona: a resposta tardia de um item não pode trocar a folha de outro.
+    var watchJob by remember { mutableStateOf<Job?>(null) }
+    var showWatchSheet by rememberSaveable { mutableStateOf(false) }
+    var editingWatchId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var editingWatchTags by rememberSaveable(
+        stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
+    ) { mutableStateOf<List<String>>(emptyList()) }
+    var showDebtSheet by rememberSaveable { mutableStateOf(false) }
+    var editingDebtId by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    val editingTask = editingTaskId?.let { id ->
+        (state.pendingTasks + state.completedTasks).firstOrNull { it.id == id }
+    }
+    val editingWatch = editingWatchId?.let { id -> state.watchItems.firstOrNull { it.id == id } }
+    val editingDebt = editingDebtId?.let { id ->
+        (state.openDebts + state.paidDebts).firstOrNull { it.id == id }
+    }
+    // Item apagado enquanto a folha estava aberta (ou id restaurado que não existe mais): fecha a folha.
+    LaunchedEffect(state.loaded, showTaskSheet, editingTaskId, editingTask) {
+        if (state.loaded && showTaskSheet && editingTaskId != null && editingTask == null) {
+            showTaskSheet = false
+            editingTaskId = null
+        }
+    }
+    LaunchedEffect(state.loaded, showWatchSheet, editingWatchId, editingWatch) {
+        if (state.loaded && showWatchSheet && editingWatchId != null && editingWatch == null) {
+            showWatchSheet = false
+            editingWatchId = null
+        }
+    }
+    LaunchedEffect(state.loaded, showDebtSheet, editingDebtId, editingDebt) {
+        if (state.loaded && showDebtSheet && editingDebtId != null && editingDebt == null) {
+            showDebtSheet = false
+            editingDebtId = null
+        }
+    }
 
     BrainContent(
         state = state,
@@ -159,7 +210,7 @@ fun BrainScreen(
         onToggleLinkStatus = vm::toggleLinkStatus,
         onToggleTaskComplete = vm::toggleTaskComplete,
         onEditTask = { task ->
-            editingTask = task
+            editingTaskId = task.id
             showTaskSheet = true
         },
         onMarkReminderDone = vm::markReminderDone,
@@ -170,19 +221,20 @@ fun BrainScreen(
         onChangeWatchStatus = { item, st -> vm.setWatchStatus(item.id, st) },
         onRateWatch = vm::setWatchRating,
         onEditWatch = { item ->
-            scope.launch {
+            watchJob?.cancel()
+            watchJob = scope.launch {
                 editingWatchTags = container.watchItems.tagsFor(item.id)
-                editingWatch = item
+                editingWatchId = item.id
                 showWatchSheet = true
             }
         },
         swipe = SwipeActions(
-            completeTask = vm::completeTaskWithUndo,
-            deleteTask = vm::deleteTaskWithUndo,
-            doneReminder = vm::markReminderDoneWithUndo,
-            deleteReminder = vm::deleteReminderWithUndo,
-            payDebt = vm::markDebtPaidWithUndo,
-            deleteDebt = vm::deleteDebtWithUndo,
+            completeTask = { id -> vm.completeTaskWithUndo(id, undoWindow()) },
+            deleteTask = { id -> vm.deleteTaskWithUndo(id, undoWindow()) },
+            doneReminder = { id, due -> vm.markReminderDoneWithUndo(id, due, undoWindow()) },
+            deleteReminder = { id -> vm.deleteReminderWithUndo(id, undoWindow()) },
+            payDebt = { id -> vm.markDebtPaidWithUndo(id, undoWindow()) },
+            deleteDebt = { id -> vm.deleteDebtWithUndo(id, undoWindow()) },
             undo = { vm.undoPending() },
         ),
         onMarkDebtPaid = vm::markDebtPaid,
@@ -190,7 +242,7 @@ fun BrainScreen(
         onSettleDebts = vm::settleDebts,
         onReopenDebts = vm::reopenDebts,
         onEditDebt = { debt ->
-            editingDebt = debt
+            editingDebtId = debt.id
             showDebtSheet = true
         },
         onQuickAdd = { showQuickCapture = true },
@@ -202,41 +254,43 @@ fun BrainScreen(
             onNewNote = onNewNote,
             onNewLink = onNewLink,
             onNewTask = {
-                editingTask = null
+                editingTaskId = null
                 showTaskSheet = true
             },
             onNewReminder = onNewReminder,
             onNewDate = onNewDate,
             onNewList = { showListDialog = true },
             onNewWatch = {
-                editingWatch = null
+                watchJob?.cancel()
+                editingWatchId = null
                 editingWatchTags = emptyList()
                 showWatchSheet = true
             },
             onNewDebt = {
-                editingDebt = null
+                editingDebtId = null
                 showDebtSheet = true
             },
         )
     }
 
-    if (showTaskSheet) {
+    // Sem item para editar e ainda carregando: não abre uma folha vazia no lugar da edição.
+    if (showTaskSheet && (editingTaskId == null || editingTask != null)) {
         TaskEditorSheet(
             editingTask = editingTask,
             availableTags = state.availableTags,
             onDismiss = {
                 showTaskSheet = false
-                editingTask = null
+                editingTaskId = null
             },
             onSave = { id, title, note, important, tags ->
                 vm.saveTask(id, title, note, important, tags)
                 showTaskSheet = false
-                editingTask = null
+                editingTaskId = null
             },
             onDelete = { id ->
                 vm.deleteTask(id)
                 showTaskSheet = false
-                editingTask = null
+                editingTaskId = null
             },
         )
     }
@@ -252,46 +306,46 @@ fun BrainScreen(
         )
     }
 
-    if (showWatchSheet) {
+    if (showWatchSheet && (editingWatchId == null || editingWatch != null)) {
         WatchEditorSheet(
             editingItem = editingWatch,
             initialTags = editingWatchTags,
             availableTags = state.availableTags,
             onDismiss = {
                 showWatchSheet = false
-                editingWatch = null
+                editingWatchId = null
             },
             onSave = { id, title, kind, note, tags ->
                 vm.saveWatchItem(id, title, kind, note, tags)
                 showWatchSheet = false
-                editingWatch = null
+                editingWatchId = null
             },
             onDelete = { id ->
                 vm.deleteWatchItem(id)
                 showWatchSheet = false
-                editingWatch = null
+                editingWatchId = null
             },
         )
     }
 
-    if (showDebtSheet) {
+    if (showDebtSheet && (editingDebtId == null || editingDebt != null)) {
         DebtEditorSheet(
             editingDebt = editingDebt,
             knownPeople = (state.openDebts + state.paidDebts).map { it.person },
             today = state.today,
             onDismiss = {
                 showDebtSheet = false
-                editingDebt = null
+                editingDebtId = null
             },
             onSave = { id, direction, person, cents, desc, day ->
                 vm.saveDebt(id, direction, person, cents, desc, day)
                 showDebtSheet = false
-                editingDebt = null
+                editingDebtId = null
             },
             onDelete = { id ->
                 vm.deleteDebt(id)
                 showDebtSheet = false
-                editingDebt = null
+                editingDebtId = null
             },
         )
     }
@@ -313,8 +367,8 @@ fun BrainContent(
     onSelectRemindersSubTab: (RemindersSubTab) -> Unit = {},
     onSelectWatchStatus: (WatchStatus?) -> Unit = {},
     onSelectWatchKind: (WatchKind?) -> Unit = {},
-    onMarkReminderDone: (Long) -> Unit = {},
-    onSkipReminder: (Long) -> Unit = {},
+    onMarkReminderDone: (id: Long, dueEpochDay: Long) -> Unit = { _, _ -> },
+    onSkipReminder: (id: Long, dueEpochDay: Long) -> Unit = { _, _ -> },
     onEditReminder: (Long) -> Unit = {},
     onEditDate: (Long) -> Unit = {},
     onOpenList: (Long) -> Unit = {},
@@ -329,29 +383,12 @@ fun BrainContent(
     swipe: SwipeActions? = null,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val resources = LocalContext.current.resources
-
-    // Só o snackbar do gesto mais recente vale: um novo gesto cancela o anterior (a fila já gravou o primeiro).
-    val announceJob = remember { arrayOfNulls<Job>(1) }
+    val undoAnnouncer = rememberUndoAnnouncer(snackbarHostState)
 
     // Mostra o snackbar de 5 s com "Desfazer".
     fun announce(@StringRes message: Int) {
         val actions = swipe ?: return
-        announceJob[0]?.cancel()
-        announceJob[0] = scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            val result = withTimeoutOrNull(UNDO_WINDOW_MS) {
-                snackbarHostState.showSnackbar(
-                    message = resources.getString(message),
-                    actionLabel = resources.getString(R.string.debt_undo),
-                    duration = SnackbarDuration.Indefinite,
-                )
-            }
-            // Só fechamos nós mesmos no tempo esgotado: depois de um descarte, o snackbar atual é de outro gesto.
-            if (result == null) snackbarHostState.currentSnackbarData?.dismiss()
-            if (result == SnackbarResult.ActionPerformed) actions.undo()
-        }
+        undoAnnouncer.announce(message, actions.undo)
     }
 
     val hidden = state.hiddenKeys
@@ -362,8 +399,21 @@ fun BrainContent(
         .map { (day, items) -> day to items.filter { brainItemKey(it) !in hidden } }
         .filter { (_, items) -> items.isNotEmpty() }
     val (debtSummary, debtGroups) = withoutHiddenDebts(state.debtSummary, state.debtGroups, hidden)
+    // Estado de expandir/diálogo das listas: fica aqui (e não dentro das linhas preguiçosas)
+    // para sobreviver à rotação e a rolar a linha para fora da tela.
+    var completedExpanded by rememberSaveable { mutableStateOf(false) }
+    var paidDebtsExpanded by rememberSaveable { mutableStateOf(false) }
+    var expandedDebtKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var ratingTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val settleDebts = rememberDebtSettler(onSettleDebts, onReopenDebts, snackbarHostState)
     val clearSearchCd = stringResource(R.string.brain_search_clear_cd)
     val isSearching = state.query.isNotBlank()
+    // Filtros do menu "Mais" ficam além da borda direita: ao selecioná-los, a faixa rola até o fim
+    // para o chip selecionado aparecer inteiro (e de novo se a largura ou a fonte mudarem).
+    val filterScroll = rememberScrollState()
+    LaunchedEffect(state.filter, filterScroll.maxValue) {
+        if (state.filter in BrainFilter.overflow) filterScroll.animateScrollTo(filterScroll.maxValue)
+    }
 
     Box(
         modifier = Modifier
@@ -376,11 +426,9 @@ fun BrainContent(
             modifier = Modifier.fillMaxSize(),
         ) {
             Spacer(modifier = Modifier.height(14.dp))
-            Text(
+            ScreenTitle(
                 modifier = Modifier.padding(horizontal = Space.screen),
                 text = stringResource(R.string.brain_title),
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onBackground,
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -389,6 +437,7 @@ fun BrainContent(
                 modifier = Modifier.padding(horizontal = Space.screen),
                 query = state.query,
                 onQueryChange = onQueryChange,
+                contentDescription = stringResource(R.string.brain_search_cd),
                 clearContentDescription = clearSearchCd,
             )
 
@@ -399,7 +448,8 @@ fun BrainContent(
                 modifier = Modifier
                     .testTag("brain_filter_row")
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
+                    .horizontalScroll(filterScroll)
+                    .selectableGroup()
                     .padding(horizontal = Space.screen),
                 horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
@@ -433,10 +483,11 @@ fun BrainContent(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
-                    item {
-                        TasksList(
+                    tasksItems(
                             pending = pendingTasks,
                             completed = completedTasks,
+                            completedExpanded = completedExpanded,
+                            onToggleCompletedExpanded = { completedExpanded = !completedExpanded },
                             onToggleComplete = onToggleTaskComplete,
                             onEdit = onEditTask,
                             onSwipeComplete = swipe?.let { s ->
@@ -451,16 +502,14 @@ fun BrainContent(
                                     announce(R.string.swipe_task_deleted_message)
                                 }
                             },
-                        )
-                    }
+                    )
                 }
             } else if (!isSearching && state.filter == BrainFilter.REMINDERS) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
-                    item {
-                        RemindersList(
+                    remindersItems(
                             today = state.today,
                             reminders = reminders,
                             dates = state.dates,
@@ -471,8 +520,8 @@ fun BrainContent(
                             onEditReminder = onEditReminder,
                             onEditDate = onEditDate,
                             onSwipeDone = swipe?.let { s ->
-                                { id ->
-                                    s.doneReminder(id)
+                                { id, dueEpochDay ->
+                                    s.doneReminder(id, dueEpochDay)
                                     announce(R.string.swipe_reminder_done_message)
                                 }
                             },
@@ -482,55 +531,51 @@ fun BrainContent(
                                     announce(R.string.swipe_reminder_deleted_message)
                                 }
                             },
-                        )
-                    }
+                    )
                 }
             } else if (!isSearching && state.filter == BrainFilter.LISTS) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
-                    item {
-                        ListsOverview(
-                            lists = state.lists,
-                            onOpenList = onOpenList,
-                        )
-                    }
+                    listsItems(
+                        lists = state.lists,
+                        onOpenList = onOpenList,
+                    )
                 }
             } else if (!isSearching && state.filter == BrainFilter.WATCH) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
-                    item {
-                        WatchList(
-                            items = state.watchItems,
-                            selectedStatus = state.watchStatusFilter,
-                            selectedKind = state.watchKindFilter,
-                            onSelectStatus = onSelectWatchStatus,
-                            onSelectKind = onSelectWatchKind,
-                            onChangeStatus = onChangeWatchStatus,
-                            onRate = onRateWatch,
-                            onEdit = onEditWatch,
-                        )
-                    }
+                    watchItems(
+                        items = state.watchItems,
+                        selectedStatus = state.watchStatusFilter,
+                        selectedKind = state.watchKindFilter,
+                        onSelectStatus = onSelectWatchStatus,
+                        onSelectKind = onSelectWatchKind,
+                        onChangeStatus = onChangeWatchStatus,
+                        onRequestRating = { ratingTargetId = it },
+                        onEdit = onEditWatch,
+                    )
                 }
             } else if (!isSearching && state.filter == BrainFilter.DEBTS) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
                 ) {
-                    item {
-                        DebtsScreen(
+                    debtsItems(
                             summary = debtSummary,
                             groups = debtGroups,
                             paidDebts = state.paidDebts,
+                            paidExpanded = paidDebtsExpanded,
+                            onTogglePaidExpanded = { paidDebtsExpanded = !paidDebtsExpanded },
+                            expandedKey = expandedDebtKey,
+                            onToggleGroup = { key -> expandedDebtKey = if (expandedDebtKey == key) null else key },
                             onMarkPaid = onMarkDebtPaid,
                             onReopen = onReopenDebt,
                             onEdit = onEditDebt,
-                            onSettleAll = onSettleDebts,
-                            onReopenAll = onReopenDebts,
-                            snackbarHostState = snackbarHostState,
+                            onSettleGroup = settleDebts,
                             onSwipePaid = swipe?.let { s ->
                                 { id ->
                                     s.payDebt(id)
@@ -543,8 +588,7 @@ fun BrainContent(
                                     announce(R.string.swipe_debt_deleted_message)
                                 }
                             },
-                        )
-                    }
+                    )
                 }
             } else if (feed.isEmpty()) {
                 Box(
@@ -562,40 +606,52 @@ fun BrainContent(
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
-                ) {
-                    feed.forEach { (day, items) ->
-                        item(key = "hdr_${day.toEpochDay()}") {
-                            Text(
-                                text = formatBrainDayHeader(day, state.today),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = Space.l, bottom = Space.xs),
-                            )
-                        }
-                        itemsIndexed(
-                            items = items,
-                            key = { _, item -> brainItemKey(item) },
-                        ) { idx, item ->
-                            BrainItemRow(
-                                item = item,
-                                onOpenNote = onOpenNote,
-                                onOpenLink = onOpenLink,
-                                onEditLink = onEditLink,
-                                onToggleLinkStatus = onToggleLinkStatus,
-                                onEditTask = onEditTask,
-                                showLinkStatusAction = !isSearching && state.filter == BrainFilter.LINKS,
-                            )
-                            if (idx < items.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                // Tudo, Notas, Links e a busca dividem esta lista: a chave faz cada um começar no topo,
+                // sem apagar a posição de rolagem quando a tela é restaurada com o mesmo filtro.
+                key(state.filter, isSearching) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 84.dp),
+                    ) {
+                        feed.forEach { (day, items) ->
+                            item(key = "hdr_${day.toEpochDay()}") {
+                                Text(
+                                    text = formatBrainDayHeader(day, state.today),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(top = Space.l, bottom = Space.xs)
+                                        .semantics { heading() },
+                                )
+                            }
+                            itemsIndexed(
+                                items = items,
+                                key = { _, item -> brainItemKey(item) },
+                            ) { idx, item ->
+                                BrainItemRow(
+                                    item = item,
+                                    onOpenNote = onOpenNote,
+                                    onOpenLink = onOpenLink,
+                                    onEditLink = onEditLink,
+                                    onToggleLinkStatus = onToggleLinkStatus,
+                                    onEditTask = onEditTask,
+                                    showLinkStatusAction = !isSearching && state.filter == BrainFilter.LINKS,
+                                )
+                                if (idx < items.lastIndex) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+
+        WatchRatingDialog(
+            targetId = ratingTargetId,
+            onRate = onRateWatch,
+            onDismiss = { ratingTargetId = null },
+        )
 
         SnackbarHost(
             hostState = snackbarHostState,
@@ -617,7 +673,7 @@ fun BrainContent(
 class SwipeActions(
     val completeTask: (Long) -> Unit,
     val deleteTask: (Long) -> Unit,
-    val doneReminder: (Long) -> Unit,
+    val doneReminder: (id: Long, dueEpochDay: Long) -> Unit,
     val deleteReminder: (Long) -> Unit,
     val payDebt: (Long) -> Unit,
     val deleteDebt: (Long) -> Unit,
@@ -669,11 +725,12 @@ private fun LinkStatusSubfilter(
     }
 }
 
-/** Campo de busca de 48 dp: ícone de lupa à esquerda, fundo `surface` e raio `shapes.medium`. */
+/** Campo de busca de no mínimo 48 dp: ícone de lupa à esquerda, fundo `surface` e raio `shapes.medium`. */
 @Composable
 private fun BrainSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
+    contentDescription: String,
     clearContentDescription: String,
     modifier: Modifier = Modifier,
 ) {
@@ -681,10 +738,10 @@ private fun BrainSearchField(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .heightIn(min = 48.dp)
             .clip(MaterialTheme.shapes.medium)
             .background(colors.surface)
-            .border(1.dp, colors.line, MaterialTheme.shapes.medium),
+            .border(1.dp, colors.outline, MaterialTheme.shapes.medium),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -704,9 +761,12 @@ private fun BrainSearchField(
             cursorBrush = SolidColor(colors.ink),
             modifier = Modifier
                 .weight(1f)
-                .fillMaxHeight(),
+                .semantics { this.contentDescription = contentDescription },
             decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
+                Box(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     if (query.isEmpty()) {
                         Text(
                             text = stringResource(R.string.brain_search_placeholder),
@@ -735,6 +795,8 @@ private fun FilterPill(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    role: Role = Role.RadioButton,
+    stateDescription: String? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.organizerColors
@@ -748,8 +810,15 @@ private fun FilterPill(
                 selected = selected,
                 interactionSource = interactionSource,
                 indication = null,
-                role = Role.RadioButton,
+                role = role,
                 onClick = onClick,
+            )
+            .then(
+                if (stateDescription != null) {
+                    Modifier.semantics { this.stateDescription = stateDescription }
+                } else {
+                    Modifier
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -757,7 +826,7 @@ private fun FilterPill(
             modifier = Modifier
                 .clip(MaterialTheme.shapes.large)
                 .background(if (selected) colors.action else Color.Transparent)
-                .border(1.5.dp, if (selected) colors.action else colors.line, MaterialTheme.shapes.large)
+                .border(1.5.dp, if (selected) colors.action else colors.outline, MaterialTheme.shapes.large)
                 .indication(interactionSource, ripple())
                 .padding(horizontal = Space.m, vertical = Space.s),
             verticalAlignment = Alignment.CenterVertically,
@@ -783,11 +852,15 @@ private fun MoreFilterPill(
     onSelect: (BrainFilter) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val moreLabel = stringResource(R.string.brain_filter_more)
     Box {
         FilterPill(
-            label = current?.label ?: stringResource(R.string.brain_filter_more),
+            label = current?.label ?: moreLabel,
             selected = selected,
             onClick = { expanded = true },
+            // Abre um menu, não escolhe uma opção do grupo: anuncia o filtro ativo ou "Mais filtros".
+            role = Role.DropdownList,
+            stateDescription = current?.label ?: stringResource(R.string.brain_filter_more_state),
             trailing = {
                 Icon(
                     imageVector = OrganizerIcons.ExpandMore,

@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.progress
 
+import com.personalorganizer.ui.common.ScreenTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +35,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -43,8 +46,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.data.repo.CalendarDay
 import com.personalorganizer.domain.streak.DayMark
 import com.personalorganizer.domain.streak.Streak
+import com.personalorganizer.feature.days.CalendarWeekdayHeaders
+import com.personalorganizer.feature.days.MoodLegend
+import com.personalorganizer.feature.days.calendarDayDescription
 import com.personalorganizer.ui.common.SectionTitle
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.contentColorOn
@@ -87,11 +94,7 @@ fun ProgressContent(state: ProgressUiState) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Space.screen, vertical = Space.l),
     ) {
-        Text(
-            text = stringResource(R.string.progress_title),
-            style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
+        ScreenTitle(text = stringResource(R.string.progress_title))
 
         Spacer(modifier = Modifier.height(Space.l))
 
@@ -101,6 +104,8 @@ fun ProgressContent(state: ProgressUiState) {
             Spacer(modifier = Modifier.height(Space.xl))
             SectionTitle(text = stringResource(R.string.progress_mood_5_weeks))
             MoodCalendar(today = state.today, levels = state.moodStrip)
+            Spacer(modifier = Modifier.height(Space.m))
+            MoodLegend()
         }
 
         Spacer(modifier = Modifier.height(Space.xl))
@@ -187,6 +192,14 @@ private fun MoodCalendar(today: LocalDate, levels: List<Int?>) {
     val colors = MaterialTheme.organizerColors
     val gridStart = moodGridStart(today)
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(modifier = Modifier.width(32.dp))
+            CalendarWeekdayHeaders()
+        }
         for (week in 0 until MOOD_WEEKS) {
             val weekFirst = gridStart.plusWeeks(week.toLong())
             val label = monthLabel(weekFirst, isFirstRow = week == 0)
@@ -204,17 +217,33 @@ private fun MoodCalendar(today: LocalDate, levels: List<Int?>) {
                 for (col in 0 until 7) {
                     val day = weekFirst.plusDays(col.toLong())
                     val level = levels.getOrNull(week * 7 + col)
+                    val isFuture = day.isAfter(today)
+                    val desc = calendarDayDescription(
+                        date = day,
+                        day = CalendarDay(
+                            date = day,
+                            moodLevel = if (isFuture) null else level,
+                            checkInDone = false,
+                            allHabitsDone = false,
+                            paused = false,
+                            hasMarkers = false,
+                            isFuture = isFuture,
+                        ),
+                        isToday = day == today,
+                    )
                     val cellModifier = Modifier
                         .weight(1f)
                         .height(32.dp)
                         .testTag("mood_cell")
                         .clip(MaterialTheme.shapes.small)
+                        // Dia futuro é só espaço: sem descrição, o TalkBack não para num quadrado vazio.
+                        .then(if (isFuture) Modifier else Modifier.semantics { contentDescription = desc })
                     when {
-                        day.isAfter(today) -> Box(cellModifier)
+                        isFuture -> Box(cellModifier)
                         level != null -> Box(
                             cellModifier.background(colors.mood[(level - 1).coerceIn(0, colors.mood.lastIndex)]),
                         )
-                        else -> Box(cellModifier.background(colors.line))
+                        else -> Box(cellModifier.border(1.dp, colors.line, MaterialTheme.shapes.small))
                     }
                 }
             }

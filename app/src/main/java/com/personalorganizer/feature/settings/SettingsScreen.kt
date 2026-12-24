@@ -1,5 +1,8 @@
 package com.personalorganizer.feature.settings
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.personalorganizer.ui.common.OrganizerOutlinedButton
+import com.personalorganizer.ui.common.ScreenTitle
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -41,7 +44,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -178,9 +180,9 @@ fun SettingsContent(
     backupSection: (@Composable () -> Unit)? = null,
     onSetUserName: (String) -> Unit = {},
 ) {
-    var editingDailyTime by remember { mutableStateOf(false) }
-    var editingRescueTime by remember { mutableStateOf(false) }
-    var advancedExpanded by remember { mutableStateOf(false) }
+    var editingDailyTime by rememberSaveable { mutableStateOf(false) }
+    var editingRescueTime by rememberSaveable { mutableStateOf(false) }
+    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.organizerColors
 
     Column(
@@ -202,18 +204,17 @@ fun SettingsContent(
                     onClick = onBack,
                 )
             }
-            Text(
+            ScreenTitle(
                 text = stringResource(R.string.settings_title),
                 style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
             )
         }
 
         Spacer(modifier = Modifier.height(Space.l))
 
         val savedName = state.settings.userName
-        var name by remember { mutableStateOf(savedName.orEmpty()) }
-        var nameTouched by remember { mutableStateOf(false) }
+        var name by rememberSaveable { mutableStateOf(savedName.orEmpty()) }
+        var nameTouched by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(savedName) {
             if (!nameTouched && name != savedName.orEmpty()) name = savedName.orEmpty()
         }
@@ -244,9 +245,8 @@ fun SettingsContent(
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(modifier = Modifier.height(Space.s))
-            OutlinedButton(
+            OrganizerOutlinedButton(
                 onClick = onOpenNotificationSettings,
-                shape = MaterialTheme.shapes.medium,
             ) {
                 Text(stringResource(R.string.settings_notif_permission_action))
             }
@@ -532,7 +532,7 @@ private fun WeekdayToggles(
                         .size(40.dp)
                         .clip(shape)
                         .background(if (selected) colors.action.copy(alpha = 0.16f) else Color.Transparent)
-                        .border(1.dp, if (selected) colors.action else colors.line, shape),
+                        .border(1.dp, if (selected) colors.action else colors.outline, shape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -553,8 +553,8 @@ fun TimePickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (LocalTime) -> Unit,
 ) {
-    var hour by remember { mutableStateOf(initial.hour) }
-    var minute by remember { mutableStateOf(initial.minute) }
+    var hour by rememberSaveable { mutableStateOf(initial.hour) }
+    var minute by rememberSaveable { mutableStateOf(initial.minute) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

@@ -2,11 +2,13 @@ package com.personalorganizer.feature.days
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,12 +29,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.personalorganizer.R
 import com.personalorganizer.data.repo.CalendarDay
+import com.personalorganizer.feature.today.monthPtBr
 import com.personalorganizer.ui.theme.LightOrganizerColors
+import com.personalorganizer.ui.theme.OrganizerColors
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.contentColorOn
@@ -78,7 +88,72 @@ fun formatMonthYear(month: YearMonth): String {
     return "$monthName ${month.year}"
 }
 
-private val weekdayHeaders = listOf("D", "S", "T", "Q", "Q", "S", "S")
+private val weekdayHeaders = listOf(
+    "D" to R.string.settings_weekday_sun,
+    "S" to R.string.settings_weekday_mon,
+    "T" to R.string.settings_weekday_tue,
+    "Q" to R.string.settings_weekday_wed,
+    "Q" to R.string.settings_weekday_thu,
+    "S" to R.string.settings_weekday_fri,
+    "S" to R.string.settings_weekday_sat,
+)
+
+@Composable
+internal fun RowScope.CalendarWeekdayHeaders() {
+    weekdayHeaders.forEach { (header, fullNameRes) ->
+        val fullName = stringResource(fullNameRes)
+        Text(
+            text = header,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { contentDescription = fullName },
+        )
+    }
+}
+
+@Composable
+internal fun calendarDayDescription(
+    date: LocalDate,
+    day: CalendarDay?,
+    isToday: Boolean,
+): String {
+    val parts = mutableListOf("${date.dayOfMonth} de ${monthPtBr(date.month)}")
+    if (isToday) {
+        parts += stringResource(R.string.days_cd_today)
+    }
+    when {
+        day?.moodLevel != null -> {
+            val moodText = stringResource(moodLabelRes(day.moodLevel))
+            parts += stringResource(R.string.days_cd_mood, moodText)
+        }
+        day?.checkInDone == true -> {
+            parts += stringResource(R.string.days_cd_checkin_done)
+        }
+    }
+    if (day?.allHabitsDone == true) {
+        parts += stringResource(R.string.days_cd_all_habits)
+    }
+    if (day?.paused == true) {
+        parts += stringResource(R.string.days_cd_pause)
+    }
+    if (day?.hasMarkers == true) {
+        parts += stringResource(R.string.days_cd_has_marker)
+    }
+    val hasRecord = day != null && (
+        day.moodLevel != null ||
+            day.checkInDone ||
+            day.allHabitsDone ||
+            day.paused ||
+            day.hasMarkers
+        )
+    if (day?.isFuture != true && !hasRecord) {
+        parts += stringResource(R.string.days_cd_no_record)
+    }
+    return parts.joinToString(", ")
+}
 
 @Composable
 fun MonthGrid(
@@ -101,15 +176,7 @@ fun MonthGrid(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
-            weekdayHeaders.forEach { header ->
-                Text(
-                    text = header,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            CalendarWeekdayHeaders()
         }
 
         Spacer(modifier = Modifier.height(2.dp))
@@ -148,10 +215,20 @@ fun MonthGrid(
 internal enum class DayBorderKind {
     NONE,
     EMPTY_OUTLINE,
+    CHECKIN_OUTLINE,
     PAUSED_DASHED,
     SELECTED_SOLID,
     SELECTED_PAUSED_DASHED,
 }
+
+/** Espessura da borda da pílula de hoje. */
+internal val TODAY_PILL_BORDER = 1.dp
+
+/**
+ * Borda da pílula de hoje (texto `paper` sobre fundo `ink`). No tema escuro, `ink` sobre `mood[3]`
+ * dá só 1,56:1; a borda em `paper` mantém a pílula visível sobre qualquer humor.
+ */
+internal fun todayPillBorderColor(colors: OrganizerColors): Color = colors.paper
 
 internal fun dayIndicatorColor(
     moodLevel: Int?,
@@ -162,14 +239,21 @@ internal fun dayIndicatorColor(
     else -> onBackground
 }
 
+/**
+ * Contorno do dia. Seleção e pausa têm prioridade; sem humor, o dia com check-in usa um contorno
+ * mais forte (`outline`) que o do dia vazio, porque o preenchimento `surfaceHigh` quase não se
+ * distingue do fundo.
+ */
 internal fun dayBorderKind(
     selected: Boolean,
     paused: Boolean,
     hasFill: Boolean,
+    checkInDone: Boolean = false,
 ): DayBorderKind = when {
     selected && paused -> DayBorderKind.SELECTED_PAUSED_DASHED
     selected -> DayBorderKind.SELECTED_SOLID
     paused -> DayBorderKind.PAUSED_DASHED
+    !hasFill && checkInDone -> DayBorderKind.CHECKIN_OUTLINE
     !hasFill -> DayBorderKind.EMPTY_OUTLINE
     else -> DayBorderKind.NONE
 }
@@ -193,30 +277,47 @@ private fun CalendarDayCell(
     val colors = MaterialTheme.organizerColors
     val fillColor = when {
         moodLevel != null -> colors.mood[(moodLevel - 1).coerceIn(0, 4)]
-        checkInDone -> MaterialTheme.colorScheme.outline
+        checkInDone -> colors.surfaceHigh
         else -> Color.Transparent
     }
 
     val textColor = when {
         moodLevel != null -> contentColorOn(fillColor)
-        isFuture -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+        isFuture -> MaterialTheme.colorScheme.onSurfaceVariant
         else -> MaterialTheme.colorScheme.onBackground
     }
 
-    val outlineColor = MaterialTheme.colorScheme.outline
-    val pausedStrokeColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val outlineColor = MaterialTheme.colorScheme.outlineVariant
+    val checkInOutlineColor = MaterialTheme.colorScheme.outline
     val selectedStrokeColor = colors.ink
+    // Sobre o preenchimento do humor, o tracejado usa a cor de conteúdo dele para não sumir.
+    val pausedStrokeColor = if (moodLevel != null) {
+        contentColorOn(fillColor)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val selectedPausedStrokeColor = if (moodLevel != null) contentColorOn(fillColor) else selectedStrokeColor
     val indicatorColor = dayIndicatorColor(moodLevel, MaterialTheme.colorScheme.onBackground, colors.mood)
     val borderKind = dayBorderKind(
         selected = isSelected,
         paused = paused,
-        hasFill = fillColor != Color.Transparent,
+        hasFill = moodLevel != null,
+        checkInDone = checkInDone,
     )
+    val description = calendarDayDescription(date = date, day = calendarDay, isToday = isToday)
 
     Box(
         modifier = modifier
             .clip(MaterialTheme.shapes.small)
-            .clickable(enabled = !isFuture, onClick = onClick),
+            .clickable(
+                enabled = !isFuture || hasMarkers,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics {
+                contentDescription = description
+                selected = isSelected
+            },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val radius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
@@ -234,6 +335,17 @@ private fun CalendarDayCell(
                     val inset = strokePx / 2f
                     drawRoundRect(
                         color = outlineColor,
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - strokePx, size.height - strokePx),
+                        cornerRadius = radius,
+                        style = Stroke(width = strokePx),
+                    )
+                }
+                DayBorderKind.CHECKIN_OUTLINE -> {
+                    val strokePx = 1.dp.toPx()
+                    val inset = strokePx / 2f
+                    drawRoundRect(
+                        color = checkInOutlineColor,
                         topLeft = Offset(inset, inset),
                         size = Size(size.width - strokePx, size.height - strokePx),
                         cornerRadius = radius,
@@ -266,7 +378,7 @@ private fun CalendarDayCell(
                     val strokePx = 2.dp.toPx()
                     val inset = strokePx / 2f
                     drawRoundRect(
-                        color = selectedStrokeColor,
+                        color = selectedPausedStrokeColor,
                         topLeft = Offset(inset, inset),
                         size = Size(size.width - strokePx, size.height - strokePx),
                         cornerRadius = radius,
@@ -280,15 +392,23 @@ private fun CalendarDayCell(
             text = date.dayOfMonth.toString(),
             style = OrganizerTextStyles.numeric.copy(fontSize = 13.sp),
             fontWeight = if (isToday) FontWeight.Bold else null,
-            color = if (isToday) contentColorOn(colors.highlight) else textColor,
+            color = if (isToday) colors.paper else textColor,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(start = Space.xs, top = 2.dp)
+                .clearAndSetSemantics {}
                 .then(
                     if (isToday) {
                         Modifier
                             .clip(MaterialTheme.shapes.small)
-                            .background(colors.highlight)
+                            .background(colors.ink)
+                            .then(
+                                Modifier.border(
+                                    TODAY_PILL_BORDER,
+                                    todayPillBorderColor(colors),
+                                    MaterialTheme.shapes.small,
+                                ),
+                            )
                             .padding(horizontal = Space.xs, vertical = 1.dp)
                     } else {
                         Modifier
