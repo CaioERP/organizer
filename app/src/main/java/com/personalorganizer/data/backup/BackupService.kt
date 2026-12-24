@@ -145,6 +145,8 @@ class BackupService(
      * próximo início do processo. Não toca nos dados atuais. Em qualquer recusa a pasta de staging é apagada.
      */
     suspend fun stageRestore(input: InputStream): RestoreCheck = withContext(io) {
+        // Pode haver uma restauração aplicada pela metade: sem o READY antes, uma exclusão interrompida seria reaplicada.
+        File(stagingDir, PendingRestore.READY).delete()
         stagingDir.deleteRecursively()
         try {
             stageAndValidate(input).also { if (it !is RestoreCheck.Ok) stagingDir.deleteRecursively() }

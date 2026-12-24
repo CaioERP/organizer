@@ -246,4 +246,163 @@ class PendingRestoreTest {
         assertFalse(File(dbFile.path + "-wal").exists())
         assertFalse(File(dbFile.path + "-shm").exists())
     }
+
+    private val mediaDirs = listOf("photos", "exercise_media", "progress_photos")
+
+    private fun write(root: File, path: String) {
+        File(root, path).apply { parentFile?.mkdirs() }.writeBytes(byteArrayOf(8))
+    }
+
+    private fun filesIn(dir: String) = File(filesDir, dir).list().orEmpty().sorted()
+
+    private fun assertMedia(photos: List<String>, exerciseMedia: List<String>, progressPhotos: List<String>) {
+        assertEquals(photos, filesIn("photos"))
+        assertEquals(exerciseMedia, filesIn("exercise_media"))
+        assertEquals(progressPhotos, filesIn("progress_photos"))
+    }
+
+    private fun assertNoFolderBackups() {
+        mediaDirs.forEach { assertFalse(File(filesDir, "$it.bak").exists(), "$it.bak") }
+    }
+
+    private fun seedCurrentWorkoutMedia() {
+        write(filesDir, "exercise_media/atual.mp4")
+        write(filesDir, "progress_photos/atual.jpg")
+    }
+
+    private fun stageAllFolders() {
+        stageFiles(ready = true)
+        write(staging, "exercise_media/nova.mp4")
+        write(staging, "progress_photos/nova.jpg")
+    }
+
+    @Test
+    fun swapsTheThreeFolders() {
+        seedCurrentWorkoutMedia()
+        stageAllFolders()
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertMedia(listOf("nova.jpg"), listOf("nova.mp4"), listOf("nova.jpg"))
+        assertNoFolderBackups()
+        assertFalse(staging.exists())
+    }
+
+    /** O BackupService deixa as três pastas no staging; num backup da versão 1 as de treino ficam vazias. */
+    @Test
+    fun aBackupWithoutWorkoutMediaLeavesThoseFoldersEmpty() {
+        seedCurrentWorkoutMedia()
+        stageFiles(ready = true)
+        File(staging, "exercise_media").mkdirs()
+        File(staging, "progress_photos").mkdirs()
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertMedia(listOf("nova.jpg"), emptyList(), emptyList())
+        assertNoFolderBackups()
+        assertFalse(staging.exists())
+    }
+
+    /** Restauração confirmada na versão anterior do app: o staging só tem `photos`. */
+    @Test
+    fun aStagingFromThePreviousVersionCountsTheMissingFoldersAsEmpty() {
+        seedCurrentWorkoutMedia()
+        stageFiles(ready = true)
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertMedia(listOf("nova.jpg"), emptyList(), emptyList())
+        assertContentEquals(byteArrayOf(9, 9), dbFile.readBytes())
+        assertNoFolderBackups()
+        assertFalse(staging.exists())
+    }
+
+    @Test
+    fun resumesAfterDyingBetweenFolders() {
+        // photos já trocada, com a marca gravada.
+        stageFiles(ready = true, photos = false)
+        File(staging, "PHOTOS_DONE").writeBytes(ByteArray(0))
+        File(filesDir, "photos").deleteRecursively()
+        write(filesDir, "photos/nova.jpg")
+        write(filesDir, "photos.bak/atual.jpg")
+        // exercise_media no meio: a atual já virou .bak e a nova ainda está no staging.
+        write(filesDir, "exercise_media.bak/atual.mp4")
+        write(staging, "exercise_media/nova.mp4")
+        // progress_photos intacta.
+        write(filesDir, "progress_photos/atual.jpg")
+        write(staging, "progress_photos/nova.jpg")
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertMedia(listOf("nova.jpg"), listOf("nova.mp4"), listOf("nova.jpg"))
+        assertContentEquals(byteArrayOf(9, 9), dbFile.readBytes())
+        assertNoFolderBackups()
+        assertFalse(staging.exists())
+    }
+
+    /** Sem pasta anterior não sobra `.bak`: a falta da pasta no staging não pode esvaziar o que foi restaurado. */
+    @Test
+    fun processDiedAfterSwappingExerciseMediaButBeforeItsMarkKeepsTheRestoredFiles() {
+        stageFiles(ready = true, photos = false)
+        File(staging, "PHOTOS_DONE").writeBytes(ByteArray(0))
+        write(filesDir, "exercise_media/nova.mp4")
+        write(staging, "progress_photos/nova.jpg")
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertMedia(listOf("atual.jpg"), listOf("nova.mp4"), listOf("nova.jpg"))
+        assertFalse(staging.exists())
+    }
+
+    @Test
+    fun processDiedAfterSwappingProgressPhotosButBeforeItsMarkKeepsTheRestoredFiles() {
+        stageFiles(ready = true, photos = false)
+        File(staging, "PHOTOS_DONE").writeBytes(ByteArray(0))
+        File(staging, "EXERCISE_MEDIA_DONE").writeBytes(ByteArray(0))
+        write(filesDir, "exercise_media/nova.mp4")
+        write(filesDir, "progress_photos/nova.jpg")
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertMedia(listOf("atual.jpg"), listOf("nova.mp4"), listOf("nova.jpg"))
+        assertFalse(staging.exists())
+    }
+
+    @Test
+    fun processDiedWhileDeletingTheStagingKeepsTheRestoredFiles() {
+        stageAllFolders()
+        // A exclusão não tem ordem garantida: o processo morre depois de só as marcas saírem.
+        PendingRestore.applyIfPresent(filesDir, dbFile, deleteStaging = { dir ->
+            dir.listFiles().orEmpty().filter { it.name.endsWith("_DONE") }.forEach { it.delete() }
+        })
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertMedia(listOf("nova.jpg"), listOf("nova.mp4"), listOf("nova.jpg"))
+        assertContentEquals(byteArrayOf(9, 9), dbFile.readBytes())
+        assertFalse(staging.exists())
+    }
+
+    @Test
+    fun aFailureKeepsTheCurrentFolders() {
+        seedCurrentWorkoutMedia()
+        stageAllFolders()
+
+        PendingRestore.applyIfPresent(filesDir, dbFile, failCopyOf("organizer.db"))
+
+        assertMedia(listOf("atual.jpg"), listOf("atual.mp4"), listOf("atual.jpg"))
+        assertNoFolderBackups()
+        assertTrue(File(staging, "READY").exists())
+    }
+
+    @Test
+    fun leftoverBackupsAreRemovedWhenThereIsNoStaging() {
+        seedCurrentWorkoutMedia()
+        mediaDirs.forEach { write(filesDir, "$it.bak/velha") }
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertNoFolderBackups()
+        assertMedia(listOf("atual.jpg"), listOf("atual.mp4"), listOf("atual.jpg"))
+    }
 }
