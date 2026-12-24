@@ -52,6 +52,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun lists(): ListDao
     abstract fun watchItems(): WatchDao
     abstract fun debts(): DebtDao
+    abstract fun exercises(): ExerciseDao
 
     companion object {
         fun build(context: Context): AppDatabase =
