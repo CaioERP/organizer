@@ -94,7 +94,7 @@ class TodayViewModel(
     private val initialToday = refreshTrigger.value.first
 
     // Concluir um lembrete espera o prazo do Desfazer (mais uma folga, como no Cérebro).
-    private val pendingActions = PendingActionQueue(viewModelScope, delayMs = UNDO_WINDOW_MS + UNDO_GRACE_MS)
+    private val pendingActions = PendingActionQueue(viewModelScope, graceMs = UNDO_GRACE_MS)
 
     val state: StateFlow<TodayUiState> = refreshTrigger
         .flatMapLatest { (day, _) ->
@@ -232,9 +232,9 @@ class TodayViewModel(
     }
 
     /** Marca como feito depois do prazo do Desfazer: o lembrete some na hora e [undoPending] o traz de volta. */
-    fun markReminderDoneWithUndo(id: Long, expectedDueEpochDay: Long) {
+    fun markReminderDoneWithUndo(id: Long, expectedDueEpochDay: Long, windowMs: Long = UNDO_WINDOW_MS) {
         val repo = brainReminders ?: return
-        pendingActions.submit(reminderKey(id)) {
+        pendingActions.submit(reminderKey(id), windowMs) {
             reminderScheduler?.cancelBrainReminder(id)
             repo.markDone(id, expectedDueEpochDay)
             reminderScheduler?.rescheduleAll()

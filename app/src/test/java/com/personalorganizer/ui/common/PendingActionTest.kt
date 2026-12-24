@@ -32,6 +32,33 @@ class PendingActionTest {
     }
 
     @Test
+    fun submitWithItsOwnWindow_waitsThatWindowPlusTheGrace() = runTest {
+        val queue = PendingActionQueue(this, graceMs = 500)
+        val committed = mutableListOf<String>()
+
+        queue.submit("a", windowMs = 30_000) { committed += "a" }
+        advanceTimeBy(30_499)
+        assertTrue(committed.isEmpty())
+
+        advanceTimeBy(2)
+        assertEquals(listOf("a"), committed)
+    }
+
+    /** Sem prazo (leitor de tela em Android antigo), somar a folga não pode estourar para negativo. */
+    @Test
+    fun unlimitedWindow_isNeverWrittenByTheTimer() = runTest {
+        val queue = PendingActionQueue(this, graceMs = 500)
+        val committed = mutableListOf<String>()
+
+        queue.submit("a", windowMs = Long.MAX_VALUE) { committed += "a" }
+        advanceTimeBy(3_600_000)
+        assertTrue(committed.isEmpty())
+
+        queue.flush()
+        assertEquals(listOf("a"), committed)
+    }
+
+    @Test
     fun undoCancels() = runTest {
         val queue = PendingActionQueue(this, delayMs = 5_000)
         val committed = mutableListOf<String>()

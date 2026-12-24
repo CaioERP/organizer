@@ -3,6 +3,11 @@ package com.personalorganizer.ui.common
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -48,10 +53,11 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
- * Sair do app (ON_STOP) grava na hora a ação que esperava o prazo do Desfazer: o processo pode morrer
- * em segundo plano antes de o prazo acabar.
+ * Quando a ação que espera o prazo do Desfazer é gravada: no fim do prazo que a acessibilidade do
+ * sistema recomenda, ou antes, se o app para (ON_STOP) ou a tela sai de cena.
  */
 @RunWith(RobolectricTestRunner::class)
 class PendingFlushOnStopTest {
@@ -118,8 +124,57 @@ class PendingFlushOnStopTest {
         composeRule.waitForIdle()
     }
 
+    private val accessibility = FakeAccessibilityManager(timeoutMillis = 5_000L)
+    private var screenVisible by mutableStateOf(true)
+
     private fun setScreen(content: @Composable () -> Unit) {
-        composeRule.setContent { OrganizerTheme(ThemeMode.LIGHT) { content() } }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAccessibilityManager provides accessibility) {
+                OrganizerTheme(ThemeMode.LIGHT) { if (screenVisible) content() }
+            }
+        }
+    }
+
+    private fun completeReminderInToday() {
+        setScreen { TodayScreen(container = container, onOpenCheckIn = {}, onOpenCategories = {}) }
+        waitForText("Tomar remédio")
+        // Só muda depois de a tela estar montada: o prazo é lido na hora da ação.
+        accessibility.timeoutMillis = 30_000L
+        composeRule.onNodeWithText("Tomar remédio").performClick()
+    }
+
+    private fun swipeReminderInBrain() {
+        setScreen {
+            BrainScreen(container = container, onNewNote = {}, onOpenNote = {}, onNewLink = {}, onEditLink = {})
+        }
+        waitForText("Lembretes")
+        composeRule.onNodeWithText("Lembretes").performClick()
+        waitForText("Tomar remédio")
+        accessibility.timeoutMillis = 30_000L
+        composeRule.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions) and
+                hasAnyDescendant(hasText("Tomar remédio")),
+        )[0].performTouchInput { swipeRight() }
+    }
+
+    private fun advance(seconds: Long) {
+        composeRule.mainClock.advanceTimeBy(seconds * 1_000)
+        ShadowLooper.idleMainLooper(seconds, TimeUnit.SECONDS)
+        composeRule.waitForIdle()
+    }
+
+    private fun assertWindowOfThirtySeconds() {
+        waitForText("Desfazer")
+        advance(20)
+        composeRule.onNodeWithText("Desfazer").assertExists()
+        Thread.sleep(300)
+        assertEquals(emptyList(), logs(), "nada é gravado enquanto o botão está na tela")
+        // Base de 5 s, com texto e controle, sem ícone. (O SnackbarHost também consulta, pelo prazo dele.)
+        assertTrue(listOf<Any>(5_000L, false, true, true) in accessibility.queries)
+
+        advance(11)
+        composeRule.onNodeWithText("Desfazer").assertDoesNotExist()
+        composeRule.waitUntil(timeoutMillis = 3_000) { logs().isNotEmpty() }
     }
 
     private fun stopAndAssertWrittenOnce(id: Long) {
@@ -152,10 +207,7 @@ class PendingFlushOnStopTest {
     @Test
     fun today_stoppingTheAppWritesThePendingCompletion() {
         val id = addReminder()
-        setScreen { TodayScreen(container = container, onOpenCheckIn = {}, onOpenCategories = {}) }
-        waitForText("Tomar remédio")
-
-        composeRule.onNodeWithText("Tomar remédio").performClick()
+        completeReminderInToday()
 
         stopAndAssertWrittenOnce(id)
     }
@@ -163,18 +215,49 @@ class PendingFlushOnStopTest {
     @Test
     fun brain_stoppingTheAppWritesThePendingCompletion() {
         val id = addReminder()
-        setScreen {
-            BrainScreen(container = container, onNewNote = {}, onOpenNote = {}, onNewLink = {}, onEditLink = {})
-        }
-        waitForText("Lembretes")
-        composeRule.onNodeWithText("Lembretes").performClick()
-        waitForText("Tomar remédio")
-
-        composeRule.onAllNodes(
-            SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions) and
-                hasAnyDescendant(hasText("Tomar remédio")),
-        )[0].performTouchInput { swipeRight() }
+        swipeReminderInBrain()
 
         stopAndAssertWrittenOnce(id)
+    }
+
+    @Test
+    fun today_undoWindowFollowsTheAccessibilityTimeout() {
+        addReminder()
+        completeReminderInToday()
+
+        assertWindowOfThirtySeconds()
+    }
+
+    @Test
+    fun brain_undoWindowFollowsTheAccessibilityTimeout() {
+        addReminder()
+        swipeReminderInBrain()
+
+        assertWindowOfThirtySeconds()
+    }
+
+    /** O snackbar morre com a tela (troca de aba): sem o botão, não há por que esperar o prazo. */
+    @Test
+    fun today_leavingTheScreenWritesThePendingCompletion() {
+        addReminder()
+        completeReminderInToday()
+        waitForText("Desfazer")
+
+        screenVisible = false
+        composeRule.waitForIdle()
+
+        composeRule.waitUntil(timeoutMillis = 3_000) { logs().isNotEmpty() }
+    }
+
+    @Test
+    fun brain_leavingTheScreenWritesThePendingCompletion() {
+        addReminder()
+        swipeReminderInBrain()
+        waitForText("Desfazer")
+
+        screenVisible = false
+        composeRule.waitForIdle()
+
+        composeRule.waitUntil(timeoutMillis = 3_000) { logs().isNotEmpty() }
     }
 }

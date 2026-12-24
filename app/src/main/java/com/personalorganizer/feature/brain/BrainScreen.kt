@@ -48,6 +48,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +97,7 @@ import com.personalorganizer.data.repo.PersonDebts
 import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.common.rememberUndoAnnouncer
+import com.personalorganizer.ui.common.rememberUndoWindow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -144,6 +146,11 @@ fun BrainScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         vm.flushPending()
     }
+    // Se a tela sai de cena (troca de aba), o snackbar morre junto: grava o que esperava por ele.
+    DisposableEffect(vm) {
+        onDispose { vm.flushPending() }
+    }
+    val undoWindow = rememberUndoWindow()
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
     // Folhas e diálogos sobrevivem à rotação. Itens em edição são guardados pelo id e relidos do estado
@@ -222,12 +229,12 @@ fun BrainScreen(
             }
         },
         swipe = SwipeActions(
-            completeTask = vm::completeTaskWithUndo,
-            deleteTask = vm::deleteTaskWithUndo,
-            doneReminder = vm::markReminderDoneWithUndo,
-            deleteReminder = vm::deleteReminderWithUndo,
-            payDebt = vm::markDebtPaidWithUndo,
-            deleteDebt = vm::deleteDebtWithUndo,
+            completeTask = { id -> vm.completeTaskWithUndo(id, undoWindow()) },
+            deleteTask = { id -> vm.deleteTaskWithUndo(id, undoWindow()) },
+            doneReminder = { id, due -> vm.markReminderDoneWithUndo(id, due, undoWindow()) },
+            deleteReminder = { id -> vm.deleteReminderWithUndo(id, undoWindow()) },
+            payDebt = { id -> vm.markDebtPaidWithUndo(id, undoWindow()) },
+            deleteDebt = { id -> vm.deleteDebtWithUndo(id, undoWindow()) },
             undo = { vm.undoPending() },
         ),
         onMarkDebtPaid = vm::markDebtPaid,

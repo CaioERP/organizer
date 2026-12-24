@@ -136,7 +136,7 @@ class BrainViewModel(
     private val todayFlow = MutableStateFlow(logicalDay.today())
 
     // O prazo da fila passa um pouco do tempo do snackbar, para um Desfazer no último instante ainda valer.
-    private val pendingActions = PendingActionQueue(viewModelScope, delayMs = UNDO_WINDOW_MS + UNDO_GRACE_MS)
+    private val pendingActions = PendingActionQueue(viewModelScope, graceMs = UNDO_GRACE_MS)
 
     private val controlsFlow = combine(
         combine(filterFlow, linkFilterFlow, remindersSubTabFlow) { f, lf, rst -> Triple(f, lf, rst) },
@@ -373,32 +373,32 @@ class BrainViewModel(
     }
 
     // Gestos de deslizar: a linha some na hora e a gravação espera o prazo do Desfazer.
-    fun completeTaskWithUndo(id: Long) {
-        pendingActions.submit(taskKey(id)) { tasks.complete(id) }
+    fun completeTaskWithUndo(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
+        pendingActions.submit(taskKey(id), windowMs) { tasks.complete(id) }
     }
 
-    fun deleteTaskWithUndo(id: Long) {
-        pendingActions.submit(taskKey(id)) { tasks.delete(id) }
+    fun deleteTaskWithUndo(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
+        pendingActions.submit(taskKey(id), windowMs) { tasks.delete(id) }
     }
 
-    fun markReminderDoneWithUndo(id: Long, expectedDueEpochDay: Long) {
+    fun markReminderDoneWithUndo(id: Long, expectedDueEpochDay: Long, windowMs: Long = UNDO_WINDOW_MS) {
         val repo = brainReminders ?: return
-        pendingActions.submit(reminderKey(id)) { commitReminderDone(repo, id, expectedDueEpochDay) }
+        pendingActions.submit(reminderKey(id), windowMs) { commitReminderDone(repo, id, expectedDueEpochDay) }
     }
 
-    fun deleteReminderWithUndo(id: Long) {
+    fun deleteReminderWithUndo(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
         val repo = brainReminders ?: return
-        pendingActions.submit(reminderKey(id)) { commitReminderDelete(repo, id) }
+        pendingActions.submit(reminderKey(id), windowMs) { commitReminderDelete(repo, id) }
     }
 
-    fun markDebtPaidWithUndo(id: Long) {
+    fun markDebtPaidWithUndo(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
         val repo = debts ?: return
-        pendingActions.submit(debtKey(id)) { repo.markPaid(id) }
+        pendingActions.submit(debtKey(id), windowMs) { repo.markPaid(id) }
     }
 
-    fun deleteDebtWithUndo(id: Long) {
+    fun deleteDebtWithUndo(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
         val repo = debts ?: return
-        pendingActions.submit(debtKey(id)) { repo.delete(id) }
+        pendingActions.submit(debtKey(id), windowMs) { repo.delete(id) }
     }
 
     /** Desfaz a última ação deslizada, se ainda estiver pendente. */
