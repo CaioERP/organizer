@@ -73,6 +73,11 @@ class DataReset(
                 ResetMode.EVERYTHING -> settings.clearAllExceptUpdateCheck()
             }
 
+            // O aviso de uma restauração que falhou diz que os dados foram mantidos: não vale depois de apagar tudo.
+            if (mode == ResetMode.EVERYTHING) {
+                attempt("tirar o aviso da restauração") { PendingRestore.acknowledgeFailure(filesDir) }
+            }
+
             reminders.rescheduleAll()
             // Os widgets se atualizam sozinhos na próxima virada do dia; não desfaz o reset.
             attempt("atualizar os widgets", refreshWidgets)

@@ -577,11 +577,12 @@ class PendingRestoreTest {
     }
 
     /** `rename` que para de funcionar depois de o banco falhar: a restauração fica aplicada pela metade. */
-    private fun brokenAfterDatabaseRename(): (File, File) -> Unit {
+    /** Depois do rename do banco nada mais renomeia, menos (sem [markFails]) a marca da restauração abandonada. */
+    private fun brokenAfterDatabaseRename(markFails: Boolean = false): (File, File) -> Unit {
         var broken = false
         return failRenameWhen { _, target ->
             if (target == dbFile) broken = true
-            broken
+            broken && (markFails || target.name != "FAILED")
         }
     }
 
@@ -618,6 +619,37 @@ class PendingRestoreTest {
         assertMedia(listOf("atual.jpg"), listOf("atual.mp4"), listOf("atual.jpg"))
         assertContentEquals(byteArrayOf(1, 1, 1), dbFile.readBytes())
         assertFalse(staging.exists())
+        assertFalse(PendingRestore.hasFailureToReport(filesDir))
+    }
+
+    @Test
+    fun aRestoreThatCannotBeMarkedAsFailedStillLeavesTheNotice() {
+        seedAllAndStage()
+
+        PendingRestore.applyIfPresent(
+            filesDir,
+            dbFile,
+            rename = failRenameWhen { _, target -> target == dbFile || target.name == "FAILED" },
+        )
+
+        assertOldDataIsBack()
+    }
+
+    /**
+     * Sem a marca e sem a volta não há como abandonar: o `READY` fica, nada é perdido, e o próximo início aplica
+     * o backup.
+     */
+    @Test
+    fun whenNeitherTheMarkNorTheRollbackWorksTheRestoreIsStillPending() {
+        seedAllAndStage()
+
+        PendingRestore.applyIfPresent(filesDir, dbFile, rename = brokenAfterDatabaseRename(markFails = true))
+
+        assertEverythingIsKept()
+        assertTrue(File(staging, PendingRestore.READY).isFile)
+        assertFalse(PendingRestore.hasFailureToReport(filesDir))
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+        assertRestored()
         assertFalse(PendingRestore.hasFailureToReport(filesDir))
     }
 
@@ -748,7 +780,7 @@ class PendingRestoreTest {
                 rollbackRenames = 0
                 throw java.io.IOException("rename")
             }
-            if (rollbackRenames >= 0 && ++rollbackRenames >= at) throw ProcessDeath()
+            if (rollbackRenames >= 0 && target.name != "FAILED" && ++rollbackRenames >= at) throw ProcessDeath()
             replaceFile(source, target)
         }
     }

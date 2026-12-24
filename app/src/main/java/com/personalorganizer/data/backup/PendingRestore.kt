@@ -182,9 +182,11 @@ object PendingRestore {
         deleteStaging: (File) -> Unit,
     ) {
         val staging = File(filesDir, STAGING_DIR)
+        var marked = false
         try {
             // Primeiro, e sem precisar de espaço: daqui em diante nenhum início a aplica.
-            replaceFile(File(staging, READY), File(staging, FAILED))
+            rename(File(staging, READY), File(staging, FAILED))
+            marked = true
         } catch (e: Throwable) {
             Log.e(TAG, "Falha ao marcar a restauração como abandonada", e)
         }
@@ -192,6 +194,14 @@ object PendingRestore {
             discard(filesDir, databaseFile, rename, deleteStaging)
         } catch (e: Throwable) {
             Log.e(TAG, "Falha ao desfazer a restauração; os arquivos antigos ficam em .bak", e)
+        }
+        // Sem a marca, o descarte tirou o READY sem deixar aviso. Se o READY ficou, o próximo início tenta de novo.
+        if (!marked && !File(staging, READY).exists()) {
+            try {
+                mark(File(filesDir, FAILURE_RECORD))
+            } catch (e: Throwable) {
+                Log.e(TAG, "Falha ao guardar o aviso da restauração", e)
+            }
         }
     }
 

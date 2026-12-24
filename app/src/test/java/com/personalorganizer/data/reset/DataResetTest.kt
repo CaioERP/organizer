@@ -442,6 +442,20 @@ class DataResetTest {
         }
     }
 
+    /** O aviso diz que os dados atuais foram mantidos: depois de apagar tudo, não vale mais. */
+    @Test
+    fun aNoticeOfAFailedRestoreGoesAwayOnlyWhenEverythingIsErased() = runBlocking<Unit> {
+        for (mode in listOf(ResetMode.RECORDS, ResetMode.EVERYTHING)) {
+            val staging = stageConfirmedRestore()
+            // A que falhou e ainda não terminou de ser desfeita.
+            File(staging, PendingRestore.READY).renameTo(File(staging, "FAILED"))
+
+            reset.reset(mode)
+
+            assertEquals(mode == ResetMode.RECORDS, PendingRestore.hasFailureToReport(filesDir), "aviso em $mode")
+        }
+    }
+
     @Test
     fun whenTheStagedRestoreCannotBeDiscarded_nothingIsDeleted() = runBlocking<Unit> {
         populate()

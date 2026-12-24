@@ -310,7 +310,7 @@ class BackupServiceTest {
         var broken = false
         PendingRestore.applyIfPresent(env.context.filesDir, env.dbFile, rename = { source, target ->
             if (target == env.dbFile) broken = true
-            if (broken) throw java.io.IOException("rename")
+            if (broken && target.name != "FAILED") throw java.io.IOException("rename")
             replaceFile(source, target)
         })
         assertTrue(File(env.context.filesDir, "photos.bak/atual.jpg").exists())
