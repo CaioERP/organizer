@@ -85,8 +85,9 @@ internal val DarkColors = darkColorScheme(
     errorContainer = DarkOrganizerColors.overdueBadgeBackground.compositeOver(DarkOrganizerColors.surface),
     onErrorContainer = DarkOrganizerColors.overdueBadgeText,
     surfaceTint = DarkOrganizerColors.action,
-    surfaceDim = DarkOrganizerColors.surfaceHigh,
-    surfaceBright = DarkOrganizerColors.surface,
+    // No escuro, "dim" é a superfície mais apagada (o papel) e "bright" a mais clara (a elevada).
+    surfaceDim = DarkOrganizerColors.paper,
+    surfaceBright = DarkOrganizerColors.surfaceHigh,
     scrim = Color.Black,
     surfaceContainerLowest = DarkOrganizerColors.surface,
     surfaceContainerLow = DarkOrganizerColors.surface,

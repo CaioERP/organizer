@@ -145,4 +145,13 @@ class ThemeTest {
             }
         }
     }
+
+    @Test
+    fun surfaceDimIsDarkerThanSurfaceBrightInBothThemes() {
+        listOf("light" to LightColors, "dark" to DarkColors).forEach { (name, scheme) ->
+            val dim = relativeLuminance(scheme.surfaceDim)
+            val bright = relativeLuminance(scheme.surfaceBright)
+            assertTrue(dim < bright, "$name: surfaceDim ($dim) should be darker than surfaceBright ($bright)")
+        }
+    }
 }
