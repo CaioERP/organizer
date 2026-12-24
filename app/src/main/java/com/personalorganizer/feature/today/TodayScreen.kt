@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.today
 
+import com.personalorganizer.ui.common.ScreenTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -277,14 +278,13 @@ fun TodayContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Text(
+        ScreenTitle(
             text = if (userName != null) {
                 stringResource(R.string.today_greeting, userName)
             } else {
                 stringResource(R.string.today_title)
             },
             style = MaterialTheme.typography.displayMedium,
-            color = MaterialTheme.colorScheme.onBackground,
         )
 
         Spacer(modifier = Modifier.height(16.dp))

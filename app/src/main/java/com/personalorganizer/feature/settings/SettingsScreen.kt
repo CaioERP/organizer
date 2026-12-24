@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.settings
 
+import com.personalorganizer.ui.common.ScreenTitle
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -202,10 +203,9 @@ fun SettingsContent(
                     onClick = onBack,
                 )
             }
-            Text(
+            ScreenTitle(
                 text = stringResource(R.string.settings_title),
                 style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
             )
         }
 

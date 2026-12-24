@@ -1,5 +1,8 @@
 package com.personalorganizer.feature.checkin
 
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import com.personalorganizer.ui.common.ScreenTitle
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -270,10 +273,10 @@ private fun CheckInStep(
                 Text(text = category.emoji, fontSize = 32.sp)
                 Spacer(modifier = Modifier.height(Space.s))
             }
-            Text(
+            ScreenTitle(
                 text = category.prompt,
                 style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             Spacer(modifier = Modifier.height(Space.xl))
 

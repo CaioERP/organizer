@@ -1,5 +1,12 @@
 package com.personalorganizer.feature.checkin
 
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -362,5 +369,93 @@ class CheckInScreenTest {
         composeRule.waitForIdle()
         assertEquals(1, backs)
         assertEquals(0, closes)
+    }
+
+    private val isRadio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+    private val hasGroup = SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)
+
+    private fun assertRadios(count: Int, selectedText: String?) {
+        composeRule.onAllNodes(isRadio).assertCountEquals(count)
+        composeRule.onAllNodes(isRadio and isSelected()).assertCountEquals(if (selectedText == null) 0 else 1)
+        if (selectedText != null) {
+            composeRule.onNode(isRadio and isSelected() and hasText(selectedText)).assertExists()
+        }
+        composeRule.onAllNodes(hasGroup).assertCountEquals(1)
+    }
+
+    @Test
+    fun questionPromptIsAHeadingAndAPoliteLiveRegion() {
+        val q = sampleCategory(1, "Água", "Bebeu água?", CategoryConfig.YesNo)
+        setState(CheckInUiState(day = LocalDate.of(2026, 12, 19), questions = listOf(q)))
+        composeRule.onNode(
+            hasText("Bebeu água?") and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
+        ).assertExists()
+    }
+
+    @Test
+    fun scaleOptionsAreRadioButtonsWithSelection() {
+        val q = sampleCategory(1, "Humor", "Como foi?", CategoryConfig.Scale(listOf("Péssimo", "Ruim", "Normal", "Bem", "Ótimo")))
+        setState(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = listOf(q),
+                answers = mapOf(1L to Answer(AnswerValue.Scale(4), skipped = false)),
+            ),
+        )
+        assertRadios(count = 5, selectedText = "Bem")
+    }
+
+    @Test
+    fun choiceOptionsAreRadioButtonsWithSelection() {
+        val q = sampleCategory(1, "Clima", "Como está?", CategoryConfig.Choice(listOf("Sol", "Chuva", "Nublado")))
+        setState(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = listOf(q),
+                answers = mapOf(1L to Answer(AnswerValue.Choice("Chuva"), skipped = false)),
+            ),
+        )
+        assertRadios(count = 3, selectedText = "Chuva")
+    }
+
+    @Test
+    fun yesNoOptionsAreRadioButtonsWithSelection() {
+        val q = sampleCategory(1, "Água", "Bebeu água?", CategoryConfig.YesNo)
+        setState(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = listOf(q),
+                answers = mapOf(1L to Answer(AnswerValue.YesNo(false, null), skipped = false)),
+            ),
+        )
+        assertRadios(count = 2, selectedText = "Não")
+    }
+
+    @Test
+    fun yesDetailOptionsAreRadioButtonsWithSelection() {
+        val q = sampleCategory(
+            1, "Treino", "Treinou?",
+            CategoryConfig.YesDetail(
+                optionsLabel = "Qual",
+                options = listOf("Corrida", "Peso"),
+                numberLabel = null,
+                numberUnit = null,
+                numberChoices = emptyList(),
+            ),
+        )
+        setState(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = listOf(q),
+                answers = mapOf(1L to Answer(AnswerValue.YesDetail(true, "Peso", null), skipped = false)),
+            ),
+        )
+        composeRule.onAllNodes(isRadio).assertCountEquals(4)
+        composeRule.onAllNodes(isRadio and isSelected()).assertCountEquals(2)
+        composeRule.onNode(isRadio and isSelected() and hasText("Peso")).assertExists()
+        composeRule.onNode(isRadio and isSelected() and hasText("Sim")).assertExists()
+        composeRule.onAllNodes(hasGroup).assertCountEquals(2)
     }
 }

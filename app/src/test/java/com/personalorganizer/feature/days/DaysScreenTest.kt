@@ -1,5 +1,8 @@
 package com.personalorganizer.feature.days
 
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
@@ -149,5 +152,23 @@ class DaysScreenTest {
             .assertIsDisplayed()
             .performClick()
         assertEquals(LocalDate.of(2026, 8, 12), tapped)
+    }
+
+    @Test
+    fun monthTitleIsAHeading() {
+        val month = YearMonth.of(2026, 12)
+        val today = LocalDate.of(2026, 12, 19)
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                DaysContent(
+                    state = DaysUiState(month = month, days = buildMonthDays(month, today), today = today),
+                    onPreviousMonth = {},
+                    onNextMonth = {},
+                    onDayTap = {},
+                    onOpenSelected = {},
+                )
+            }
+        }
+        composeRule.onNode(hasText("Dezembro 2026") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
     }
 }

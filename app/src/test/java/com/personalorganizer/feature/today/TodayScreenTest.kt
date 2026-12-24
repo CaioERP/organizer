@@ -1,5 +1,8 @@
 package com.personalorganizer.feature.today
 
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -698,5 +701,11 @@ class TodayScreenTest {
             }
         }
         composeRule.onNodeWithText("Hoje").assertIsDisplayed()
+    }
+
+    @Test
+    fun screenTitleIsAHeading() {
+        showWeek(null)
+        composeRule.onNode(hasText("Hoje") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
     }
 }

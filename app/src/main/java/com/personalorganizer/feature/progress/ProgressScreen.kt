@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.progress
 
+import com.personalorganizer.ui.common.ScreenTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -93,11 +94,7 @@ fun ProgressContent(state: ProgressUiState) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Space.screen, vertical = Space.l),
     ) {
-        Text(
-            text = stringResource(R.string.progress_title),
-            style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
+        ScreenTitle(text = stringResource(R.string.progress_title))
 
         Spacer(modifier = Modifier.height(Space.l))
 

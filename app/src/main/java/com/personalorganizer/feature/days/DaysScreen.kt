@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.days
 
+import com.personalorganizer.ui.common.ScreenTitle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -109,10 +110,9 @@ fun DaysContent(
                 contentDescription = prevCd,
                 onClick = onPreviousMonth,
             )
-            Text(
+            ScreenTitle(
                 text = formatMonthYear(state.month),
                 style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
             )
             OrganizerIconButton(
                 icon = OrganizerIcons.Next,

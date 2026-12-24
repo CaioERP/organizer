@@ -1,5 +1,8 @@
 package com.personalorganizer.feature.settings
 
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -180,5 +183,11 @@ class SettingsScreenTest {
         composeRule.onNodeWithText("Seu nome").performTextInput("Ana")
         composeRule.waitForIdle()
         kotlin.test.assertEquals("Ana", saved)
+    }
+
+    @Test
+    fun screenTitleIsAHeading() {
+        render(SettingsUiState(settings = Settings(onboardingDone = true)))
+        composeRule.onNode(hasText("Ajustes") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
     }
 }

@@ -1,5 +1,10 @@
 package com.personalorganizer.feature.brain
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.runtime.LaunchedEffect
+import com.personalorganizer.ui.common.ScreenTitle
 import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.common.SegmentedControl
 import androidx.compose.ui.semantics.Role
@@ -342,6 +347,12 @@ fun BrainContent(
     val (debtSummary, debtGroups) = withoutHiddenDebts(state.debtSummary, state.debtGroups, hidden)
     val clearSearchCd = stringResource(R.string.brain_search_clear_cd)
     val isSearching = state.query.isNotBlank()
+    // Filtros do menu "Mais" ficam além da borda direita: ao selecioná-los, a faixa rola até o fim
+    // para o chip selecionado aparecer inteiro (e de novo se a largura ou a fonte mudarem).
+    val filterScroll = rememberScrollState()
+    LaunchedEffect(state.filter, filterScroll.maxValue) {
+        if (state.filter in BrainFilter.overflow) filterScroll.animateScrollTo(filterScroll.maxValue)
+    }
 
     Box(
         modifier = Modifier
@@ -354,11 +365,9 @@ fun BrainContent(
             modifier = Modifier.fillMaxSize(),
         ) {
             Spacer(modifier = Modifier.height(14.dp))
-            Text(
+            ScreenTitle(
                 modifier = Modifier.padding(horizontal = Space.screen),
                 text = stringResource(R.string.brain_title),
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onBackground,
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -367,6 +376,7 @@ fun BrainContent(
                 modifier = Modifier.padding(horizontal = Space.screen),
                 query = state.query,
                 onQueryChange = onQueryChange,
+                contentDescription = stringResource(R.string.brain_search_cd),
                 clearContentDescription = clearSearchCd,
             )
 
@@ -377,7 +387,7 @@ fun BrainContent(
                 modifier = Modifier
                     .testTag("brain_filter_row")
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
+                    .horizontalScroll(filterScroll)
                     .padding(horizontal = Space.screen),
                 horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
@@ -550,7 +560,9 @@ fun BrainContent(
                                 text = formatBrainDayHeader(day, state.today),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = Space.l, bottom = Space.xs),
+                                modifier = Modifier
+                                    .padding(top = Space.l, bottom = Space.xs)
+                                    .semantics { heading() },
                             )
                         }
                         itemsIndexed(
@@ -647,11 +659,12 @@ private fun LinkStatusSubfilter(
     }
 }
 
-/** Campo de busca de 48 dp: ícone de lupa à esquerda, fundo `surface` e raio `shapes.medium`. */
+/** Campo de busca de no mínimo 48 dp: ícone de lupa à esquerda, fundo `surface` e raio `shapes.medium`. */
 @Composable
 private fun BrainSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
+    contentDescription: String,
     clearContentDescription: String,
     modifier: Modifier = Modifier,
 ) {
@@ -659,7 +672,7 @@ private fun BrainSearchField(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .heightIn(min = 48.dp)
             .clip(MaterialTheme.shapes.medium)
             .background(colors.surface)
             .border(1.dp, colors.outline, MaterialTheme.shapes.medium),
@@ -682,9 +695,12 @@ private fun BrainSearchField(
             cursorBrush = SolidColor(colors.ink),
             modifier = Modifier
                 .weight(1f)
-                .fillMaxHeight(),
+                .semantics { this.contentDescription = contentDescription },
             decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
+                Box(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     if (query.isEmpty()) {
                         Text(
                             text = stringResource(R.string.brain_search_placeholder),
@@ -713,6 +729,8 @@ private fun FilterPill(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    role: Role = Role.RadioButton,
+    stateDescription: String? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.organizerColors
@@ -726,8 +744,15 @@ private fun FilterPill(
                 selected = selected,
                 interactionSource = interactionSource,
                 indication = null,
-                role = Role.RadioButton,
+                role = role,
                 onClick = onClick,
+            )
+            .then(
+                if (stateDescription != null) {
+                    Modifier.semantics { this.stateDescription = stateDescription }
+                } else {
+                    Modifier
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -761,11 +786,15 @@ private fun MoreFilterPill(
     onSelect: (BrainFilter) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val moreLabel = stringResource(R.string.brain_filter_more)
     Box {
         FilterPill(
-            label = current?.label ?: stringResource(R.string.brain_filter_more),
+            label = current?.label ?: moreLabel,
             selected = selected,
             onClick = { expanded = true },
+            // Abre um menu, não escolhe uma opção do grupo: anuncia o filtro ativo ou "Mais filtros".
+            role = Role.DropdownList,
+            stateDescription = current?.label ?: stringResource(R.string.brain_filter_more_state),
             trailing = {
                 Icon(
                     imageVector = OrganizerIcons.ExpandMore,

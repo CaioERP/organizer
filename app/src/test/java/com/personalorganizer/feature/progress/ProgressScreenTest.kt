@@ -1,5 +1,8 @@
 package com.personalorganizer.feature.progress
 
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -177,5 +180,17 @@ class ProgressScreenTest {
             composeRule.onNodeWithText(label).performScrollTo().assertIsDisplayed()
         }
         composeRule.onNodeWithContentDescription("20 de dezembro, humor Bem").assertExists()
+    }
+
+    @Test
+    fun screenTitleIsAHeading() {
+        val state = ProgressUiState(
+            today = today,
+            checkIn = Streak(current = 1, best = 1, unit = StreakUnit.DAYS),
+            moodStrip = emptyList(),
+            habits = emptyList(),
+        )
+        composeRule.setContent { OrganizerTheme(ThemeMode.LIGHT) { ProgressContent(state = state) } }
+        composeRule.onNode(hasText("Progresso") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
     }
 }

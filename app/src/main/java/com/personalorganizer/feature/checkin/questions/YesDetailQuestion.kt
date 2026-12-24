@@ -1,7 +1,9 @@
 package com.personalorganizer.feature.checkin.questions
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -43,22 +45,28 @@ fun YesDetailQuestion(
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             Surface(
                 modifier = Modifier
                     .weight(1f)
                     .height(92.dp)
-                    .clickable {
-                        onAnswer(
-                            AnswerValue.YesDetail(
-                                yes = true,
-                                option = currentValue?.option,
-                                number = currentValue?.number,
-                            ),
-                        )
-                    },
+                    .selectable(
+                        selected = yesSelected,
+                        role = Role.RadioButton,
+                        onClick = {
+                            onAnswer(
+                                AnswerValue.YesDetail(
+                                    yes = true,
+                                    option = currentValue?.option,
+                                    number = currentValue?.number,
+                                ),
+                            )
+                        },
+                    ),
                 shape = MaterialTheme.shapes.large,
                 color = if (yesSelected) accentColor else Color.Transparent,
                 border = BorderStroke(
@@ -83,9 +91,13 @@ fun YesDetailQuestion(
                 modifier = Modifier
                     .weight(1f)
                     .height(92.dp)
-                    .clickable {
-                        onAnswer(AnswerValue.YesDetail(yes = false, option = null, number = null))
-                    },
+                    .selectable(
+                        selected = noSelected,
+                        role = Role.RadioButton,
+                        onClick = {
+                            onAnswer(AnswerValue.YesDetail(yes = false, option = null, number = null))
+                        },
+                    ),
                 shape = MaterialTheme.shapes.large,
                 color = if (noSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
                 border = BorderStroke(
@@ -119,6 +131,7 @@ fun YesDetailQuestion(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
                 FlowRow(
+                    modifier = Modifier.selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -153,6 +166,7 @@ fun YesDetailQuestion(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
                 FlowRow(
+                    modifier = Modifier.selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -194,7 +208,11 @@ private fun DetailChip(
             width = 1.5.dp,
             color = if (selected) accentColor else MaterialTheme.colorScheme.outline,
         ),
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.selectable(
+            selected = selected,
+            role = Role.RadioButton,
+            onClick = onClick,
+        ),
     ) {
         Text(
             text = label,

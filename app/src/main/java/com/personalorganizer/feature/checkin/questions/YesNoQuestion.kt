@@ -1,7 +1,9 @@
 package com.personalorganizer.feature.checkin.questions
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,7 +52,9 @@ fun YesNoQuestion(
     val colors = MaterialTheme.organizerColors
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             val yesSelected = currentValue?.yes == true
@@ -60,7 +64,11 @@ fun YesNoQuestion(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 112.dp)
-                    .clickable { onAnswer(AnswerValue.YesNo(true, note.ifBlank { null })) },
+                    .selectable(
+                        selected = yesSelected,
+                        role = Role.RadioButton,
+                        onClick = { onAnswer(AnswerValue.YesNo(true, note.ifBlank { null })) },
+                    ),
                 shape = MaterialTheme.shapes.large,
                 color = if (yesSelected) colors.action else Color.Transparent,
                 border = BorderStroke(
@@ -85,7 +93,11 @@ fun YesNoQuestion(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 112.dp)
-                    .clickable { onAnswer(AnswerValue.YesNo(false, note.ifBlank { null })) },
+                    .selectable(
+                        selected = noSelected,
+                        role = Role.RadioButton,
+                        onClick = { onAnswer(AnswerValue.YesNo(false, note.ifBlank { null })) },
+                    ),
                 shape = MaterialTheme.shapes.large,
                 color = if (noSelected) colors.action else Color.Transparent,
                 border = BorderStroke(

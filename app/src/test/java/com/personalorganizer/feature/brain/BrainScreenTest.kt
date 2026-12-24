@@ -1,5 +1,12 @@
 package com.personalorganizer.feature.brain
 
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
+import com.personalorganizer.data.repo.Note
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -229,5 +236,94 @@ class BrainScreenTest {
         // O chip fica centrado na área de toque de 48 dp, que começa na margem de 20 dp (chips estreitos sobram folga).
         val touchSlack = ((48.dp - (first.right - first.left)) / 2).coerceAtLeast(0.dp)
         kotlin.test.assertEquals(20.dp + touchSlack, first.left)
+    }
+
+    private fun setStateContent(state: BrainUiState, query: String = state.query) {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                BrainContent(
+                    state = state.copy(query = query),
+                    onSelectFilter = {},
+                    onSelectLinkFilter = {},
+                    onQueryChange = {},
+                    onOpenNote = {},
+                    onOpenLink = {},
+                    onEditLink = {},
+                    onToggleLinkStatus = {},
+                    onToggleTaskComplete = {},
+                    onEditTask = {},
+                    onQuickAdd = {},
+                )
+            }
+        }
+    }
+
+    private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+
+    @Test
+    fun screenTitleAndDayHeaderAreHeadings() {
+        val note = Note(1L, today, "Ideia", "corpo", emptyList(), emptyList(), 1L)
+        setStateContent(BrainUiState(today = today, feed = listOf(today to listOf(BrainItem.NoteItem(note)))))
+        composeRule.onNode(hasText("Cérebro") and isHeading).assertExists()
+        composeRule.onNode(hasText("Hoje") and isHeading).assertExists()
+    }
+
+    @Test
+    fun moreChipIsADropdownNotARadioButton() {
+        setStateContent(BrainUiState(today = today))
+        val more = composeRule.onNode(hasText("Mais"))
+        more.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
+        more.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Mais filtros"))
+        composeRule.onAllNodes(hasText("Mais") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertCountEquals(0)
+
+        composeRule.onNodeWithText("Tudo")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+    }
+
+    @Test
+    fun moreChipDescribesTheActiveFilter() {
+        setStateContent(BrainUiState(today = today, filter = BrainFilter.LISTS))
+        val chip = composeRule.onNode(hasText("Listas") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
+        chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Listas"))
+        chip.assert(isSelected())
+    }
+
+    @Test
+    fun filledSearchKeepsItsContentDescription() {
+        setStateContent(BrainUiState(today = today), query = "banana")
+        composeRule.onNode(hasSetTextAction()).assertContentDescriptionEquals("Buscar no Cérebro")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun selectedOverflowChipIsFullyVisibleAtLargeFont() {
+        composeRule.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale = 1.3f)) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    BrainContent(
+                        state = BrainUiState(today = today, filter = BrainFilter.DEBTS),
+                        onSelectFilter = {},
+                        onSelectLinkFilter = {},
+                        onQueryChange = {},
+                        onOpenNote = {},
+                        onOpenLink = {},
+                        onEditLink = {},
+                        onToggleLinkStatus = {},
+                        onToggleTaskComplete = {},
+                        onEditTask = {},
+                        onQuickAdd = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val row = composeRule.onNodeWithTag("brain_filter_row").getBoundsInRoot()
+        val chip = composeRule
+            .onNode(hasText("Acertos") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
+            .getBoundsInRoot()
+        kotlin.test.assertTrue(chip.left >= row.left, "chip left ${chip.left} < row left ${row.left}")
+        kotlin.test.assertTrue(chip.right <= row.right, "chip right ${chip.right} > row right ${row.right}")
     }
 }

@@ -318,6 +318,8 @@
     <string name="brain_search_placeholder">Buscar em tudo</string>
     <string name="brain_filter_more">Mais</string>
     <string name="brain_search_clear_cd">Limpar busca</string>
+    <string name="brain_search_cd">Buscar no Cérebro</string>
+    <string name="brain_filter_more_state">Mais filtros</string>
     <string name="brain_search_empty">Nenhum resultado. Tente outra palavra.</string>
     <string name="brain_feed_empty">Nada salvo ainda. Toque em + para anotar, guardar um link ou criar uma tarefa.</string>
     <string name="brain_day_yesterday">Ontem</string>
