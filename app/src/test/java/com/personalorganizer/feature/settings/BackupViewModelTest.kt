@@ -151,4 +151,23 @@ class BackupViewModelTest {
         val state = withTimeout(10_000) { vm.state.first { it.message != null } }
         assertEquals(BackupMessage.ExportFailed, state.message)
     }
+
+    @Test
+    fun stageRestoreMapsNoSpaceAndReadFailedMessages() = runBlocking {
+        val vm = viewModel()
+        val noSpace = object : java.io.InputStream() {
+            override fun read(): Int = throw java.io.IOException(
+                "sem espaço",
+                android.system.ErrnoException("write", android.system.OsConstants.ENOSPC),
+            )
+        }
+        vm.stageRestore { noSpace }
+        assertEquals(BackupMessage.NoSpace, withTimeout(10_000) { vm.state.first { it.message != null } }.message)
+
+        val readError = object : java.io.InputStream() {
+            override fun read(): Int = throw java.io.IOException("erro de leitura")
+        }
+        vm.stageRestore { readError }
+        assertEquals(BackupMessage.ReadFailed, withTimeout(10_000) { vm.state.first { it.message == BackupMessage.ReadFailed } }.message)
+    }
 }

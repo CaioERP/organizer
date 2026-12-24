@@ -922,4 +922,168 @@ class BackupServiceTest {
         assertTrue(env.folder.files.isEmpty())
         assertTrue(internalNames().isEmpty(), internalNames().toString())
     }
+
+    @Test
+    fun stageRestoreReportsNoSpaceAndRemovesStaging() = runTest {
+        env.seedData()
+        val out = ByteArrayOutputStream()
+        env.service().exportTo(out)
+        val bytes = out.toByteArray()
+        var readBytes = 0
+        val failing = object : FilterInputStream(ByteArrayInputStream(bytes)) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (readBytes > 64) {
+                    throw java.io.IOException(
+                        "falha ao extrair",
+                        android.system.ErrnoException("write", android.system.OsConstants.ENOSPC),
+                    )
+                }
+                val count = super.read(b, off, minOf(len, 128))
+                if (count > 0) readBytes += count
+                return count
+            }
+        }
+
+        val check = env.service().stageRestore(failing)
+
+        assertEquals(RestoreCheck.NoSpace, check)
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun stageRestoreReportsReadFailedForOtherIoErrorsAndRemovesStaging() = runTest {
+        env.seedData()
+        val out = ByteArrayOutputStream()
+        env.service().exportTo(out)
+        val bytes = out.toByteArray()
+        var readBytes = 0
+        val failing = object : FilterInputStream(ByteArrayInputStream(bytes)) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (readBytes > 64) throw java.io.IOException("erro genérico de leitura")
+                val count = super.read(b, off, minOf(len, 128))
+                if (count > 0) readBytes += count
+                return count
+            }
+        }
+
+        val check = env.service().stageRestore(failing)
+
+        assertEquals(RestoreCheck.ReadFailed, check)
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun stageRestoreKeepsCorruptedForTruncatedZipAndRemovesStaging() = runTest {
+        val db = env.buildValidDatabaseFile()
+        val zip = env.zipOf("manifest.json" to env.manifestJson(), "organizer.db" to db.readBytes())
+        val truncated = zip.copyOf(zip.size / 2)
+
+        assertEquals(RestoreCheck.Corrupted, env.service().stageRestore(ByteArrayInputStream(truncated)))
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun folderWriteMarksUriBeforeFirstByteAndClearsWhenDone() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        var urisAtFirstWrite: Set<String> = emptySet()
+        env.folder.onFirstWrite = { file ->
+            urisAtFirstWrite = kotlinx.coroutines.runBlocking { env.prefs.snapshot().inProgressDocUris }
+        }
+
+        assertTrue(env.service().create())
+
+        assertEquals(setOf(justWritten), urisAtFirstWrite)
+        assertTrue(env.prefs.snapshot().inProgressDocUris.isEmpty())
+    }
+
+    @Test
+    fun interruptedFolderWriteIsCleanedBeforeNextBackupAndDoesNotDisplaceGoodCopy() = runTest {
+        addVideo()
+        env.prefs.setFolder("content://tree/backups")
+        val older = "organizer-backup-2026-12-01-0900.zip"
+        val newer = "organizer-backup-2026-12-02-0900.zip"
+        val leftover = "organizer-backup-2026-12-20-0900.zip"
+        env.folder.files[older] = byteArrayOf(1)
+        env.folder.files[newer] = byteArrayOf(1)
+        env.folder.files[leftover] = byteArrayOf(0x50, 0x4B)
+        env.prefs.addInProgressDoc(leftover)
+
+        assertTrue(env.service().create())
+
+        assertEquals(setOf(newer, justWritten), env.folder.files.keys)
+        assertTrue(env.prefs.snapshot().inProgressDocUris.isEmpty())
+    }
+
+    @Test
+    fun undeletableLeftoverDoesNotCountAgainstKeptCopies() = runTest {
+        addVideo()
+        enableAuto()
+        val older = "organizer-backup-2026-12-01-0900.zip"
+        val newer = "organizer-backup-2026-12-02-0900.zip"
+        val leftover = "organizer-backup-2026-12-20-0900.zip"
+        env.folder.files[older] = byteArrayOf(1)
+        env.folder.files[newer] = byteArrayOf(1)
+        env.folder.files[leftover] = byteArrayOf(0x50, 0x4B)
+        env.folder.undeletableIds += leftover
+        env.prefs.addInProgressDoc(leftover)
+
+        assertIs<AutoBackupResult.Done>(env.service().runAutoBackupIfDue())
+
+        assertEquals(setOf(newer, leftover, justWritten), env.folder.files.keys)
+        assertEquals(setOf(leftover), env.prefs.snapshot().inProgressDocUris)
+    }
+
+    @Test
+    fun foreignOrMissingInProgressUriIsClearedWithoutDeletingAndBackupSucceeds() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        env.folder.files["foto.zip"] = byteArrayOf(9)
+        env.prefs.addInProgressDoc("foto.zip")
+        env.prefs.addInProgressDoc("content://other-tree/organizer-backup-2026-12-01-0900.zip")
+
+        assertTrue(env.service().create())
+
+        assertTrue("foto.zip" in env.folder.files)
+        assertTrue(justWritten in env.folder.files)
+        assertTrue(env.prefs.snapshot().inProgressDocUris.isEmpty())
+    }
+
+    @Test
+    fun failingListWithInProgressMarkDoesNotBlockBackup() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        env.folder.failOnList = true
+        env.prefs.addInProgressDoc("organizer-backup-2026-12-20-0900.zip")
+
+        assertTrue(env.service().create())
+
+        assertTrue(justWritten in env.folder.files)
+        assertEquals(setOf("organizer-backup-2026-12-20-0900.zip"), env.prefs.snapshot().inProgressDocUris)
+    }
+
+    @Test
+    fun confirmStagedRestoreWaitsForStagingMutex() = kotlinx.coroutines.runBlocking {
+        env.seedData()
+        val service = env.service()
+        val out = ByteArrayOutputStream()
+        service.exportTo(out)
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val slow = object : FilterInputStream(ByteArrayInputStream(out.toByteArray())) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                reading.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                return super.read(b, off, len)
+            }
+        }
+        val staging = async(Dispatchers.IO) { service.stageRestore(slow) }
+        assertTrue(reading.await(10, TimeUnit.SECONDS))
+
+        val confirming = async(Dispatchers.IO) { service.confirmStagedRestore() }
+        val confirmedMidway = withTimeoutOrNull(500) { confirming.await() } != null
+        release.countDown()
+
+        assertFalse(confirmedMidway, "a confirmação não esperou a preparação")
+        assertIs<RestoreCheck.Ok>(staging.await())
+        assertTrue(confirming.await())
+        assertTrue(File(env.stagingDir, "READY").exists())
+    }
 }

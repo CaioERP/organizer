@@ -2,6 +2,9 @@ package com.personalorganizer.data.backup
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteFullException
+import android.system.ErrnoException
+import android.system.OsConstants
 import android.util.Log
 import androidx.datastore.preferences.core.PreferencesFileSerializer
 import com.personalorganizer.R
@@ -10,6 +13,7 @@ import com.personalorganizer.data.media.MediaDirs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -40,6 +44,8 @@ sealed interface RestoreCheck {
     data object NotABackup : RestoreCheck
     data object NewerVersion : RestoreCheck
     data object Corrupted : RestoreCheck
+    data object NoSpace : RestoreCheck
+    data object ReadFailed : RestoreCheck
 }
 
 sealed interface AutoBackupResult {
@@ -167,7 +173,11 @@ class BackupService(
             } catch (e: Throwable) {
                 Log.e(TAG, "Falha ao preparar a restauração", e)
                 stagingDir.deleteRecursively()
-                RestoreCheck.Corrupted
+                when {
+                    isNoSpaceError(e) -> RestoreCheck.NoSpace
+                    e is IOException -> RestoreCheck.ReadFailed
+                    else -> RestoreCheck.Corrupted
+                }
             }
         }
     }
@@ -179,12 +189,14 @@ class BackupService(
      * Marca a restauração validada como confirmada pelo usuário; ela é aplicada no próximo início do processo.
      * Devolve false se não houver staging validado.
      */
-    suspend fun confirmStagedRestore(): Boolean = withContext(io) {
-        if (!File(stagingDir, VALIDATED).isFile || !File(stagingDir, BackupArchive.DB_ENTRY).isFile) {
-            false
-        } else {
-            File(stagingDir, PendingRestore.READY).writeBytes(ByteArray(0))
-            true
+    suspend fun confirmStagedRestore(): Boolean = mutex.withLock {
+        withContext(io) {
+            if (!File(stagingDir, VALIDATED).isFile || !File(stagingDir, BackupArchive.DB_ENTRY).isFile) {
+                false
+            } else {
+                File(stagingDir, PendingRestore.READY).writeBytes(ByteArray(0))
+                true
+            }
         }
     }
 
@@ -267,7 +279,7 @@ class BackupService(
         val opened = try {
             SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY)
         } catch (e: Exception) {
-            return RestoreCheck.Corrupted
+            return if (isNoSpaceError(e)) RestoreCheck.NoSpace else RestoreCheck.Corrupted
         }
         try {
             if (opened.version > BACKUP_DB_VERSION) return RestoreCheck.NewerVersion
@@ -284,10 +296,30 @@ class BackupService(
             if (hash != ROOM_IDENTITY_HASHES.getValue(version)) return RestoreCheck.Corrupted
             return null
         } catch (e: Exception) {
-            return RestoreCheck.Corrupted
+            return if (isNoSpaceError(e)) RestoreCheck.NoSpace else RestoreCheck.Corrupted
         } finally {
             opened.close()
         }
+    }
+
+    private fun isNoSpaceError(error: Throwable): Boolean {
+        val visited = mutableSetOf<Throwable>()
+        var current: Throwable? = error
+        while (current != null && visited.add(current)) {
+            if (current is ErrnoException && current.errno == OsConstants.ENOSPC) return true
+            if (current is SQLiteFullException) return true
+            val message = current.message
+            if (message != null && (
+                    message.contains("ENOSPC", ignoreCase = true) ||
+                        message.contains("No space left on device", ignoreCase = true) ||
+                        message.contains("There is not enough space on the disk", ignoreCase = true)
+                    )
+            ) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
     }
 
     /**
@@ -318,23 +350,73 @@ class BackupService(
     private suspend fun writeToChosenFolder(name: String): Boolean {
         val tree = prefs.snapshot().treeUri ?: return false
         if (!folder.hasAccess(tree)) return false
-        var created: FolderFile? = null
         return try {
-            val output = folder.create(tree, name)
-            created = output.file
-            val hasVideo = output.stream.use { writeZip(it) }
-            runCatching { pruneFolder(tree, output.file, hasVideo) }
-                .onFailure { Log.e(TAG, "Falha ao limpar backups antigos", it) }
+            writeAndPruneInFolder(tree, name)
             true
         } catch (e: CancellationException) {
-            created?.let(::deleteQuietly)
             throw e
         } catch (e: Throwable) {
             Log.e(TAG, "Falha ao gravar na pasta escolhida", e)
-            created?.let(::deleteQuietly)
             // A cópia interna teria o mesmo conteúdo: a recusa por tamanho vale para ela também.
             if (e is BackupTooLargeException) throw e
             false
+        }
+    }
+
+    /**
+     * Remove sobras de gravações interrompidas na pasta atual e devolve os IDs que não puderam ser apagados, para
+     * que nunca contem no limite de cópias mantidas.
+     */
+    private suspend fun cleanPendingFolderWrites(tree: String): Set<String> {
+        val pending = prefs.snapshot().inProgressDocUris
+        if (pending.isEmpty()) return emptySet()
+        val files = runCatching { folder.list(tree) }.getOrElse {
+            Log.e(TAG, "Falha ao listar a pasta para limpar sobras", it)
+            return pending
+        }
+        val byId = files.associateBy { it.id }
+        val uncleaned = mutableSetOf<String>()
+        for (uri in pending) {
+            val file = byId[uri]
+            if (file == null || !isBackupFileName(file.name)) {
+                runCatching { prefs.removeInProgressDoc(uri) }
+                continue
+            }
+            val deleted = runCatching { folder.delete(file) }.getOrDefault(false)
+            if (deleted) {
+                runCatching { prefs.removeInProgressDoc(uri) }
+            } else {
+                uncleaned += uri
+            }
+        }
+        return uncleaned
+    }
+
+    private suspend fun writeAndPruneInFolder(tree: String, name: String) {
+        val excluded = cleanPendingFolderWrites(tree)
+        val output = folder.create(tree, name)
+        val created = output.file
+        var finished = false
+        try {
+            val hasVideo = output.stream.use { stream ->
+                prefs.addInProgressDoc(created.id)
+                writeZip(stream)
+            }
+            finished = true
+            runCatching { prefs.removeInProgressDoc(created.id) }
+                .onFailure { Log.e(TAG, "Falha ao limpar marca do backup ${created.name}", it) }
+            runCatching { pruneFolder(tree, created, hasVideo, excluded) }
+                .onFailure { Log.e(TAG, "Falha ao limpar backups antigos", it) }
+        } catch (e: CancellationException) {
+            if (!finished && deleteQuietly(created)) {
+                withContext(NonCancellable) { runCatching { prefs.removeInProgressDoc(created.id) } }
+            }
+            throw e
+        } catch (e: Throwable) {
+            if (!finished && deleteQuietly(created)) {
+                runCatching { prefs.removeInProgressDoc(created.id) }
+            }
+            throw e
         }
     }
 
@@ -399,22 +481,15 @@ class BackupService(
             return AutoBackupResult.Failed(reason)
         }
         val name = backupFileName(ZonedDateTime.now(clock).withZoneSameInstant(zone()))
-        var created: FolderFile? = null
         return try {
             PendingRestore.finishFailedRestore(filesDir, databaseFile)
-            val output = folder.create(tree, name)
-            created = output.file
-            val hasVideo = output.stream.use { writeZip(it) }
-            runCatching { pruneFolder(tree, output.file, hasVideo) }
-                .onFailure { Log.e(TAG, "Falha ao limpar backups antigos", it) }
+            writeAndPruneInFolder(tree, name)
             prefs.recordAutoSuccess(now)
             AutoBackupResult.Done(name)
         } catch (e: CancellationException) {
-            created?.let(::deleteQuietly)
             throw e
         } catch (e: Throwable) {
             Log.e(TAG, "Falha no backup automático", e)
-            created?.let(::deleteQuietly)
             val reason = context.getString(
                 if (e is BackupTooLargeException) R.string.backup_error_too_large else R.string.backup_error_write,
             )
@@ -423,18 +498,17 @@ class BackupService(
         }
     }
 
-    private fun deleteQuietly(file: FolderFile) {
-        try {
-            folder.delete(file)
-        } catch (e: Exception) {
-            Log.e(TAG, "Não deu para apagar o backup incompleto ${file.name}", e)
-        }
+    private fun deleteQuietly(file: FolderFile): Boolean = try {
+        folder.delete(file)
+    } catch (e: Exception) {
+        Log.e(TAG, "Não deu para apagar o backup incompleto ${file.name}", e)
+        false
     }
 
     /** Apaga os backups antigos. [written], o que acabou de ser gravado, conta como um dos que ficam e nunca sai. */
-    private fun pruneFolder(tree: String, written: FolderFile, hasVideo: Boolean) {
+    private fun pruneFolder(tree: String, written: FolderFile, hasVideo: Boolean, excludedIds: Set<String> = emptySet()) {
         val keep = if (hasVideo) FOLDER_KEEP_WITH_VIDEO else FOLDER_KEEP
-        val others = folder.list(tree).filterNot { it.id == written.id || it.name == written.name }
+        val others = folder.list(tree).filterNot { it.id == written.id || it.name == written.name || it.id in excludedIds }
         val doomed = backupsToDelete(others.map { it.name }, keep - 1).toSet()
         others.filter { it.name in doomed }.forEach { folder.delete(it) }
     }

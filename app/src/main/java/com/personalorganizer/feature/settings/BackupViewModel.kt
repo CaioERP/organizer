@@ -28,7 +28,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
 
-enum class BackupMessage { ExportDone, ExportFailed, NotABackup, NewerVersion, Corrupted, ReadFailed, FolderFailed, TooLarge }
+enum class BackupMessage { ExportDone, ExportFailed, NotABackup, NewerVersion, Corrupted, NoSpace, ReadFailed, FolderFailed, TooLarge }
 
 /** Backup validado e preparado, esperando a confirmação do usuário para reabrir o app. */
 data class RestorePrompt(val createdAt: Instant)
@@ -150,6 +150,8 @@ class BackupViewModel(
                 RestoreCheck.NotABackup -> it.copy(busy = false, message = BackupMessage.NotABackup)
                 RestoreCheck.NewerVersion -> it.copy(busy = false, message = BackupMessage.NewerVersion)
                 RestoreCheck.Corrupted -> it.copy(busy = false, message = BackupMessage.Corrupted)
+                RestoreCheck.NoSpace -> it.copy(busy = false, message = BackupMessage.NoSpace)
+                RestoreCheck.ReadFailed -> it.copy(busy = false, message = BackupMessage.ReadFailed)
                 null -> it.copy(busy = false, message = BackupMessage.ReadFailed)
             }
         }

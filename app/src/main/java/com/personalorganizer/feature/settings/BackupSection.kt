@@ -247,6 +247,7 @@ private fun BackupMessage.textRes(): Int = when (this) {
     BackupMessage.NotABackup -> R.string.backup_restore_not_a_backup
     BackupMessage.NewerVersion -> R.string.backup_restore_newer
     BackupMessage.Corrupted -> R.string.backup_restore_corrupted
+    BackupMessage.NoSpace -> R.string.backup_restore_no_space
     BackupMessage.ReadFailed -> R.string.backup_restore_read_failed
     BackupMessage.FolderFailed -> R.string.backup_folder_failed
     BackupMessage.TooLarge -> R.string.backup_error_too_large

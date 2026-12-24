@@ -36,6 +36,10 @@ class FakeBackupFolder : BackupFolder {
     var access = true
     var failOnCreate = false
     var failOnList = false
+    var failOnWrite = false
+    var onFirstWrite: ((FolderFile) -> Unit)? = null
+    val undeletableIds = mutableSetOf<String>()
+    val customIds = mutableMapOf<String, String>()
     val files = linkedMapOf<String, ByteArray>()
 
     override fun hasAccess(treeUri: String): Boolean = access
@@ -43,21 +47,52 @@ class FakeBackupFolder : BackupFolder {
 
     override fun create(treeUri: String, fileName: String): FolderOutput {
         if (failOnCreate) throw java.io.IOException("sem espaço")
+        val file = FolderFile(fileName, customIds[fileName] ?: fileName)
+        var started = false
+        var failed = false
         val buffer = object : ByteArrayOutputStream() {
+            private fun beforeWrite() {
+                if (!started) {
+                    started = true
+                    onFirstWrite?.invoke(file)
+                }
+                if (failOnWrite) {
+                    failed = true
+                    files[fileName] = byteArrayOf(0x50, 0x4B) // ZIP parcial deixado para trás
+                    throw java.io.IOException("falha na escrita")
+                }
+            }
+
+            override fun write(b: Int) {
+                beforeWrite()
+                super.write(b)
+            }
+
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                beforeWrite()
+                super.write(b, off, len)
+            }
+
             override fun close() {
                 super.close()
-                files[fileName] = toByteArray()
+                if (!failed) files[fileName] = toByteArray()
             }
         }
-        return FolderOutput(FolderFile(fileName, fileName), buffer as OutputStream)
+        return FolderOutput(file, buffer as OutputStream)
     }
 
     override fun list(treeUri: String): List<FolderFile> {
         if (failOnList) throw java.io.IOException("pasta indisponível")
-        return files.keys.map { FolderFile(it, it) }
+        return files.keys.map { FolderFile(it, customIds[it] ?: it) }
     }
 
-    override fun delete(file: FolderFile): Boolean = files.remove(file.id) != null
+    override fun delete(file: FolderFile): Boolean {
+        if (file.id in undeletableIds) return false
+        val name = files.keys.firstOrNull { (customIds[it] ?: it) == file.id } ?: return false
+        files.remove(name)
+        customIds.remove(name)
+        return true
+    }
 }
 
 /** Ambiente de teste: banco Room em arquivo, DataStore `settings` em arquivo e a pasta de fotos. */

@@ -396,4 +396,43 @@ class BackupArchiveTest {
         val (result, _) = extract(full.copyOf(full.size / 2))
         assertEquals(ExtractResult.Corrupted, result)
     }
+
+    @Test
+    fun mediaEntriesAreNotCompressedWhileDatabaseAndSettingsAre() {
+        val repetitive = ByteArray(16 * 1024) { 'A'.code.toByte() }
+        val db = newFile("source", "organizer.db").apply { writeBytes(repetitive) }
+        val settings = newFile("source", "settings.preferences_pb").apply { writeBytes(repetitive) }
+        val photo = newFile("photos", "a.jpg").apply { writeBytes(repetitive) }
+        val video = newFile("exercise_media", "v.mp4").apply { writeBytes(repetitive) }
+        val progress = newFile("progress_photos", "p.jpg").apply { writeBytes(repetitive) }
+
+        val zipFile = tmp.newFile("backup.zip")
+        zipFile.outputStream().use { out ->
+            BackupArchive.write(out, manifest, db, settings, listOf(photo), listOf(video), listOf(progress))
+        }
+
+        java.util.zip.ZipFile(zipFile).use { zip ->
+            val dbEntry = zip.getEntry("organizer.db")
+            val settingsEntry = zip.getEntry("datastore/settings.preferences_pb")
+            val photoEntry = zip.getEntry("photos/a.jpg")
+            val videoEntry = zip.getEntry("exercise_media/v.mp4")
+            val progressEntry = zip.getEntry("progress_photos/p.jpg")
+            assertTrue(dbEntry.compressedSize < dbEntry.size, "db: ${dbEntry.compressedSize} >= ${dbEntry.size}")
+            assertTrue(
+                settingsEntry.compressedSize < settingsEntry.size,
+                "settings: ${settingsEntry.compressedSize} >= ${settingsEntry.size}",
+            )
+            assertTrue(photoEntry.compressedSize >= photoEntry.size, "photo: ${photoEntry.compressedSize} < ${photoEntry.size}")
+            assertTrue(videoEntry.compressedSize >= videoEntry.size, "video: ${videoEntry.compressedSize} < ${videoEntry.size}")
+            assertTrue(
+                progressEntry.compressedSize >= progressEntry.size,
+                "progress: ${progressEntry.compressedSize} < ${progressEntry.size}",
+            )
+        }
+
+        val (result, target) = extract(zipFile.readBytes())
+        assertIs<ExtractResult.Ok>(result)
+        assertContentEquals(repetitive, File(target, "organizer.db").readBytes())
+        assertContentEquals(repetitive, File(target, "exercise_media/v.mp4").readBytes())
+    }
 }

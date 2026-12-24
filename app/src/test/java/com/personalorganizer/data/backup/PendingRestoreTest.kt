@@ -576,7 +576,6 @@ class PendingRestoreTest {
         assertNoFolderBackups()
     }
 
-    /** `rename` que para de funcionar depois de o banco falhar: a restauração fica aplicada pela metade. */
     /** Depois do rename do banco nada mais renomeia, menos (sem [markFails]) a marca da restauração abandonada. */
     private fun brokenAfterDatabaseRename(markFails: Boolean = false): (File, File) -> Unit {
         var broken = false
@@ -636,8 +635,8 @@ class PendingRestoreTest {
     }
 
     /**
-     * Sem a marca e sem a volta não há como abandonar: o `READY` fica, nada é perdido, e o próximo início aplica
-     * o backup.
+     * Sem a marca e sem a volta não há como abandonar: o `READY` fica e o próximo início aplica o backup, então
+     * o que for salvo nesse intervalo acaba substituído.
      */
     @Test
     fun whenNeitherTheMarkNorTheRollbackWorksTheRestoreIsStillPending() {

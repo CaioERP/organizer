@@ -12,6 +12,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
@@ -125,8 +126,11 @@ object BackupArchive {
             return true
         }
 
+        zip.setLevel(Deflater.DEFAULT_COMPRESSION)
         add(DB_ENTRY, db, maxDbBytes)
         if (settings != null) add(SETTINGS_ENTRY, settings, MAX_SETTINGS_BYTES)
+        // Fotos e vídeos já são comprimidos; recomprimir só gasta tempo e bateria na cópia.
+        zip.setLevel(Deflater.NO_COMPRESSION)
         val (photoCount, exerciseMediaCount, progressPhotoCount) = folders.map { (prefix, files) ->
             files.count { add(prefix + it.name, it, skipIfMissing = true) }
         }
@@ -135,6 +139,7 @@ object BackupArchive {
             exerciseMediaCount = exerciseMediaCount,
             progressPhotoCount = progressPhotoCount,
         )
+        zip.setLevel(Deflater.DEFAULT_COMPRESSION)
         zip.putNextEntry(ZipEntry(MANIFEST_ENTRY))
         zip.write(encodeManifest(counted))
         zip.closeEntry()
