@@ -507,6 +507,7 @@ class BackupServiceTest {
         assertEquals(last, state.lastAutoBackupAt)
         assertNotNull(state.lastAutoBackupError)
     }
+
     /** Banco da versão 1 como o app publicado o criaria, com um hábito, um registro e uma nota com foto. */
     private fun version1Database(): File {
         val file = File(env.context.cacheDir, "v1-${System.nanoTime()}.db")
@@ -713,6 +714,20 @@ class BackupServiceTest {
 
         assertEquals(setOf(justWritten), backupInternallyWith(future))
         assertEquals(setOf(future[1], justWritten), backupToFolderWith(future))
+    }
+
+    /** Um processo morto no meio da escrita deixa o `.tmp`, que pode ter quase 2 GB. */
+    @Test
+    fun theInternalCopyRemovesLeftoverTemporaryFilesBeforeWriting() = runTest {
+        env.internalBackups.mkdirs()
+        val leftover = File(env.internalBackups, "organizer-backup-2026-12-01-0900.zip.tmp").apply { writeBytes(byteArrayOf(1)) }
+        val older = File(env.internalBackups, "organizer-backup-2026-12-01-0900.zip").apply { writeBytes(byteArrayOf(2)) }
+
+        // A escrita nova falha: a sobra tem de sair antes dela, e as cópias prontas ficam.
+        assertFalse(env.service(maxTotalBytes = 10).create())
+
+        assertFalse(leftover.exists())
+        assertTrue(older.exists())
     }
 
     @Test

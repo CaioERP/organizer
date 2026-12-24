@@ -18,8 +18,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.util.zip.ZipInputStream
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -78,6 +81,7 @@ class BackupViewModelTest {
         assertEquals(BackupMessage.ReadFailed, state.message)
         assertEquals(false, state.restartRequested)
     }
+
     @Test
     fun exportOverTheLimitSaysWhy() = runBlocking {
         val vm = BackupViewModel(env.service(maxTotalBytes = 10), env.prefs, io = Dispatchers.IO)
@@ -88,5 +92,50 @@ class BackupViewModelTest {
         val state = withTimeout(10_000) { vm.state.first { it.message != null } }
         assertEquals(BackupMessage.TooLarge, state.message)
         assertEquals(0, out.size())
+    }
+
+    /** Abrir o destino já o criaria vazio, ou truncaria o backup antigo que o usuário escolheu substituir. */
+    @Test
+    fun aRefusedExportNeverOpensTheDestination() = runBlocking {
+        val vm = BackupViewModel(env.service(maxTotalBytes = 10), env.prefs, io = Dispatchers.IO)
+        var opened = false
+
+        vm.export {
+            opened = true
+            ByteArrayOutputStream()
+        }
+
+        withTimeout(10_000) { vm.state.first { it.message == BackupMessage.TooLarge } }
+        assertFalse(opened)
+    }
+
+    @Test
+    fun exportWritesTheWholeZipToTheDestinationAndClosesIt() = runBlocking {
+        var closed = false
+        val out = object : ByteArrayOutputStream() {
+            override fun close() {
+                closed = true
+            }
+        }
+        val vm = viewModel()
+
+        vm.export { out }
+
+        withTimeout(10_000) { vm.state.first { it.message == BackupMessage.ExportDone } }
+        assertTrue(closed)
+        val names = ZipInputStream(ByteArrayInputStream(out.toByteArray())).use { zip ->
+            generateSequence { zip.nextEntry }.map { it.name }.toList()
+        }
+        assertTrue("manifest.json" in names && "organizer.db" in names, names.toString())
+    }
+
+    @Test
+    fun exportWithoutADestinationFails() = runBlocking {
+        val vm = viewModel()
+
+        vm.export { null }
+
+        val state = withTimeout(10_000) { vm.state.first { it.message != null } }
+        assertEquals(BackupMessage.ExportFailed, state.message)
     }
 }

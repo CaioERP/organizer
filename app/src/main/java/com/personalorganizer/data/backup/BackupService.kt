@@ -294,6 +294,9 @@ class BackupService(
     private fun writeInternal(name: String): Boolean {
         val dir = internalDir
         if (!dir.isDirectory && !dir.mkdirs()) return false
+        // Um processo morto no meio de uma escrita deixa o temporário para trás, e ele pode ter quase 2 GB.
+        // Nenhuma outra escrita está em andamento: o mutex serializa todas.
+        dir.listFiles().orEmpty().filter { it.name.endsWith(".zip.tmp") }.forEach { it.delete() }
         val temp = File(dir, "$name.tmp")
         return try {
             val hasVideo = temp.outputStream().use { writeZip(it) }

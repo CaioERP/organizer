@@ -87,15 +87,15 @@ class BackupViewModel(
     private fun readInternalBackupDate(): Instant? =
         service.latestInternalBackup()?.let { Instant.ofEpochMilli(it.lastModified()) }
 
-    /** Escreve o backup completo no fluxo que [open] devolve (um documento escolhido pelo usuário). */
+    /**
+     * Escreve o backup completo no fluxo que [open] devolve (um documento escolhido pelo usuário). [open] só é
+     * chamado no primeiro byte: uma exportação recusada não toca no arquivo escolhido.
+     */
     fun export(open: () -> OutputStream?) {
         viewModelScope.launch {
             local.update { it.copy(busy = true, message = null) }
             val message = try {
-                withContext(io) {
-                    val out = open() ?: throw IOException("sem destino")
-                    out.use { service.exportTo(it) }
-                }
+                withContext(io) { LazyOutputStream(open).use { service.exportTo(it) } }
                 BackupMessage.ExportDone
             } catch (e: CancellationException) {
                 throw e
@@ -207,5 +207,25 @@ class BackupViewModel(
         if (!restartConfirmed && local.value.prompt != null) {
             CoroutineScope(SupervisorJob() + io).launch { service.discardStagedRestore() }
         }
+    }
+}
+
+/** Só abre o destino na primeira escrita: abrir antes já o criaria vazio ou truncaria o conteúdo anterior. */
+private class LazyOutputStream(private val open: () -> OutputStream?) : OutputStream() {
+    private var target: OutputStream? = null
+
+    private fun target(): OutputStream =
+        target ?: (open() ?: throw IOException("sem destino")).also { target = it }
+
+    override fun write(b: Int) = target().write(b)
+
+    override fun write(b: ByteArray, off: Int, len: Int) = target().write(b, off, len)
+
+    override fun flush() {
+        target?.flush()
+    }
+
+    override fun close() {
+        target?.close()
     }
 }

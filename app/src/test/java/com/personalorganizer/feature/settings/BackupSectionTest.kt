@@ -115,6 +115,7 @@ class BackupSectionTest {
         )
         composeRule.onNodeWithText("Sem acesso à pasta. Escolha de novo.").assertIsDisplayed()
     }
+
     @Test
     fun warnsThatTheFileIsNotEncrypted() {
         render(BackupUiState())
@@ -130,7 +131,7 @@ class BackupSectionTest {
     fun explainsAnExportThatIsTooLarge() {
         render(BackupUiState(message = BackupMessage.TooLarge))
         composeRule.onNodeWithText(
-            "O backup passou de 2 GB e não poderia ser restaurado. Apague vídeos de exercícios ou fotos e tente de novo.",
+            "O backup ficou grande demais e não poderia ser restaurado. Apague vídeos de exercícios ou fotos e tente de novo.",
         ).assertIsDisplayed()
     }
 }

@@ -57,7 +57,7 @@ object BackupArchive {
     const val MAX_DB_BYTES = 200L * 1024 * 1024
     const val MAX_TOTAL_BYTES = 2L * 1024 * 1024 * 1024
     const val MAX_SETTINGS_BYTES = 1L * 1024 * 1024
-    const val MAX_PHOTOS = 20_000
+    const val MAX_FILES = 20_000
     private const val MAX_MANIFEST_BYTES = 64 * 1024
 
     fun encodeManifest(manifest: BackupManifest): ByteArray =
@@ -88,7 +88,7 @@ object BackupArchive {
         progressPhotos: List<File> = emptyList(),
         maxTotalBytes: Long = MAX_TOTAL_BYTES,
         maxDbBytes: Long = MAX_DB_BYTES,
-        maxFiles: Int = MAX_PHOTOS,
+        maxFiles: Int = MAX_FILES,
     ) {
         val folders = listOf(
             PHOTOS_PREFIX to photos,
@@ -152,7 +152,7 @@ object BackupArchive {
         maxDbBytes: Long = MAX_DB_BYTES,
         maxTotalBytes: Long = MAX_TOTAL_BYTES,
         maxSettingsBytes: Long = MAX_SETTINGS_BYTES,
-        maxFiles: Int = MAX_PHOTOS,
+        maxFiles: Int = MAX_FILES,
     ): ExtractResult {
         val root = target.canonicalFile
         val seen = mutableSetOf<String>()
