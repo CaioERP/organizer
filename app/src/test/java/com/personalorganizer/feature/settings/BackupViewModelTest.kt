@@ -20,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.zip.ZipInputStream
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -127,6 +128,18 @@ class BackupViewModelTest {
             generateSequence { zip.nextEntry }.map { it.name }.toList()
         }
         assertTrue("manifest.json" in names && "organizer.db" in names, names.toString())
+    }
+
+    @Test
+    fun aFailedRestoreIsShownUntilDismissed() = runBlocking {
+        File(env.context.filesDir, "restore_failed").writeBytes(ByteArray(0))
+        val vm = viewModel()
+        withTimeout(10_000) { vm.state.first { it.restoreFailed } }
+
+        vm.dismissRestoreFailure()
+
+        withTimeout(10_000) { vm.state.first { !it.restoreFailed } }
+        assertFalse(File(env.context.filesDir, "restore_failed").exists())
     }
 
     @Test

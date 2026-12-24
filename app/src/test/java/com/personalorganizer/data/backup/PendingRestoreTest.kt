@@ -131,20 +131,54 @@ class PendingRestoreTest {
         assertFalse(File(filesDir, "datastore/settings.preferences_pb.restore_tmp").exists())
     }
 
+    private fun assertGivenUp() {
+        assertFalse(staging.exists())
+        assertTrue(PendingRestore.hasFailureToReport(filesDir))
+    }
+
+    /** Dias depois a tentativa poderia dar certo e trocar tudo o que foi registrado nesse meio tempo. */
     @Test
-    fun failingDatabaseCopyKeepsEverythingAndTheStagingForNextStart() {
+    fun aFailedRestoreIsNotRetriedOnTheNextStart() {
         stageFiles(ready = true)
 
         PendingRestore.applyIfPresent(filesDir, dbFile, failCopyOf("organizer.db"))
 
         assertCurrentDataIsIntact()
-        assertTrue(File(staging, "READY").exists())
-
-        // no próximo início a cópia funciona e a restauração termina
+        assertGivenUp()
+        // no próximo início há espaço, e mesmo assim nada é aplicado
         PendingRestore.applyIfPresent(filesDir, dbFile)
+        assertCurrentDataIsIntact()
+        assertEquals(listOf("atual.jpg"), File(filesDir, "photos").list().orEmpty().toList())
         assertFalse(staging.exists())
+    }
+
+    @Test
+    fun aFailedRestoreIsReportedOnce() {
+        assertFalse(PendingRestore.hasFailureToReport(filesDir))
+        stageFiles(ready = true)
+        PendingRestore.applyIfPresent(filesDir, dbFile, failingCopy)
+
+        // fica registrada entre um início e outro, até a pessoa ver
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+        assertTrue(PendingRestore.hasFailureToReport(filesDir))
+
+        PendingRestore.acknowledgeFailure(filesDir)
+
+        assertFalse(PendingRestore.hasFailureToReport(filesDir))
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+        assertFalse(PendingRestore.hasFailureToReport(filesDir))
+    }
+
+    @Test
+    fun aSuccessfulRestoreClearsTheNoticeOfAnEarlierFailure() {
+        stageFiles(ready = true)
+        PendingRestore.applyIfPresent(filesDir, dbFile, failingCopy)
+        stageFiles(ready = true)
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
         assertContentEquals(byteArrayOf(9, 9), dbFile.readBytes())
-        assertEquals(listOf("nova.jpg"), File(filesDir, "photos").list().orEmpty().toList())
+        assertFalse(PendingRestore.hasFailureToReport(filesDir))
     }
 
     @Test
@@ -154,7 +188,7 @@ class PendingRestoreTest {
         PendingRestore.applyIfPresent(filesDir, dbFile, failCopyOf("settings.preferences_pb"))
 
         assertCurrentDataIsIntact()
-        assertTrue(File(staging, "READY").exists())
+        assertGivenUp()
     }
 
     @Test
@@ -243,6 +277,7 @@ class PendingRestoreTest {
         assertTrue(File(dbFile.path + "-wal").exists())
         assertTrue(File(dbFile.path + "-shm").exists())
 
+        stageFiles(ready = true)
         PendingRestore.applyIfPresent(filesDir, dbFile)
         assertFalse(File(dbFile.path + "-wal").exists())
         assertFalse(File(dbFile.path + "-shm").exists())
@@ -393,7 +428,7 @@ class PendingRestoreTest {
 
         assertMedia(listOf("atual.jpg"), listOf("atual.mp4"), listOf("atual.jpg"))
         assertNoFolderBackups()
-        assertTrue(File(staging, "READY").exists())
+        assertGivenUp()
     }
 
     @Test
@@ -427,9 +462,8 @@ class PendingRestoreTest {
         assertNoFolderBackups()
         assertContentEquals(byteArrayOf(1, 1, 1), dbFile.readBytes())
         assertContentEquals(byteArrayOf(3), settingsFile.readBytes())
-        assertFalse(File(staging, "COMMITTING").exists())
         assertFalse(dbTmp.exists())
-        assertTrue(File(staging, "READY").exists())
+        assertGivenUp()
     }
 
     private fun assertRestored() {
@@ -451,8 +485,6 @@ class PendingRestoreTest {
         )
 
         assertOldDataIsBack()
-        PendingRestore.applyIfPresent(filesDir, dbFile)
-        assertRestored()
     }
 
     @Test
@@ -462,8 +494,6 @@ class PendingRestoreTest {
         PendingRestore.applyIfPresent(filesDir, dbFile, rename = failDatabaseRename())
 
         assertOldDataIsBack()
-        PendingRestore.applyIfPresent(filesDir, dbFile)
-        assertRestored()
     }
 
     /** Com o banco já trocado não há volta: as mídias ficam, e só as preferências são refeitas depois. */
@@ -492,6 +522,47 @@ class PendingRestoreTest {
         assertFalse(staging.exists())
     }
 
+    /** O app abre o banco novo depois da falha: o journal que aparecer é dele, e apagar o corromperia. */
+    @Test
+    fun aSidecarThatCannotBeRemovedNeverMakesTheNextStartDeleteTheNewJournal() {
+        seedAllAndStage()
+        write(dbFile.parentFile!!, dbFile.name + "-wal/preso") // uma pasta não vazia: delete falha
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertContentEquals(byteArrayOf(9, 9), dbFile.readBytes())
+        File(dbFile.path + "-journal").writeBytes(byteArrayOf(6))
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+        assertContentEquals(byteArrayOf(6), File(dbFile.path + "-journal").readBytes())
+        assertContentEquals(byteArrayOf(7), settingsFile.readBytes())
+        assertFalse(staging.exists())
+    }
+
+    /** A limpeza de uma restauração concluída falhou, e a preparação seguinte caiu por cima da sobra. */
+    @Test
+    fun aLeftoverCommittingMarkDoesNotSkipTheNextRestore() {
+        stageFiles(ready = true)
+        PendingRestore.applyIfPresent(filesDir, dbFile, deleteStaging = { dir ->
+            dir.listFiles().orEmpty().filter { it.name != "COMMITTING" }.forEach { it.deleteRecursively() }
+        })
+        dbFile.writeBytes(byteArrayOf(1, 1, 1))
+        stageFiles(ready = true)
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        assertContentEquals(byteArrayOf(9, 9), dbFile.readBytes())
+    }
+
+    @Test
+    fun discardThrowsWhenTheStagingCannotBeRemoved() {
+        stageFiles(ready = false)
+        File(staging, "COMMITTING").writeBytes(ByteArray(0))
+
+        assertFailsWith<java.io.IOException> { PendingRestore.discard(filesDir, dbFile, deleteStaging = {}) }
+
+        assertFalse(File(staging, "COMMITTING").exists())
+    }
+
     @Test
     fun aBackupFolderFoundAtTheStartOfASwapIsNeverDeleted() {
         seedAllAndStage()
@@ -514,17 +585,40 @@ class PendingRestoreTest {
         }
     }
 
+    private fun assertEverythingIsKept() {
+        assertTrue(staging.exists())
+        assertTrue(File(filesDir, "photos.bak/atual.jpg").exists())
+        assertTrue(File(filesDir, "exercise_media.bak/atual.mp4").exists())
+        assertTrue(File(filesDir, "progress_photos.bak/atual.jpg").exists())
+    }
+
     @Test
-    fun aRollbackThatFailsKeepsTheCurrentMediaAndTheNextStartCanStillUseIt() {
+    fun aFailedRestoreWhoseRollbackFailedKeepsEverythingForTheNextStart() {
         seedAllAndStage()
 
         PendingRestore.applyIfPresent(filesDir, dbFile, rename = brokenAfterDatabaseRename())
 
-        assertTrue(File(filesDir, "photos.bak/atual.jpg").exists())
-        assertTrue(File(filesDir, "exercise_media.bak/atual.mp4").exists())
-        assertTrue(File(filesDir, "progress_photos.bak/atual.jpg").exists())
-        PendingRestore.applyIfPresent(filesDir, dbFile, failCopyOf("organizer.db"))
+        assertEverythingIsKept()
+        assertTrue(PendingRestore.hasFailureToReport(filesDir))
+        // o próximo início termina de desfazer, sem aplicar o backup
+        PendingRestore.applyIfPresent(filesDir, dbFile)
         assertOldDataIsBack()
+    }
+
+    @Test
+    fun aNoticeSeenBeforeTheRollbackFinishedDoesNotComeBack() {
+        seedAllAndStage()
+        PendingRestore.applyIfPresent(filesDir, dbFile, rename = brokenAfterDatabaseRename())
+
+        PendingRestore.acknowledgeFailure(filesDir)
+
+        assertFalse(PendingRestore.hasFailureToReport(filesDir))
+        assertEverythingIsKept()
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+        assertMedia(listOf("atual.jpg"), listOf("atual.mp4"), listOf("atual.jpg"))
+        assertContentEquals(byteArrayOf(1, 1, 1), dbFile.readBytes())
+        assertFalse(staging.exists())
+        assertFalse(PendingRestore.hasFailureToReport(filesDir))
     }
 
     private class ProcessDeath : Error()
@@ -554,22 +648,25 @@ class PendingRestoreTest {
             resetToCurrentData()
             PendingRestore.applyIfPresent(filesDir, dbFile, rename = dieAtRollbackRename(at))
 
-            PendingRestore.applyIfPresent(filesDir, dbFile, failCopyOf("organizer.db"))
+            PendingRestore.applyIfPresent(filesDir, dbFile)
 
             assertOldDataIsBack()
         }
     }
 
+    /** Morte do processo não é falha: o próximo início continua de onde parou. */
     @Test
-    fun aProcessThatDiesInTheMiddleOfARollbackCanAlsoRestoreOnTheNextStart() {
-        for (at in 1..6) {
-            resetToCurrentData()
-            PendingRestore.applyIfPresent(filesDir, dbFile, rename = dieAtRollbackRename(at))
+    fun aProcessDeathInTheMiddleStillFinishesTheRestore() {
+        seedAllAndStage()
+        File(filesDir, "photos").renameTo(File(filesDir, "photos.bak"))
+        File(staging, "photos").renameTo(File(filesDir, "photos"))
+        File(staging, "PHOTOS_DONE").writeBytes(ByteArray(0))
+        File(filesDir, "exercise_media").renameTo(File(filesDir, "exercise_media.bak"))
 
-            PendingRestore.applyIfPresent(filesDir, dbFile)
+        PendingRestore.applyIfPresent(filesDir, dbFile)
 
-            assertRestored()
-        }
+        assertRestored()
+        assertFalse(PendingRestore.hasFailureToReport(filesDir))
     }
 
     /** As três pastas trocadas e marcadas; o banco ainda não entrou. */

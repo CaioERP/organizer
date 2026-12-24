@@ -42,6 +42,7 @@ data class BackupUiState(
     val prompt: RestorePrompt? = null,
     val busy: Boolean = false,
     val restartRequested: Boolean = false,
+    val restoreFailed: Boolean = false,
 )
 
 class BackupViewModel(
@@ -55,11 +56,14 @@ class BackupViewModel(
         val busy: Boolean = false,
         val restartRequested: Boolean = false,
         val internalBackupAt: Instant? = null,
+        val restoreFailed: Boolean = false,
     )
 
     private data class Folder(val prefs: BackupPrefs, val name: String?, val access: Boolean)
 
-    private val local = MutableStateFlow(Local(internalBackupAt = readInternalBackupDate()))
+    private val local = MutableStateFlow(
+        Local(internalBackupAt = readInternalBackupDate(), restoreFailed = service.hasFailedRestore()),
+    )
     private var restartConfirmed = false
 
     /** Cada incremento força reler o acesso à pasta: o usuário pode ter revogado a permissão fora do app. */
@@ -81,6 +85,7 @@ class BackupViewModel(
             prompt = l.prompt,
             busy = l.busy,
             restartRequested = l.restartRequested,
+            restoreFailed = l.restoreFailed,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BackupUiState())
 
@@ -155,7 +160,8 @@ class BackupViewModel(
         refreshTick.update { it + 1 }
         viewModelScope.launch {
             val at = withContext(io) { readInternalBackupDate() }
-            local.update { it.copy(internalBackupAt = at) }
+            val failed = withContext(io) { service.hasFailedRestore() }
+            local.update { it.copy(internalBackupAt = at, restoreFailed = failed) }
         }
     }
 
@@ -174,6 +180,17 @@ class BackupViewModel(
         if (local.value.prompt == null) return
         local.update { it.copy(prompt = null) }
         viewModelScope.launch { service.discardStagedRestore() }
+    }
+
+    /** A pessoa tocou em "Entendi" no aviso de restauração não concluída. */
+    fun dismissRestoreFailure() {
+        viewModelScope.launch {
+            val failed = withContext(io) {
+                service.acknowledgeFailedRestore()
+                service.hasFailedRestore()
+            }
+            local.update { it.copy(restoreFailed = failed) }
+        }
     }
 
     fun dismissMessage() = local.update { it.copy(message = null) }

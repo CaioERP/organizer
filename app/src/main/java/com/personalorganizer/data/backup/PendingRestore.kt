@@ -3,6 +3,7 @@ package com.personalorganizer.data.backup
 import android.util.Log
 import com.personalorganizer.data.media.MediaDirs
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -31,8 +32,11 @@ internal fun replaceFile(source: File, target: File) {
  *
  * O `rename` do banco consome o `.restore_tmp` dele, então o disco diz sem dúvida de que lado o banco está:
  * [COMMITTING] sem o temporário significa banco trocado.
- * - Falha antes disso: as pastas trocadas voltam ([rollback]) e o app abre como estava. O staging continua com
- *   `READY` e o próximo início tenta de novo.
+ * - Falha antes disso: a restauração é abandonada. `READY` vira [FAILED], as pastas trocadas voltam ([rollback]),
+ *   o staging sai e o app abre como estava, com um aviso ([hasFailureToReport]). Ela nunca é tentada de novo
+ *   sozinha: dias depois apagaria o que foi registrado nesse meio tempo. Se a volta também falhar, staging e
+ *   `.bak` ficam, e o próximo início termina de desfazer.
+ * - Morte do processo não é falha: o próximo início continua de onde parou.
  * - Falha depois disso: não há volta. Mídias e banco já são os do backup; o próximo início termina o resto.
  *
  * Um `<pasta>.bak` pode ser a única cópia dos arquivos do usuário: só é apagado com a restauração concluída.
@@ -47,6 +51,14 @@ object PendingRestore {
     private const val COMMITTING = "COMMITTING"
     /** Os sidecars do banco antigo já saíram: os que existirem agora são do banco novo. */
     private const val SIDECARS_REMOVED = "SIDECARS_REMOVED"
+    /** Gravada antes da troca para virar [SIDECARS_REMOVED] sem precisar de espaço. */
+    private const val SIDECARS_SPARE = "SIDECARS_SPARE"
+    /** O antigo `READY` de uma restauração que falhou: não se aplica mais, só se desfaz. */
+    private const val FAILED = "FAILED"
+    /** A pessoa já viu o aviso de uma falha cuja volta ainda não terminou. */
+    private const val FAILED_SEEN = "FAILED_SEEN"
+    /** O aviso, fora do staging e de tudo o que um backup restaura. */
+    private const val FAILURE_RECORD = "restore_failed"
     private const val FILLING_FOLDERS = "FILLING_FOLDERS"
     /** O staging tem todas as pastas: daqui em diante, uma que falte já foi trocada. */
     private const val FOLDERS_COMPLETE = "FOLDERS_COMPLETE"
@@ -119,7 +131,9 @@ object PendingRestore {
                     swapFolder(filesDir, staging, dir, rename)
                     mark(done)
                 }
-                // 3. O banco entra no lugar.
+                // 3. O banco entra no lugar. Antes, em disco: um corte de energia não pode deixar um banco vazio.
+                FileOutputStream(dbTmp, true).use { it.fd.sync() }
+                mark(File(staging, SIDECARS_SPARE))
                 mark(File(staging, COMMITTING))
                 rename(dbTmp, databaseFile)
                 databaseReplaced = true
@@ -129,17 +143,24 @@ object PendingRestore {
 
             // 4. Só agora, com tudo no lugar, o dado antigo das pastas pode ir embora.
             MediaDirs.ALL.forEach { backupOf(filesDir, it).deleteRecursively() }
+            // O aviso de uma falha anterior ficou velho.
+            File(filesDir, FAILURE_RECORD).delete()
             // O READY sai primeiro: se o processo morrer apagando o resto, a sobra é descartada em vez de reaplicada.
             delete(File(staging, READY))
+            // Uma marca que sobrasse passaria a falar do próximo staging.
+            delete(File(staging, COMMITTING))
             deleteStaging(staging)
         } catch (e: Throwable) {
             Log.e(TAG, "Falha ao aplicar a restauração", e)
-            if (!databaseReplaced) {
+            if (databaseReplaced) {
+                // O app vai abrir o banco novo: o que aparecer ao lado dele daqui em diante é dele.
                 try {
-                    rollback(filesDir, staging, rename)
-                } catch (rollbackFailure: Throwable) {
-                    Log.e(TAG, "Falha ao desfazer a troca das pastas; os arquivos antigos ficam em .bak", rollbackFailure)
+                    markSidecarsRemoved(staging)
+                } catch (markFailure: Throwable) {
+                    Log.e(TAG, "Falha ao marcar os sidecars antigos como removidos", markFailure)
                 }
+            } else {
+                giveUp(filesDir, databaseFile, rename, deleteStaging)
             }
         } finally {
             settingsTmp.delete()
@@ -148,12 +169,34 @@ object PendingRestore {
         }
     }
 
+    /** Abandona uma restauração que falhou com o banco antigo ainda no lugar. */
+    private fun giveUp(
+        filesDir: File,
+        databaseFile: File,
+        rename: (source: File, target: File) -> Unit,
+        deleteStaging: (File) -> Unit,
+    ) {
+        val staging = File(filesDir, STAGING_DIR)
+        try {
+            // Primeiro, e sem precisar de espaço: daqui em diante nenhum início a aplica.
+            replaceFile(File(staging, READY), File(staging, FAILED))
+        } catch (e: Throwable) {
+            Log.e(TAG, "Falha ao marcar a restauração como abandonada", e)
+        }
+        try {
+            discard(filesDir, databaseFile, rename, deleteStaging)
+        } catch (e: Throwable) {
+            Log.e(TAG, "Falha ao desfazer a restauração; os arquivos antigos ficam em .bak", e)
+        }
+    }
+
     /**
      * Joga o staging fora, confirmado ou não. Uma restauração confirmada pode estar aplicada pela metade:
      * - banco ainda antigo: as pastas trocadas voltam antes;
      * - banco já trocado: mídias e banco são os do backup e ficam; saem os `.bak`, que eram do banco antigo, e
      *   só as preferências deixam de ser aplicadas.
-     * Lança se não der para desfazer; o staging e o `READY` continuam, e nada é perdido.
+     * Numa que falhou, o aviso fica guardado. Lança se não der para desfazer (o staging, a sua marca e os `.bak`
+     * continuam, e nada é perdido) ou se o staging continuar no disco.
      */
     fun discard(
         filesDir: File,
@@ -163,17 +206,44 @@ object PendingRestore {
     ) {
         val staging = File(filesDir, STAGING_DIR)
         val ready = File(staging, READY)
-        if (ready.exists()) {
-            if (isDatabaseReplaced(staging, databaseFile)) {
-                MediaDirs.ALL.forEach { backupOf(filesDir, it).deleteRecursively() }
-            } else {
-                rollback(filesDir, staging, rename)
-                databaseTmp(databaseFile).delete()
-            }
-            // O READY sai primeiro: uma exclusão interrompida não pode virar uma restauração reaplicada.
-            delete(ready)
+        val failed = File(staging, FAILED)
+        if (ready.exists() && isDatabaseReplaced(staging, databaseFile)) {
+            MediaDirs.ALL.forEach { backupOf(filesDir, it).deleteRecursively() }
+        } else if (ready.exists() || failed.exists()) {
+            rollback(filesDir, staging, rename)
+            databaseTmp(databaseFile).delete()
         }
+        // O READY sai primeiro: uma exclusão interrompida não pode virar uma restauração reaplicada.
+        if (ready.exists()) delete(ready)
+        if (failed.exists()) {
+            if (File(staging, FAILED_SEEN).exists()) delete(failed)
+            else replaceFile(failed, File(filesDir, FAILURE_RECORD))
+        }
+        delete(File(staging, COMMITTING))
         deleteStaging(staging)
+        if (staging.exists()) throw IOException("Não deu para apagar a preparação")
+    }
+
+    /**
+     * Termina de desfazer uma restauração que falhou, se ficou alguma: até lá, arquivos que o banco cita estão
+     * em `.bak`. Não mexe numa que ainda espera o próximo início. Lança se não der.
+     */
+    fun finishFailedRestore(filesDir: File, databaseFile: File) {
+        if (File(File(filesDir, STAGING_DIR), FAILED).exists()) discard(filesDir, databaseFile)
+    }
+
+    /** Se uma restauração falhou e a pessoa ainda não viu o aviso. */
+    fun hasFailureToReport(filesDir: File): Boolean {
+        val staging = File(filesDir, STAGING_DIR)
+        return File(filesDir, FAILURE_RECORD).exists() ||
+            File(staging, FAILED).exists() && !File(staging, FAILED_SEEN).exists()
+    }
+
+    /** A pessoa viu o aviso. */
+    fun acknowledgeFailure(filesDir: File) {
+        delete(File(filesDir, FAILURE_RECORD))
+        val staging = File(filesDir, STAGING_DIR)
+        if (File(staging, FAILED).exists()) mark(File(staging, FAILED_SEEN))
     }
 
     private fun mark(file: File) = file.writeBytes(ByteArray(0))
@@ -186,7 +256,13 @@ object PendingRestore {
         val removed = File(staging, SIDECARS_REMOVED)
         if (removed.exists()) return
         listOf("-journal", "-wal", "-shm").forEach { delete(File(databaseFile.path + it)) }
-        mark(removed)
+        markSidecarsRemoved(staging)
+    }
+
+    private fun markSidecarsRemoved(staging: File) {
+        val removed = File(staging, SIDECARS_REMOVED)
+        // Um staging de antes da reserva ganha a marca do jeito comum.
+        if (!removed.exists() && !File(staging, SIDECARS_SPARE).renameTo(removed)) mark(removed)
     }
 
     /**

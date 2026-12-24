@@ -108,6 +108,7 @@ fun BackupSection(container: AppContainer) {
         },
         onConfirmRestore = vm::confirmRestore,
         onCancelRestore = vm::cancelRestore,
+        onDismissRestoreFailure = vm::dismissRestoreFailure,
     )
 }
 
@@ -132,6 +133,7 @@ fun BackupSectionContent(
     onPickFolder: () -> Unit,
     onConfirmRestore: () -> Unit,
     onCancelRestore: () -> Unit,
+    onDismissRestoreFailure: () -> Unit,
 ) {
     val colors = MaterialTheme.organizerColors
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -141,6 +143,17 @@ fun BackupSectionContent(
             color = colors.soft,
             modifier = Modifier.padding(vertical = Space.s),
         )
+        if (state.restoreFailed) {
+            Text(
+                text = stringResource(R.string.backup_restore_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.alert,
+                modifier = Modifier.padding(vertical = Space.s),
+            )
+            TextButton(onClick = onDismissRestoreFailure) {
+                Text(stringResource(R.string.backup_restore_failed_ack))
+            }
+        }
         ListItemRow(
             icon = OrganizerIcons.ArrowUp,
             title = stringResource(R.string.backup_export_now),

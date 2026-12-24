@@ -7,8 +7,11 @@ import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.NoteEntity
 import com.personalorganizer.data.db.NotePhotoEntity
 import com.personalorganizer.data.db.createDatabaseAtVersion
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -18,7 +21,10 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FilterInputStream
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -369,6 +375,88 @@ class BackupServiceTest {
 
         assertTrue(internalNames().isEmpty(), internalNames().toString())
         assertTrue(env.folder.files.isEmpty())
+    }
+
+    /** Uma volta que continua sem poder terminar: a marca da pasta trocada não sai. */
+    private fun blockTheRollback() {
+        val mark = File(env.stagingDir, "PHOTOS_DONE")
+        mark.delete()
+        env.writeFile(mark, "preso", 1)
+    }
+
+    /** O app abriu com o banco antigo, e os arquivos que ele cita ainda estão nos `.bak`. */
+    private suspend fun openAfterAHalfAppliedRestore() {
+        halfApplyARestore(env.service())
+        env.openDb()
+        env.db.openHelper.writableDatabase.execSQL("UPDATE note_photos SET fileName = 'atual.jpg'")
+    }
+
+    @Test
+    fun exportFinishesAFailedRollbackBeforeCopying() = runTest {
+        openAfterAHalfAppliedRestore()
+
+        val out = ByteArrayOutputStream()
+        env.service().exportTo(out)
+
+        assertTrue("photos/atual.jpg" in zipNames(out.toByteArray()), zipNames(out.toByteArray()).toString())
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun exportAndTheWeeklyBackupRefuseAnIncompleteCopy() = runTest {
+        openAfterAHalfAppliedRestore()
+        blockTheRollback()
+        enableAuto()
+
+        val out = ByteArrayOutputStream()
+        assertFailsWith<java.io.IOException> { env.service().exportTo(out) }
+        assertEquals(0, out.size())
+        assertIs<AutoBackupResult.Failed>(env.service().runAutoBackupIfDue())
+        assertTrue(env.folder.files.isEmpty())
+        assertTrue(File(env.context.filesDir, "photos.bak/atual.jpg").exists())
+    }
+
+    /** Uma restauração só confirmada, ainda não aplicada, continua esperando o próximo início. */
+    @Test
+    fun exportKeepsARestoreThatIsStillPending() = runTest {
+        env.seedData()
+        val service = env.service()
+        val out = ByteArrayOutputStream()
+        service.exportTo(out)
+        assertIs<RestoreCheck.Ok>(service.stageRestore(ByteArrayInputStream(out.toByteArray())))
+        assertTrue(service.confirmStagedRestore())
+
+        service.exportTo(ByteArrayOutputStream())
+
+        assertTrue(File(env.stagingDir, "READY").exists())
+    }
+
+    @Test
+    fun stagingAndDiscardingDoNotOverlap() = kotlinx.coroutines.runBlocking {
+        env.seedData()
+        val service = env.service()
+        val out = ByteArrayOutputStream()
+        service.exportTo(out)
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val slow = object : FilterInputStream(ByteArrayInputStream(out.toByteArray())) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                reading.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                return super.read(b, off, len)
+            }
+        }
+        val staging = async(Dispatchers.IO) { service.stageRestore(slow) }
+        assertTrue(reading.await(10, TimeUnit.SECONDS))
+
+        val discarding = async(Dispatchers.IO) { service.discardStagedRestore() }
+        val discardedMidway = withTimeoutOrNull(500) { discarding.await() } != null
+        release.countDown()
+
+        assertFalse(discardedMidway, "o descarte não esperou a preparação")
+        assertIs<RestoreCheck.Ok>(staging.await())
+        discarding.await()
+        assertFalse(env.stagingDir.exists())
     }
 
     @Test

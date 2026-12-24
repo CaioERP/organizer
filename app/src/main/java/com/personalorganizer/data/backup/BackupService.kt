@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Clock
@@ -68,12 +69,20 @@ class BackupService(
     private val stagingDir: File get() = File(filesDir, PendingRestore.STAGING_DIR)
     private val internalDir: File get() = File(filesDir, "backups")
 
-    /** Um backup de cada vez: o automático, o de segurança e o manual não se pisam. */
+    /** Um backup de cada vez: o automático, o de segurança, o manual e a preparação de uma restauração não se pisam. */
     private val mutex = Mutex()
 
-    /** Escreve o ZIP completo em [out]. Não fecha [out]. Lança em caso de falha de leitura ou escrita. */
+    /**
+     * Escreve o ZIP completo em [out]. Não fecha [out]. Lança em caso de falha de leitura ou escrita, e sem
+     * escrever nada se uma restauração que falhou não puder ser desfeita: a cópia sairia sem parte das mídias.
+     */
     suspend fun exportTo(out: OutputStream) {
-        mutex.withLock { withContext(io) { writeZip(out) } }
+        mutex.withLock {
+            withContext(io) {
+                PendingRestore.finishFailedRestore(filesDir, databaseFile)
+                writeZip(out)
+            }
+        }
     }
 
     /** Devolve se o backup levou algum vídeo, o que decide quantas cópias guardar. */
@@ -143,20 +152,23 @@ class BackupService(
     /**
      * Valida o ZIP e o deixa em `filesDir/restore_pending/`, pronto para [PendingRestore.applyIfPresent] no
      * próximo início do processo. Não troca os dados atuais por nada do arquivo. Em qualquer recusa a pasta de
-     * staging é apagada. Lança, sem ler o arquivo, se houver uma restauração pela metade que não dá para desfazer.
+     * staging é apagada. Lança, sem ler o arquivo, se houver uma restauração pela metade que não dá para desfazer
+     * ou um staging que não sai do disco.
      */
-    suspend fun stageRestore(input: InputStream): RestoreCheck = withContext(io) {
-        // Pode haver uma restauração aplicada pela metade, que precisa ser desfeita antes.
-        PendingRestore.discard(filesDir, databaseFile)
-        try {
-            stageAndValidate(input).also { if (it !is RestoreCheck.Ok) stagingDir.deleteRecursively() }
-        } catch (e: CancellationException) {
-            stagingDir.deleteRecursively()
-            throw e
-        } catch (e: Throwable) {
-            Log.e(TAG, "Falha ao preparar a restauração", e)
-            stagingDir.deleteRecursively()
-            RestoreCheck.Corrupted
+    suspend fun stageRestore(input: InputStream): RestoreCheck = mutex.withLock {
+        withContext(io) {
+            // Pode haver uma restauração aplicada pela metade, que precisa ser desfeita antes.
+            PendingRestore.discard(filesDir, databaseFile)
+            try {
+                stageAndValidate(input).also { if (it !is RestoreCheck.Ok) stagingDir.deleteRecursively() }
+            } catch (e: CancellationException) {
+                stagingDir.deleteRecursively()
+                throw e
+            } catch (e: Throwable) {
+                Log.e(TAG, "Falha ao preparar a restauração", e)
+                stagingDir.deleteRecursively()
+                RestoreCheck.Corrupted
+            }
         }
     }
 
@@ -181,12 +193,26 @@ class BackupService(
      * e o próximo início tenta de novo.
      */
     suspend fun discardStagedRestore() {
-        withContext(io) {
-            try {
-                PendingRestore.discard(filesDir, databaseFile)
-            } catch (e: Exception) {
-                Log.e(TAG, "Falha ao descartar a restauração", e)
+        mutex.withLock {
+            withContext(io) {
+                try {
+                    PendingRestore.discard(filesDir, databaseFile)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Falha ao descartar a restauração", e)
+                }
             }
+        }
+    }
+
+    /** Se a última restauração falhou e a pessoa ainda não viu o aviso. */
+    fun hasFailedRestore(): Boolean = PendingRestore.hasFailureToReport(filesDir)
+
+    /** Nunca lança: se não der para apagar o registro, o aviso volta a aparecer. */
+    fun acknowledgeFailedRestore() {
+        try {
+            PendingRestore.acknowledgeFailure(filesDir)
+        } catch (e: IOException) {
+            Log.e(TAG, "Falha ao apagar o aviso de restauração", e)
         }
     }
 
@@ -375,6 +401,7 @@ class BackupService(
         val name = backupFileName(ZonedDateTime.now(clock).withZoneSameInstant(zone()))
         var created: FolderFile? = null
         return try {
+            PendingRestore.finishFailedRestore(filesDir, databaseFile)
             val output = folder.create(tree, name)
             created = output.file
             val hasVideo = output.stream.use { writeZip(it) }

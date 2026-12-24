@@ -562,6 +562,8 @@
     <string name="backup_restore_newer">Backup de uma versão mais nova. Atualize o app primeiro.</string>
     <string name="backup_restore_corrupted">O backup está corrompido</string>
     <string name="backup_restore_read_failed">Não deu para ler o arquivo</string>
+    <string name="backup_restore_failed">A última restauração não foi concluída. Seus dados atuais foram mantidos. Escolha o arquivo de novo para tentar outra vez.</string>
+    <string name="backup_restore_failed_ack">Entendi</string>
     <string name="backup_folder_failed">Não deu para usar esta pasta</string>
     <string name="backup_auto_weekly">Backup automático semanal</string>
     <string name="backup_auto_weekly_desc">Salva uma cópia por semana na pasta que você escolher.</string>

@@ -33,6 +33,7 @@ class BackupSectionTest {
         onConfirm: () -> Unit = {},
         onCancel: () -> Unit = {},
         onToggleAuto: (Boolean) -> Unit = {},
+        onDismissRestoreFailure: () -> Unit = {},
     ) {
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
@@ -46,6 +47,7 @@ class BackupSectionTest {
                     onPickFolder = {},
                     onConfirmRestore = onConfirm,
                     onCancelRestore = onCancel,
+                    onDismissRestoreFailure = onDismissRestoreFailure,
                 )
             }
         }
@@ -89,6 +91,28 @@ class BackupSectionTest {
     fun showsValidationErrorsInPortuguese() {
         render(BackupUiState(message = BackupMessage.NewerVersion))
         composeRule.onNodeWithText("Backup de uma versão mais nova. Atualize o app primeiro.").assertIsDisplayed()
+    }
+
+    private val failedRestore = "A última restauração não foi concluída. Seus dados atuais foram mantidos. " +
+        "Escolha o arquivo de novo para tentar outra vez."
+
+    @Test
+    fun showsAFailedRestoreWithAButtonToDismissIt() {
+        var dismissed = 0
+        render(BackupUiState(restoreFailed = true), onDismissRestoreFailure = { dismissed++ })
+
+        composeRule.onNodeWithText(failedRestore).assertIsDisplayed()
+        composeRule.onNodeWithText("Entendi").assertHeightIsAtLeast(40.dp).performClick()
+
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun saysNothingWhenNoRestoreFailed() {
+        render(BackupUiState())
+
+        composeRule.onNodeWithText(failedRestore).assertDoesNotExist()
+        composeRule.onNodeWithText("Entendi").assertDoesNotExist()
     }
 
     @Test
