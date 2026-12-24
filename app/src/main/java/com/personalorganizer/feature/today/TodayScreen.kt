@@ -132,12 +132,16 @@ fun TodayScreen(
                     debts = container.debts,
                     reminderScheduler = container.reminders,
                     dayOverview = container.dayOverview,
+                    appScope = container.appScope,
                 ) as T
             }
         },
     )
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         vm.refreshToday()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        vm.flushPending()
     }
     val state by vm.state.collectAsState()
     val settings by container.settings.settings.collectAsState(initial = null)

@@ -133,12 +133,16 @@ fun BrainScreen(
                     watchItems = container.watchItems,
                     debts = container.debts,
                     reminderScheduler = container.reminders,
+                    appScope = container.appScope,
                 ) as T
             }
         },
     )
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         vm.refreshToday()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        vm.flushPending()
     }
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()

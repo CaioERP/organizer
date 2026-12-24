@@ -1,6 +1,5 @@
 package com.personalorganizer.feature.today
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.reminders.ReminderScheduling
@@ -36,9 +35,11 @@ import com.personalorganizer.feature.brain.reminderKey
 import com.personalorganizer.ui.common.PendingActionQueue
 import com.personalorganizer.ui.common.UNDO_WINDOW_MS
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -85,6 +86,8 @@ class TodayViewModel(
     private val debts: DebtRepository? = null,
     private val reminderScheduler: ReminderScheduling? = null,
     private val dayOverview: DayOverviewRepository? = null,
+    // Escopo do app: a gravação pendente não pode morrer junto com a tela.
+    private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : ViewModel() {
     private val refreshTrigger = MutableStateFlow(logicalDay.today() to 0L)
 
@@ -241,12 +244,17 @@ class TodayViewModel(
     /** Desfaz a última conclusão, se ainda estiver pendente. */
     fun undoPending(): Boolean = pendingActions.undo()
 
+    /**
+     * Grava já a ação pendente, sem esperar o prazo: em segundo plano o processo pode morrer antes dele.
+     * Começa na própria chamada ([CoroutineStart.UNDISPATCHED]), então o Desfazer deixa de valer na hora.
+     */
+    fun flushPending() {
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) { pendingActions.flush() }
+    }
+
     override fun onCleared() {
         // O viewModelScope já foi cancelado aqui; sair da tela antes do prazo não pode perder a ação.
-        CoroutineScope(Dispatchers.IO + NonCancellable).launch {
-            runCatching { pendingActions.flush() }
-                .onFailure { Log.e("TodayViewModel", "Falha ao gravar a ação pendente ao sair da tela", it) }
-        }
+        flushPending()
         super.onCleared()
     }
 

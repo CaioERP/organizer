@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.personalorganizer.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -26,6 +28,11 @@ class UndoAnnouncer(
     private val getString: (Int) -> String,
 ) {
     private var job: Job? = null
+
+    /** Fecha o snackbar em exibição: a ação já foi gravada e o "Desfazer" não valeria mais. */
+    fun dismiss() {
+        job?.cancel()
+    }
 
     fun announce(@StringRes message: Int, onUndo: () -> Unit) {
         job?.cancel()
@@ -49,7 +56,12 @@ class UndoAnnouncer(
 fun rememberUndoAnnouncer(hostState: SnackbarHostState): UndoAnnouncer {
     val scope = rememberCoroutineScope()
     val resources = LocalContext.current.resources
-    return remember(hostState, scope) {
+    val announcer = remember(hostState, scope) {
         UndoAnnouncer(hostState, scope) { resources.getString(it) }
     }
+    // No ON_STOP as telas gravam a ação pendente (ver flushPending dos ViewModels).
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        announcer.dismiss()
+    }
+    return announcer
 }
