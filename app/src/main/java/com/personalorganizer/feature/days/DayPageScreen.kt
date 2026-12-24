@@ -181,10 +181,12 @@ fun DayPageContent(
                         contentPadding = PaddingValues(horizontal = 0.dp),
                     ) {
                         Text(
-                            text = if (state.completed) {
-                                stringResource(R.string.day_page_edit)
-                            } else {
-                                stringResource(R.string.day_page_answer)
+                            text = when {
+                                state.completed -> stringResource(R.string.day_page_edit)
+                                // Mesmo critério do progresso do Hoje: resposta ou pulo conta como respondida.
+                                state.rows.any { (_, answer) -> answer != null && (answer.skipped || answer.value != null) } ->
+                                    stringResource(R.string.today_continue)
+                                else -> stringResource(R.string.day_page_answer)
                             },
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.organizerColors.action,

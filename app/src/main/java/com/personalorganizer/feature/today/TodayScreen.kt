@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -28,6 +29,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,6 +79,7 @@ import com.personalorganizer.feature.update.UpdateSheet
 import com.personalorganizer.ui.common.SectionTitle
 import com.personalorganizer.ui.common.StreakCountText
 import com.personalorganizer.ui.common.alignCheckboxToMargin
+import com.personalorganizer.ui.common.rememberUndoAnnouncer
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.contentColorOn
 import com.personalorganizer.ui.theme.isDarkTheme
@@ -157,7 +161,8 @@ fun TodayScreen(
         onOpenNote = onOpenNote,
         onOpenLink = { link -> openUrlExternally(container.appContext, link.url) },
         onEditLink = onEditLink,
-        onMarkReminderDone = vm::markReminderDone,
+        onMarkReminderDone = vm::markReminderDoneWithUndo,
+        onUndoReminder = { vm.undoPending() },
         onOpenProgress = onOpenProgress,
     )
 
@@ -250,7 +255,10 @@ fun TodayContent(
     availableUpdateVersion: String? = null,
     onSeeUpdateNotes: () -> Unit = {},
     onOpenProgress: () -> Unit = {},
+    onUndoReminder: () -> Unit = {},
 ) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val undoAnnouncer = rememberUndoAnnouncer(snackbarHostState)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -321,19 +329,22 @@ fun TodayContent(
             }
         }
 
-        val week = state.week
-        if (week != null) {
-            Spacer(modifier = Modifier.height(Space.xxl))
-            WeekSummarySection(week = week)
-        }
-
         if (state.dueReminders.isNotEmpty() || state.upcomingDates.isNotEmpty()) {
             Spacer(modifier = Modifier.height(Space.xxl))
             ForTodaySection(
                 dueReminders = state.dueReminders,
                 upcomingDates = state.upcomingDates,
-                onMarkReminderDone = onMarkReminderDone,
+                onMarkReminderDone = { id ->
+                    onMarkReminderDone(id)
+                    undoAnnouncer.announce(R.string.swipe_reminder_done_message, onUndoReminder)
+                },
             )
+        }
+
+        val week = state.week
+        if (week != null) {
+            Spacer(modifier = Modifier.height(Space.xxl))
+            WeekSummarySection(week = week)
         }
 
         if (state.streaks.checkIn.current > 0) {
@@ -383,6 +394,13 @@ fun TodayContent(
             }
         }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = Space.l, end = Space.l, bottom = 84.dp),
+        )
 
         if (onQuickAdd != null) {
             QuickAddFab(
@@ -442,17 +460,27 @@ private fun ForTodaySection(
     Column(modifier = Modifier.fillMaxWidth()) {
         SectionTitle(text = stringResource(R.string.today_for_today))
         dueReminders.forEach { rem ->
+            // A linha inteira é o alvo de toque (checkbox com o texto), não só a caixinha.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .alignCheckboxToMargin(),
+                    .alignCheckboxToMargin()
+                    .toggleable(
+                        value = false,
+                        role = Role.Checkbox,
+                        onValueChange = { if (it) onMarkReminderDone(rem.id) },
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(
-                    checked = false,
-                    onCheckedChange = { if (it) onMarkReminderDone(rem.id) },
-                )
+                // Sem onCheckedChange o Checkbox perde a área de 48 dp; o Box mantém o recuo de alignCheckboxToMargin.
+                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Checkbox(
+                        checked = false,
+                        onCheckedChange = null,
+                        modifier = Modifier.testTag("reminder_checkbox"),
+                    )
+                }
                 Text(
                     text = rem.title,
                     style = MaterialTheme.typography.bodyLarge,

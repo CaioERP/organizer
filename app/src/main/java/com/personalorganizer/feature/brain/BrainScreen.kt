@@ -6,8 +6,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Icon
@@ -51,7 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -87,10 +84,8 @@ import com.personalorganizer.data.repo.DebtSummary
 import com.personalorganizer.data.repo.PersonDebts
 import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.common.EmptyState
-import com.personalorganizer.ui.common.UNDO_WINDOW_MS
-import kotlinx.coroutines.Job
+import com.personalorganizer.ui.common.rememberUndoAnnouncer
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 import com.personalorganizer.ui.theme.Space
@@ -329,29 +324,12 @@ fun BrainContent(
     swipe: SwipeActions? = null,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val resources = LocalContext.current.resources
-
-    // Só o snackbar do gesto mais recente vale: um novo gesto cancela o anterior (a fila já gravou o primeiro).
-    val announceJob = remember { arrayOfNulls<Job>(1) }
+    val undoAnnouncer = rememberUndoAnnouncer(snackbarHostState)
 
     // Mostra o snackbar de 5 s com "Desfazer".
     fun announce(@StringRes message: Int) {
         val actions = swipe ?: return
-        announceJob[0]?.cancel()
-        announceJob[0] = scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            val result = withTimeoutOrNull(UNDO_WINDOW_MS) {
-                snackbarHostState.showSnackbar(
-                    message = resources.getString(message),
-                    actionLabel = resources.getString(R.string.debt_undo),
-                    duration = SnackbarDuration.Indefinite,
-                )
-            }
-            // Só fechamos nós mesmos no tempo esgotado: depois de um descarte, o snackbar atual é de outro gesto.
-            if (result == null) snackbarHostState.currentSnackbarData?.dismiss()
-            if (result == SnackbarResult.ActionPerformed) actions.undo()
-        }
+        undoAnnouncer.announce(message, actions.undo)
     }
 
     val hidden = state.hiddenKeys

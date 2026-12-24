@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithTag
@@ -45,6 +46,7 @@ import com.personalorganizer.domain.streak.Streak
 import com.personalorganizer.domain.streak.StreakUnit
 import com.personalorganizer.feature.brain.BrainItem
 import com.personalorganizer.ui.theme.OrganizerTheme
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -362,11 +364,74 @@ class TodayScreenTest {
             }
         }
         val title = composeRule.onNodeWithText("Para hoje").getUnclippedBoundsInRoot()
-        val box = composeRule.onNode(isToggleable()).getUnclippedBoundsInRoot()
-        // A área de toque (48 dp) pode começar antes da margem, mas o desenho da caixa (24 dp,
-        // centralizado) tem de começar na margem do título.
+        // A linha inteira é o alvo de toque (começa antes da margem); o desenho da caixa (20 dp,
+        // centralizado na área de 48 dp) tem de começar na margem do título.
+        val box = composeRule.onNodeWithTag("reminder_checkbox", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val drawnLeft = box.left + (box.right - box.left - 20.dp) / 2
         kotlin.test.assertEquals(title.left.value, drawnLeft.value, 0.6f)
+    }
+
+    private fun reminderState(week: WeekSummary? = null) = TodayUiState(
+        today = LocalDate.of(2026, 12, 20),
+        day = DayState(LocalDate.of(2026, 12, 20), listOf(sampleCategory()), emptyMap(), completed = true, paused = false),
+        missedDays = emptyList(),
+        streaks = emptyStreaks(),
+        dueReminders = listOf(
+            DueReminder(id = 5L, title = "Pagar aluguel", note = null, due = LocalDate.of(2026, 12, 20), time = null, overdueDays = 0),
+        ),
+        week = week,
+    )
+
+    @Test
+    fun paraHoje_comesBeforeSuaSemana() {
+        val week = WeekSummary(
+            start = LocalDate.of(2026, 12, 14),
+            end = LocalDate.of(2026, 12, 20),
+            moodAverage = 4.0,
+            habitsDone = 18,
+            habitsTotal = 21,
+            bestDay = LocalDate.of(2026, 12, 16),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = reminderState(week),
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                )
+            }
+        }
+        val forToday = composeRule.onNodeWithText("Para hoje").getBoundsInRoot()
+        val weekTitle = composeRule.onNodeWithText("Sua semana").getBoundsInRoot()
+        assertTrue("Para hoje deve vir antes de Sua semana", forToday.top < weekTitle.top)
+    }
+
+    @Test
+    fun paraHoje_tappingTheReminderTextCompletesAndOffersUndo() {
+        var doneId: Long? = null
+        var undone = 0
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = reminderState(),
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                    onMarkReminderDone = { doneId = it },
+                    onUndoReminder = { undone++ },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Pagar aluguel").performClick()
+        kotlin.test.assertEquals(5L, doneId)
+        composeRule.onNodeWithText("Lembrete feito").assertIsDisplayed()
+        composeRule.onNodeWithText("Desfazer").assertIsDisplayed()
+        kotlin.test.assertEquals(0, undone)
+
+        composeRule.onNodeWithText("Desfazer").performClick()
+        composeRule.waitForIdle()
+        kotlin.test.assertEquals(1, undone)
     }
 
     @Test
