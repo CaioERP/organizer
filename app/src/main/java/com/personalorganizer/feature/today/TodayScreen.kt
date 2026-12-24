@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -142,6 +143,11 @@ fun TodayScreen(
     val settings by container.settings.settings.collectAsState(initial = null)
     val availableUpdate by container.updates.available.collectAsState()
     var showUpdateSheet by rememberSaveable { mutableStateOf(false) }
+    // Depois da morte do processo a atualização ainda não foi checada: sem ela a folha não pode ficar armada,
+    // senão abriria sozinha quando a checagem terminar.
+    LaunchedEffect(availableUpdate == null) {
+        if (availableUpdate == null) showUpdateSheet = false
+    }
     val allTags by container.tags.observeAll().collectAsState(initial = emptyList())
     val openDebts by container.debts.observeOpen().collectAsState(initial = emptyList())
     var showQuickCapture by rememberSaveable { mutableStateOf(false) }

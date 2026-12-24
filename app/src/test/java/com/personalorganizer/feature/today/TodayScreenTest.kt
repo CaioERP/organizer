@@ -747,4 +747,41 @@ class TodayScreenTest {
             container.db.close()
         }
     }
+
+    @Test
+    fun updateSheetDoesNotReopenAfterRestorationWhenTheUpdateIsNotKnownYet() {
+        val container = AppContainer(ApplicationProvider.getApplicationContext())
+        try {
+            // A fonte de verdade da atualização é um MutableStateFlow privado do repositório.
+            val field = container.updates.javaClass.getDeclaredField("_available").apply { isAccessible = true }
+            @Suppress("UNCHECKED_CAST")
+            val available = field.get(container.updates) as kotlinx.coroutines.flow.MutableStateFlow<com.personalorganizer.update.ReleaseInfo?>
+            val release = com.personalorganizer.update.ReleaseInfo(
+                version = "9.9.9", notes = "Notas da versão", apkUrl = "u", apkApiUrl = "a", sizeBytes = 1L,
+            )
+            available.value = release
+            val restoration = StateRestorationTester(composeRule)
+            restoration.setContent {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    TodayScreen(container = container, onOpenCheckIn = {}, onOpenCategories = {})
+                }
+            }
+            composeRule.onNodeWithText("Ver novidades").performClick()
+            composeRule.onNodeWithText("Novidades da versão 9.9.9").assertExists()
+
+            // Processo recriado: a checagem ainda não terminou, então não há atualização conhecida.
+            available.value = null
+            restoration.emulateSavedInstanceStateRestore()
+            composeRule.waitForIdle()
+            composeRule.onAllNodesWithText("Novidades da versão 9.9.9").assertCountEquals(0)
+
+            // Quando a checagem termina, só o banner aparece; a folha não abre sozinha.
+            available.value = release
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Versão 9.9.9 disponível").assertExists()
+            composeRule.onAllNodesWithText("Novidades da versão 9.9.9").assertCountEquals(0)
+        } finally {
+            container.db.close()
+        }
+    }
 }

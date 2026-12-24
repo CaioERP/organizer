@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,7 +75,8 @@ fun ImportantDateEditorScreen(
         ),
     ) { mutableStateOf(setOf(0, 3)) }
     var loaded by rememberSaveable(id) { mutableStateOf(false) }
-    var saving by rememberSaveable(id) { mutableStateOf(false) }
+    // Só de memória: a gravação em curso não sobrevive à recriação da tela, então o botão não pode ficar preso.
+    var saving by remember(id) { mutableStateOf(false) }
     var showDeleteConfirm by rememberSaveable(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 

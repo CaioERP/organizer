@@ -11,10 +11,12 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import com.personalorganizer.data.repo.Note
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -33,6 +35,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.runtime.remember
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.personalorganizer.data.settings.ThemeMode
@@ -403,6 +410,93 @@ class BrainScreenTest {
             composeRule.onNodeWithText("Editar tarefa").assertExists()
 
             runBlocking { container.tasks.delete(id) }
+
+            waitForNoText("Editar tarefa")
+            composeRule.onNodeWithText("Nova tarefa").assertDoesNotExist()
+        } finally {
+            container.db.close()
+        }
+    }
+
+    /**
+     * Depois da morte do processo a tela volta com um ViewModel novo (`loaded = false`) e o estado salvo.
+     * Cada composição ganha o seu próprio dono de ViewModels, como numa Activity recriada do zero.
+     */
+    @Composable
+    private fun WithFreshViewModels(content: @Composable () -> Unit) {
+        val owner = remember {
+            object : ViewModelStoreOwner {
+                override val viewModelStore = ViewModelStore()
+            }
+        }
+        CompositionLocalProvider(LocalViewModelStoreOwner provides owner, content = content)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    fun typedTaskTextSurvivesTheLoadAfterRestoration() {
+        val container = AppContainer(ApplicationProvider.getApplicationContext())
+        try {
+            runBlocking { container.tasks.save(null, "Comprar pão", null, false, emptyList()) }
+            val restoration = StateRestorationTester(composeRule)
+            restoration.setContent {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    WithFreshViewModels {
+                        BrainScreen(
+                            container = container,
+                            onNewNote = {},
+                            onOpenNote = {},
+                            onNewLink = {},
+                            onEditLink = {},
+                        )
+                    }
+                }
+            }
+            composeRule.onAllNodesWithText("Tarefas").onFirst().performClick()
+            waitForText("Comprar pão")
+            composeRule.onNodeWithText("Comprar pão").performClick()
+            composeRule.onNodeWithText("Editar tarefa").assertExists()
+            // O primeiro campo da árvore é a busca: o da folha é o que já mostra o título da tarefa.
+            composeRule.onNode(hasSetTextAction() and hasText("Comprar pão")).performTextReplacement("Comprar pão integral")
+
+            // ViewModel novo: `loaded` volta a false e só passa a true quando o banco responde.
+            restoration.emulateSavedInstanceStateRestore()
+
+            waitForText("Comprar pão integral")
+            composeRule.onNodeWithText("Editar tarefa").assertExists()
+        } finally {
+            container.db.close()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    fun restoredSheetForAMissingTaskClosesAfterTheLoad() {
+        val container = AppContainer(ApplicationProvider.getApplicationContext())
+        try {
+            val id = runBlocking { container.tasks.save(null, "Comprar pão", null, false, emptyList()) }
+            val restoration = StateRestorationTester(composeRule)
+            restoration.setContent {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    WithFreshViewModels {
+                        BrainScreen(
+                            container = container,
+                            onNewNote = {},
+                            onOpenNote = {},
+                            onNewLink = {},
+                            onEditLink = {},
+                        )
+                    }
+                }
+            }
+            composeRule.onAllNodesWithText("Tarefas").onFirst().performClick()
+            waitForText("Comprar pão")
+            composeRule.onNodeWithText("Comprar pão").performClick()
+            composeRule.onNodeWithText("Editar tarefa").assertExists()
+
+            // A tarefa some enquanto o processo estava morto.
+            runBlocking { container.tasks.delete(id) }
+            restoration.emulateSavedInstanceStateRestore()
 
             waitForNoText("Editar tarefa")
             composeRule.onNodeWithText("Nova tarefa").assertDoesNotExist()

@@ -94,6 +94,7 @@ import com.personalorganizer.data.repo.PersonDebts
 import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.common.rememberUndoAnnouncer
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
@@ -145,6 +146,8 @@ fun BrainScreen(
     var showTaskSheet by rememberSaveable { mutableStateOf(false) }
     var editingTaskId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showListDialog by rememberSaveable { mutableStateOf(false) }
+    // A leitura das tags é assíncrona: a resposta tardia de um item não pode trocar a folha de outro.
+    var watchJob by remember { mutableStateOf<Job?>(null) }
     var showWatchSheet by rememberSaveable { mutableStateOf(false) }
     var editingWatchId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingWatchTags by rememberSaveable(
@@ -205,7 +208,8 @@ fun BrainScreen(
         onChangeWatchStatus = { item, st -> vm.setWatchStatus(item.id, st) },
         onRateWatch = vm::setWatchRating,
         onEditWatch = { item ->
-            scope.launch {
+            watchJob?.cancel()
+            watchJob = scope.launch {
                 editingWatchTags = container.watchItems.tagsFor(item.id)
                 editingWatchId = item.id
                 showWatchSheet = true
@@ -244,6 +248,7 @@ fun BrainScreen(
             onNewDate = onNewDate,
             onNewList = { showListDialog = true },
             onNewWatch = {
+                watchJob?.cancel()
                 editingWatchId = null
                 editingWatchTags = emptyList()
                 showWatchSheet = true
