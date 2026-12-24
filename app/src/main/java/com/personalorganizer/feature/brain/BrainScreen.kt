@@ -356,8 +356,8 @@ fun BrainContent(
     onSelectRemindersSubTab: (RemindersSubTab) -> Unit = {},
     onSelectWatchStatus: (WatchStatus?) -> Unit = {},
     onSelectWatchKind: (WatchKind?) -> Unit = {},
-    onMarkReminderDone: (Long) -> Unit = {},
-    onSkipReminder: (Long) -> Unit = {},
+    onMarkReminderDone: (id: Long, dueEpochDay: Long) -> Unit = { _, _ -> },
+    onSkipReminder: (id: Long, dueEpochDay: Long) -> Unit = { _, _ -> },
     onEditReminder: (Long) -> Unit = {},
     onEditDate: (Long) -> Unit = {},
     onOpenList: (Long) -> Unit = {},
@@ -509,8 +509,8 @@ fun BrainContent(
                             onEditReminder = onEditReminder,
                             onEditDate = onEditDate,
                             onSwipeDone = swipe?.let { s ->
-                                { id ->
-                                    s.doneReminder(id)
+                                { id, dueEpochDay ->
+                                    s.doneReminder(id, dueEpochDay)
                                     announce(R.string.swipe_reminder_done_message)
                                 }
                             },
@@ -662,7 +662,7 @@ fun BrainContent(
 class SwipeActions(
     val completeTask: (Long) -> Unit,
     val deleteTask: (Long) -> Unit,
-    val doneReminder: (Long) -> Unit,
+    val doneReminder: (id: Long, dueEpochDay: Long) -> Unit,
     val deleteReminder: (Long) -> Unit,
     val payDebt: (Long) -> Unit,
     val deleteDebt: (Long) -> Unit,

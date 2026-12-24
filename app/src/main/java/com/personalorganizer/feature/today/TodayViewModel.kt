@@ -229,11 +229,11 @@ class TodayViewModel(
     }
 
     /** Marca como feito depois do prazo do Desfazer: o lembrete some na hora e [undoPending] o traz de volta. */
-    fun markReminderDoneWithUndo(id: Long) {
+    fun markReminderDoneWithUndo(id: Long, expectedDueEpochDay: Long) {
         val repo = brainReminders ?: return
         pendingActions.submit(reminderKey(id)) {
             reminderScheduler?.cancelBrainReminder(id)
-            repo.markDone(id)
+            repo.markDone(id, expectedDueEpochDay)
             reminderScheduler?.rescheduleAll()
         }
     }

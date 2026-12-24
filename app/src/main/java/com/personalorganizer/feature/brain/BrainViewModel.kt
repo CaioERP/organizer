@@ -350,16 +350,16 @@ class BrainViewModel(
         }
     }
 
-    fun markReminderDone(id: Long) {
+    fun markReminderDone(id: Long, expectedDueEpochDay: Long) {
         val repo = brainReminders ?: return
         viewModelScope.launch {
-            withContext(NonCancellable) { commitReminderDone(repo, id) }
+            withContext(NonCancellable) { commitReminderDone(repo, id, expectedDueEpochDay) }
         }
     }
 
-    private suspend fun commitReminderDone(repo: BrainReminderRepository, id: Long) {
+    private suspend fun commitReminderDone(repo: BrainReminderRepository, id: Long, expectedDueEpochDay: Long) {
         reminderScheduler?.cancelBrainReminder(id)
-        repo.markDone(id)
+        repo.markDone(id, expectedDueEpochDay)
         reminderScheduler?.rescheduleAll()
     }
 
@@ -378,9 +378,9 @@ class BrainViewModel(
         pendingActions.submit(taskKey(id)) { tasks.delete(id) }
     }
 
-    fun markReminderDoneWithUndo(id: Long) {
+    fun markReminderDoneWithUndo(id: Long, expectedDueEpochDay: Long) {
         val repo = brainReminders ?: return
-        pendingActions.submit(reminderKey(id)) { commitReminderDone(repo, id) }
+        pendingActions.submit(reminderKey(id)) { commitReminderDone(repo, id, expectedDueEpochDay) }
     }
 
     fun deleteReminderWithUndo(id: Long) {
@@ -410,12 +410,12 @@ class BrainViewModel(
         super.onCleared()
     }
 
-    fun skipReminder(id: Long) {
+    fun skipReminder(id: Long, expectedDueEpochDay: Long) {
         val repo = brainReminders ?: return
         viewModelScope.launch {
             withContext(NonCancellable) {
                 reminderScheduler?.cancelBrainReminder(id)
-                repo.skip(id)
+                repo.skip(id, expectedDueEpochDay)
                 reminderScheduler?.rescheduleAll()
             }
         }

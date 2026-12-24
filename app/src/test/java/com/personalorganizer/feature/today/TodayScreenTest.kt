@@ -424,7 +424,7 @@ class TodayScreenTest {
                     onOpenCheckIn = {},
                     onOpenCategories = {},
                     onSetPaused = {},
-                    onMarkReminderDone = { doneId = it },
+                    onMarkReminderDone = { id, _ -> doneId = id },
                     onUndoReminder = { undone++ },
                 )
             }
@@ -600,7 +600,7 @@ class TodayScreenTest {
                     onOpenCheckIn = {},
                     onOpenCategories = {},
                     onSetPaused = {},
-                    onMarkReminderDone = { doneId = it },
+                    onMarkReminderDone = { id, _ -> doneId = id },
                 )
             }
         }

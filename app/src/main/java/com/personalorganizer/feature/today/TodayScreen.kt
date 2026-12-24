@@ -259,7 +259,7 @@ fun TodayContent(
     onOpenNote: (Long) -> Unit = {},
     onOpenLink: (Link) -> Unit = {},
     onEditLink: (Long) -> Unit = {},
-    onMarkReminderDone: (Long) -> Unit = {},
+    onMarkReminderDone: (id: Long, dueEpochDay: Long) -> Unit = { _, _ -> },
     availableUpdateVersion: String? = null,
     onSeeUpdateNotes: () -> Unit = {},
     onOpenProgress: () -> Unit = {},
@@ -341,8 +341,8 @@ fun TodayContent(
             ForTodaySection(
                 dueReminders = state.dueReminders,
                 upcomingDates = state.upcomingDates,
-                onMarkReminderDone = { id ->
-                    onMarkReminderDone(id)
+                onMarkReminderDone = { id, dueEpochDay ->
+                    onMarkReminderDone(id, dueEpochDay)
                     undoAnnouncer.announce(R.string.swipe_reminder_done_message, onUndoReminder)
                 },
             )
@@ -462,7 +462,7 @@ private fun WeekSummarySection(week: WeekSummary) {
 private fun ForTodaySection(
     dueReminders: List<DueReminder>,
     upcomingDates: List<UpcomingDate>,
-    onMarkReminderDone: (Long) -> Unit,
+    onMarkReminderDone: (id: Long, dueEpochDay: Long) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         SectionTitle(text = stringResource(R.string.today_for_today))
@@ -476,7 +476,7 @@ private fun ForTodaySection(
                     .toggleable(
                         value = false,
                         role = Role.Checkbox,
-                        onValueChange = { if (it) onMarkReminderDone(rem.id) },
+                        onValueChange = { if (it) onMarkReminderDone(rem.id, rem.due.toEpochDay()) },
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

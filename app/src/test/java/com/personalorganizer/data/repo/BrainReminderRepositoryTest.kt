@@ -75,7 +75,7 @@ class BrainReminderRepositoryTest {
             anchor = LocalDate.of(2026, 12, 20),
             time = null,
         )
-        repo.markDone(id)
+        repo.markDone(id, LocalDate.of(2026, 12, 20).toEpochDay())
 
         val today = LocalDate.of(2026, 12, 20)
         val logs = repo.logsOn(today)
@@ -97,13 +97,50 @@ class BrainReminderRepositoryTest {
             anchor = LocalDate.of(2026, 12, 20),
             time = null,
         )
-        repo.skip(id)
+        repo.skip(id, LocalDate.of(2026, 12, 20).toEpochDay())
 
         val logs = repo.logsOn(LocalDate.of(2026, 12, 20))
         assertEquals(1, logs.size)
         assertEquals(ReminderAction.SKIPPED, logs.single().first.action)
         val updated = repo.observeReminders().first().single { it.id == id }
         assertEquals(LocalDate.of(2026, 12, 21).toEpochDay(), updated.nextDueEpochDay)
+    }
+
+    @Test
+    fun sameOccurrenceActedOnTwice_logsAndAdvancesOnce() = runBlocking {
+        val day = LocalDate.of(2026, 12, 20)
+        val id = repo.saveReminder(null, "Remédio", null, Repeat.DAILY, day, null)
+
+        repo.markDone(id, day.toEpochDay())
+        repo.markDone(id, day.toEpochDay())
+        repo.skip(id, day.toEpochDay())
+
+        assertEquals(listOf(ReminderAction.DONE), repo.logsOn(day).map { it.first.action })
+        assertEquals(day.plusDays(1).toEpochDay(), repo.getReminder(id)!!.nextDueEpochDay)
+    }
+
+    @Test
+    fun nextOccurrence_isCompletedNormally() = runBlocking {
+        val day = LocalDate.of(2026, 12, 20)
+        val id = repo.saveReminder(null, "Remédio", null, Repeat.DAILY, day, null)
+
+        repo.markDone(id, day.toEpochDay())
+        repo.markDone(id, day.plusDays(1).toEpochDay())
+
+        assertEquals(2, repo.logsOn(day).size)
+        assertEquals(day.plusDays(2).toEpochDay(), repo.getReminder(id)!!.nextDueEpochDay)
+    }
+
+    @Test
+    fun unknownOccurrence_actsOnWhateverIsDue() = runBlocking {
+        // Notificação publicada por uma versão antiga, que não carrega o dia do vencimento.
+        val day = LocalDate.of(2026, 12, 20)
+        val id = repo.saveReminder(null, "Remédio", null, Repeat.DAILY, day, null)
+
+        repo.markDone(id, null)
+
+        assertEquals(1, repo.logsOn(day).size)
+        assertEquals(day.plusDays(1).toEpochDay(), repo.getReminder(id)!!.nextDueEpochDay)
     }
 
     @Test
@@ -116,7 +153,7 @@ class BrainReminderRepositoryTest {
             anchor = LocalDate.of(2026, 12, 20),
             time = null,
         )
-        repo.markDone(id)
+        repo.markDone(id, LocalDate.of(2026, 12, 20).toEpochDay())
 
         val updated = repo.observeReminders().first().single { it.id == id }
         assertNull(updated.nextDueEpochDay)
