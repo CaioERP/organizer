@@ -55,6 +55,9 @@ interface EntryDao {
 
     @Upsert
     suspend fun upsert(e: EntryEntity)
+
+    @Query("DELETE FROM entries WHERE epochDay = :epochDay AND categoryId = :categoryId")
+    suspend fun delete(epochDay: Long, categoryId: Long)
 }
 
 @Dao

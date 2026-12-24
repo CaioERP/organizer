@@ -20,7 +20,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasSetTextAction
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.domain.model.Answer
 import com.personalorganizer.domain.model.AnswerValue
@@ -76,6 +78,7 @@ class CheckInScreenTest {
                         index = 1,
                     ),
                     onAnswer = {},
+                    onClearAnswer = {},
                     onSkip = {},
                     onNext = {},
                     onBack = {},
@@ -100,6 +103,7 @@ class CheckInScreenTest {
                         index = 0,
                     ),
                     onAnswer = { captured = it },
+                    onClearAnswer = {},
                     onSkip = {},
                     onNext = {},
                     onBack = {},
@@ -118,12 +122,14 @@ class CheckInScreenTest {
     private fun setState(
         state: CheckInUiState,
         onAnswer: (AnswerValue) -> Unit = {},
+        onClearAnswer: () -> Unit = {},
     ) {
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
                 CheckInContent(
                     state = state,
                     onAnswer = onAnswer,
+                    onClearAnswer = onClearAnswer,
                     onSkip = {},
                     onNext = {},
                     onBack = {},
@@ -235,6 +241,7 @@ class CheckInScreenTest {
                         answers = if (answer == null) emptyMap() else mapOf(1L to Answer(answer, skipped = false)),
                     ),
                     onAnswer = onAnswer,
+                    onClearAnswer = {},
                     onSkip = {},
                     onNext = {},
                     onBack = {},
@@ -286,6 +293,87 @@ class CheckInScreenTest {
     }
 
     @Test
+    fun numberQuestion_erasingTheText_asksToClearTheAnswer() {
+        var clears = 0
+        val answers = mutableListOf<AnswerValue>()
+        setState(
+            CheckInUiState(day = LocalDate.of(2026, 12, 19), questions = listOf(sleepCategory())),
+            onAnswer = { answers += it },
+            onClearAnswer = { clears++ },
+        )
+        val field = composeRule.onNode(hasSetTextAction())
+        field.performTextInput("7")
+        composeRule.waitForIdle()
+        assertEquals(listOf<AnswerValue>(AnswerValue.Number(7.0)), answers)
+        assertEquals(0, clears)
+
+        field.performTextClearance()
+        composeRule.waitForIdle()
+        assertEquals(1, clears)
+        // Apagar não grava nada novo e não devolve texto ao campo.
+        assertEquals(1, answers.size)
+        composeRule.onNodeWithText("–").assertIsDisplayed()
+    }
+
+    @Test
+    fun numberQuestion_invalidPartialText_alsoClearsTheAnswer() {
+        var clears = 0
+        setState(
+            CheckInUiState(day = LocalDate.of(2026, 12, 19), questions = listOf(sleepCategory())),
+            onClearAnswer = { clears++ },
+        )
+        composeRule.onNode(hasSetTextAction()).performTextInput(",")
+        composeRule.waitForIdle()
+        assertEquals(1, clears)
+    }
+
+    private fun assertNextStartsDisabled(config: CategoryConfig) {
+        val questions = listOf(
+            sampleCategory(1, "Cat", "Pergunta?", config),
+            sampleCategory(2, "Água", "Bebeu água?", CategoryConfig.YesNo),
+        )
+        setState(CheckInUiState(day = LocalDate.of(2026, 12, 19), questions = questions))
+        composeRule.onNodeWithText("Próximo").assertIsNotEnabled()
+        composeRule.onNodeWithText("Pular").assertIsEnabled()
+    }
+
+    @Test
+    fun nextStartsDisabled_forYesNo() = assertNextStartsDisabled(CategoryConfig.YesNo)
+
+    @Test
+    fun nextStartsDisabled_forText() = assertNextStartsDisabled(CategoryConfig.Text(maxChars = 140))
+
+    @Test
+    fun nextStartsDisabled_forChoice() = assertNextStartsDisabled(CategoryConfig.Choice(listOf("A", "B")))
+
+    @Test
+    fun nextStartsDisabled_forYesDetail() = assertNextStartsDisabled(
+        CategoryConfig.YesDetail(
+            optionsLabel = "O quê?",
+            options = listOf("Caminhada", "Corrida"),
+            numberLabel = "Quanto tempo?",
+            numberUnit = "min",
+            numberChoices = listOf(15, 30),
+        ),
+    )
+
+    @Test
+    fun nextStaysDisabled_forAnAnswerWithoutValueOrSkip() {
+        val questions = listOf(
+            sleepCategory(),
+            sampleCategory(2, "Água", "Bebeu água?", CategoryConfig.YesNo),
+        )
+        setState(
+            CheckInUiState(
+                day = LocalDate.of(2026, 12, 19),
+                questions = questions,
+                answers = mapOf(1L to Answer(value = null, skipped = false)),
+            ),
+        )
+        composeRule.onNodeWithText("Próximo").assertIsNotEnabled()
+    }
+
+    @Test
     fun nextIsDisabledUntilAnswered() {
         val questions = listOf(
             sleepCategory(),
@@ -303,6 +391,7 @@ class CheckInScreenTest {
                 CheckInContent(
                     state = uiState,
                     onAnswer = {},
+                    onClearAnswer = {},
                     onSkip = {},
                     onNext = {},
                     onBack = {},
@@ -348,6 +437,7 @@ class CheckInScreenTest {
                         index = index,
                     ),
                     onAnswer = {},
+                    onClearAnswer = {},
                     onSkip = {},
                     onNext = {},
                     onBack = { backs++ },

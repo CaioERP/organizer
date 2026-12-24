@@ -53,6 +53,7 @@ import com.personalorganizer.data.catalog.Catalog
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.CategoryConfig
+import com.personalorganizer.domain.model.isAnswered
 import com.personalorganizer.feature.checkin.questions.ChoiceQuestion
 import com.personalorganizer.feature.checkin.questions.NumberQuestion
 import com.personalorganizer.feature.checkin.questions.ScaleQuestion
@@ -92,6 +93,7 @@ fun CheckInScreen(
         CheckInContent(
             state = state,
             onAnswer = vm::answer,
+            onClearAnswer = vm::clearAnswer,
             onSkip = vm::skip,
             onNext = vm::next,
             onBack = vm::back,
@@ -105,6 +107,7 @@ fun CheckInScreen(
 fun CheckInContent(
     state: CheckInUiState,
     onAnswer: (AnswerValue) -> Unit,
+    onClearAnswer: () -> Unit,
     onSkip: () -> Unit,
     onNext: () -> Unit,
     onBack: () -> Unit,
@@ -189,7 +192,7 @@ fun CheckInContent(
         ) { stepIndex ->
             val step = state.questions.getOrNull(stepIndex)
             if (step != null) {
-                CheckInStep(category = step, state = state, onAnswer = onAnswer)
+                CheckInStep(category = step, state = state, onAnswer = onAnswer, onClearAnswer = onClearAnswer)
             }
         }
 
@@ -238,7 +241,7 @@ fun CheckInContent(
             } else if (category.config !is CategoryConfig.Scale) {
                 Button(
                     onClick = onNext,
-                    enabled = state.answers[category.id] != null,
+                    enabled = state.answers[category.id].isAnswered(),
                     modifier = Modifier
                         .weight(2f)
                         .height(56.dp),
@@ -263,6 +266,7 @@ private fun CheckInStep(
     category: Category,
     state: CheckInUiState,
     onAnswer: (AnswerValue) -> Unit,
+    onClearAnswer: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -296,6 +300,7 @@ private fun CheckInStep(
                     config = config,
                     currentValue = value as? AnswerValue.Number,
                     onAnswer = onAnswer,
+                    onClear = onClearAnswer,
                     recentValues = state.recentNumbers[category.id].orEmpty(),
                 )
                 is CategoryConfig.Scale -> ScaleQuestion(

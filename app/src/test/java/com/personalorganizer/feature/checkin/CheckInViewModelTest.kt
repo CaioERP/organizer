@@ -121,6 +121,103 @@ class CheckInViewModelTest {
     }
 
     @Test
+    fun clearAnswer_removesTheAnswerAndKeepsTheCategoryOpen() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("agua", "alimentacao"))
+        val agua = categories.observeForDay(day).first()[0]
+
+        val vm = createVm(day)
+        waitUntilQuestionsLoaded(vm, 2)
+        vm.answer(AnswerValue.Number(7.0))
+        withTimeout(5_000) { vm.state.first { it.answers[agua.id] != null } }
+
+        vm.clearAnswer()
+        withTimeout(5_000) { vm.state.first { it.answers[agua.id] == null } }
+
+        assertEquals(0, vm.state.value.index)
+        assertEquals(null, checkIns.observeDay(day).first().answers[agua.id])
+    }
+
+    @Test
+    fun clearAnswer_targetsTheQuestionVisibleWhenTheGestureHappened() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("agua", "sono", "alimentacao"))
+        val (agua, sono) = categories.observeForDay(day).first()
+        checkIns.answer(day, agua.id, AnswerValue.Number(7.0))
+        checkIns.answer(day, sono.id, AnswerValue.Number(8.0))
+
+        val vm = createVm(day)
+        waitUntilQuestionsLoaded(vm, 3)
+        withTimeout(5_000) { vm.state.first { it.answers.size == 2 } }
+        // O índice inicial é a primeira sem resposta; volta para a água.
+        while (vm.state.value.index > 0) vm.back()
+
+        vm.clearAnswer()
+        vm.next()
+        withTimeout(5_000) { vm.state.first { it.answers[agua.id] == null } }
+
+        assertEquals(AnswerValue.Number(8.0), checkIns.observeDay(day).first().answers[sono.id]?.value)
+        assertEquals(null, checkIns.observeDay(day).first().answers[agua.id])
+    }
+
+    @Test
+    fun rapidTypeEraseType_endsInTheLastRequestedState() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("agua", "alimentacao"))
+        val agua = categories.observeForDay(day).first()[0]
+
+        val vm = createVm(day)
+        waitUntilQuestionsLoaded(vm, 2)
+
+        repeat(15) { round ->
+            vm.answer(AnswerValue.Number(7.0))
+            vm.clearAnswer()
+            vm.answer(AnswerValue.Number(round + 10.0))
+            vm.clearAnswer()
+        }
+        vm.answer(AnswerValue.Number(42.0))
+        vm.clearAnswer()
+        vm.answer(AnswerValue.Number(9.0))
+
+        withTimeout(5_000) { vm.state.first { it.answers[agua.id]?.value == AnswerValue.Number(9.0) } }
+        assertEquals(AnswerValue.Number(9.0), checkIns.observeDay(day).first().answers[agua.id]?.value)
+
+        vm.answer(AnswerValue.Number(1.0))
+        vm.clearAnswer()
+        withTimeout(5_000) { vm.state.first { it.answers[agua.id] == null } }
+        kotlinx.coroutines.delay(200)
+        assertEquals(null, checkIns.observeDay(day).first().answers[agua.id])
+    }
+
+    @Test
+    fun skipAfterClear_marksTheQuestionSkippedAndAdvances() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("agua", "alimentacao"))
+        val agua = categories.observeForDay(day).first()[0]
+
+        val vm = createVm(day)
+        waitUntilQuestionsLoaded(vm, 2)
+        vm.answer(AnswerValue.Number(7.0))
+        vm.clearAnswer()
+        vm.skip()
+
+        withTimeout(5_000) { vm.state.first { it.index == 1 && it.answers[agua.id]?.skipped == true } }
+        assertEquals(null, vm.state.value.answers[agua.id]?.value)
+    }
+
+    @Test
+    fun startsAtFirstQuestionWithoutAnswerOrSkip() = runBlocking {
+        val day = LocalDate.of(2026, 12, 19)
+        categories.activateFromCatalog(listOf("agua", "alimentacao", "humor"))
+        val cats = categories.observeForDay(day).first()
+        checkIns.skip(day, cats[0].id)
+
+        val vm = createVm(day)
+        waitUntilQuestionsLoaded(vm, 3)
+        assertEquals(1, vm.state.value.index)
+    }
+
+    @Test
     fun yesNoAnswer_doesNotAutoAdvance() = runBlocking {
         val day = LocalDate.of(2026, 12, 19)
         categories.activateFromCatalog(listOf("alimentacao", "resumo"))

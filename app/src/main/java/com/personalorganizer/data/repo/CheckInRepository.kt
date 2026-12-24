@@ -13,6 +13,7 @@ import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.data.catalog.DAY_SUMMARY_KEY
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.appJson
+import com.personalorganizer.domain.model.isAnswered
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.encodeToString
@@ -26,10 +27,7 @@ data class DayState(
     val paused: Boolean,
 ) {
     val answeredCount: Int
-        get() = categories.count { cat ->
-            val a = answers[cat.id]
-            a != null && (a.skipped || a.value != null)
-        }
+        get() = categories.count { cat -> answers[cat.id].isAnswered() }
 }
 
 class OutsideCheckInWindow : IllegalStateException("Day is outside the allowed check-in window")
@@ -77,6 +75,12 @@ class CheckInRepository(
                 updatedAt = System.currentTimeMillis(),
             ),
         )
+    }
+
+    /** Remove a resposta (ou o "pulado") da categoria no dia, com a mesma regra de edição de [answer]. */
+    suspend fun clearAnswer(day: LocalDate, categoryId: Long) {
+        if (!canEditAnswers(day)) throw OutsideCheckInWindow()
+        db.entries().delete(day.toEpochDay(), categoryId)
     }
 
     suspend fun skip(day: LocalDate, categoryId: Long) {

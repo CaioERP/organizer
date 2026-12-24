@@ -61,6 +61,7 @@ fun NumberQuestion(
     config: CategoryConfig.Number,
     currentValue: AnswerValue.Number?,
     onAnswer: (AnswerValue.Number) -> Unit,
+    onClear: () -> Unit,
     modifier: Modifier = Modifier,
     recentValues: List<Double> = emptyList(),
 ) {
@@ -136,6 +137,9 @@ fun NumberQuestion(
                         val parsed = parseDecimalPtBr(raw)
                         if (parsed != null) {
                             onAnswer(AnswerValue.Number(parsed))
+                        } else {
+                            // Campo vazio ou texto que não é número: nada de valor antigo gravado.
+                            onClear()
                         }
                     },
                     singleLine = true,

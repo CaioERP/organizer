@@ -11,11 +11,14 @@ import com.personalorganizer.domain.model.AnswerType
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.CategoryConfig
+import com.personalorganizer.domain.model.isAnswered
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 
 /** Resumo mostrado na tela final do check-in. */
@@ -45,6 +48,10 @@ class CheckInViewModel(
     private var recentLoaded = false
     private var lastDayState: DayState? = null
 
+    // As gravações da pergunta rodam na ordem em que foram pedidas: digitar, apagar e digitar de novo
+    // rapidamente tem de terminar no último estado, não no da gravação que acabou por último.
+    private val writes = Mutex()
+
     init {
         viewModelScope.launch {
             repo.observeDay(day).collect { dayState ->
@@ -62,8 +69,7 @@ class CheckInViewModel(
                     val nextIndex = if (!initialized && dayState.categories.isNotEmpty()) {
                         initialized = true
                         val firstUnanswered = dayState.categories.indexOfFirst { cat ->
-                            val a = dayState.answers[cat.id]
-                            a == null || (!a.skipped && a.value == null)
+                            !dayState.answers[cat.id].isAnswered()
                         }
                         if (firstUnanswered >= 0) firstUnanswered else 0
                     } else {
@@ -84,7 +90,7 @@ class CheckInViewModel(
         val category = current.questions.getOrNull(current.index) ?: return
         val shouldAutoAdvance = category.type == AnswerType.SCALE && current.index < current.questions.lastIndex
         viewModelScope.launch {
-            repo.answer(day, category.id, value)
+            writes.withLock { repo.answer(day, category.id, value) }
             if (shouldAutoAdvance) {
                 _state.update { s ->
                     s.copy(index = (s.index + 1).coerceAtMost((s.questions.size - 1).coerceAtLeast(0)))
@@ -93,12 +99,24 @@ class CheckInViewModel(
         }
     }
 
+    /**
+     * O texto do número deixou de ser válido: apaga a resposta da pergunta visível **neste momento**
+     * (a categoria é lida antes de enfileirar, então um "Próximo" logo depois não muda o alvo).
+     */
+    fun clearAnswer() {
+        val current = _state.value
+        val category = current.questions.getOrNull(current.index) ?: return
+        viewModelScope.launch {
+            writes.withLock { repo.clearAnswer(day, category.id) }
+        }
+    }
+
     fun skip() {
         val current = _state.value
         val category = current.questions.getOrNull(current.index) ?: return
         val canAdvance = current.index < current.questions.lastIndex
         viewModelScope.launch {
-            repo.skip(day, category.id)
+            writes.withLock { repo.skip(day, category.id) }
             if (canAdvance) {
                 _state.update { s ->
                     s.copy(index = (s.index + 1).coerceAtMost((s.questions.size - 1).coerceAtLeast(0)))
