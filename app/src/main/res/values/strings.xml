@@ -229,6 +229,7 @@
     <string name="days_legend_all_habits">Todos os hábitos</string>
     <string name="days_legend_pause">Pausa</string>
     <string name="days_legend_marker">Lembrete ou data</string>
+    <string name="days_legend_checkin_no_mood">Check-in sem humor</string>
     <string name="days_cd_today">hoje</string>
     <string name="days_cd_mood">humor %1$s</string>
     <string name="days_cd_checkin_done">check-in feito</string>

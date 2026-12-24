@@ -289,8 +289,14 @@ private fun CalendarDayCell(
 
     val outlineColor = MaterialTheme.colorScheme.outlineVariant
     val checkInOutlineColor = MaterialTheme.colorScheme.outline
-    val pausedStrokeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val selectedStrokeColor = colors.ink
+    // Sobre o preenchimento do humor, o tracejado usa a cor de conteúdo dele para não sumir.
+    val pausedStrokeColor = if (moodLevel != null) {
+        contentColorOn(fillColor)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val selectedPausedStrokeColor = if (moodLevel != null) contentColorOn(fillColor) else selectedStrokeColor
     val indicatorColor = dayIndicatorColor(moodLevel, MaterialTheme.colorScheme.onBackground, colors.mood)
     val borderKind = dayBorderKind(
         selected = isSelected,
@@ -372,7 +378,7 @@ private fun CalendarDayCell(
                     val strokePx = 2.dp.toPx()
                     val inset = strokePx / 2f
                     drawRoundRect(
-                        color = selectedStrokeColor,
+                        color = selectedPausedStrokeColor,
                         topLeft = Offset(inset, inset),
                         size = Size(size.width - strokePx, size.height - strokePx),
                         cornerRadius = radius,
