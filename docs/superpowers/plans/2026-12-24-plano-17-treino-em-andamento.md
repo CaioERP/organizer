@@ -115,7 +115,8 @@ class SessionRepository(db: AppDatabase, logicalDay: LogicalDay, exercises: Exer
 ```
 
 Regras que os testes não deixam óbvias:
-- Última vez = treino encerrado com `epochDay` maior (empate, `startedAt` maior) que tenha série de trabalho confirmada do exercício, em qualquer treino montado. A série k de hoje recebe a k-ésima; faltando, a última. Aquecimento é preenchido só com aquecimento; sem histórico dele, carga vazia e o mínimo da faixa.
+- `lastTime` e `best` só olham treinos encerrados anteriores ao próprio treino, pela ordem (`epochDay`, `startedAt`).
+- Última vez = o mais recente desses que tenha série de trabalho confirmada do exercício, em qualquer treino montado. A série k de hoje recebe a k-ésima; faltando, a última. Aquecimento é preenchido só com aquecimento; sem histórico dele, carga vazia e o mínimo da faixa.
 - `nextSetId`: a parceira do bi-set ainda pendente; depois a próxima pendente do bloco (alternando o par); depois a primeira pendente dos blocos seguintes; depois a dos anteriores.
 - Obrigatório ao confirmar: `LOAD_REPS` carga (0 vale) e repetições ≥ 1; `BODYWEIGHT` repetições ≥ 1; `TIME` segundos ≥ 1; `CARDIO` segundos ou distância ≥ 1.
 - Recorde: `LOAD_REPS` e `BODYWEIGHT` comparam (carga ou 0, repetições), nessa ordem; `TIME` segundos; `CARDIO` distância e tempo, com `DISTANCE` na frente se bater os dois. Sem histórico, nunca há recorde.
