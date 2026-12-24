@@ -1,0 +1,400 @@
+package com.personalorganizer.feature.training.exercises
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.personalorganizer.AppContainer
+import com.personalorganizer.R
+import com.personalorganizer.domain.workout.Equipment
+import com.personalorganizer.domain.workout.ExerciseType
+import com.personalorganizer.domain.workout.MuscleGroup
+import com.personalorganizer.domain.workout.formatDuration
+import com.personalorganizer.domain.workout.formatKg
+import com.personalorganizer.feature.training.labelRes
+import com.personalorganizer.ui.common.NumberStepper
+import com.personalorganizer.ui.common.OrganizerIconButton
+import com.personalorganizer.ui.common.OrganizerOutlinedButton
+import com.personalorganizer.ui.common.ScreenTitle
+import com.personalorganizer.ui.icons.OrganizerIcons
+import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.ui.theme.organizerColors
+
+@Composable
+fun ExerciseEditorScreen(
+    id: Long?,
+    prefillName: String?,
+    container: AppContainer,
+    onClose: () -> Unit,
+) {
+    val vm: ExerciseEditorViewModel = viewModel(
+        key = "exercise_editor_${id ?: "new"}_${prefillName.orEmpty()}",
+        factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                ExerciseEditorViewModel(exerciseId = id, prefillName = prefillName, repo = container.exercises) as T
+        },
+    )
+    val state by vm.state.collectAsState()
+
+    ExerciseEditorContent(
+        state = state,
+        onClose = onClose,
+        onNameChange = vm::setName,
+        onMuscleChange = vm::setMuscle,
+        onTypeChange = vm::setType,
+        onEquipmentChange = vm::setEquipment,
+        onStepLoad = vm::stepLoadGrams,
+        onNoteChange = vm::setNote,
+        onStepRest = vm::stepRestSeconds,
+        onSave = { vm.save(onClose) },
+        onToggleHidden = { vm.toggleHidden(onClose) },
+        onDelete = { vm.delete(onClose) },
+    )
+}
+
+@Composable
+fun ExerciseEditorContent(
+    state: ExerciseEditorUiState,
+    onClose: () -> Unit,
+    onNameChange: (String) -> Unit,
+    onMuscleChange: (MuscleGroup) -> Unit,
+    onTypeChange: (ExerciseType) -> Unit,
+    onEquipmentChange: (Equipment) -> Unit,
+    onStepLoad: (Int) -> Unit,
+    onNoteChange: (String) -> Unit,
+    onStepRest: (Int) -> Unit,
+    onSave: () -> Unit,
+    onToggleHidden: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val colors = MaterialTheme.organizerColors
+    var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
+    var showDiscardConfirm by rememberSaveable { mutableStateOf(false) }
+
+    val attemptClose = {
+        if (state.dirty) showDiscardConfirm = true else onClose()
+    }
+    BackHandler(enabled = state.dirty, onBack = attemptClose)
+
+    Scaffold(
+        modifier = Modifier.imePadding(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = Space.s, vertical = Space.s),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                OrganizerIconButton(
+                    icon = OrganizerIcons.Back,
+                    contentDescription = stringResource(R.string.common_back),
+                    onClick = attemptClose,
+                )
+                ScreenTitle(
+                    text = stringResource(
+                        if (state.isNew) R.string.exercise_new_title else R.string.exercise_edit_title,
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        },
+        bottomBar = {
+            Surface(color = MaterialTheme.colorScheme.background) {
+                Button(
+                    onClick = onSave,
+                    enabled = state.loaded && !state.saving,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = Space.screen, vertical = Space.m)
+                        .heightIn(min = 56.dp),
+                ) {
+                    Text(stringResource(R.string.exercise_save))
+                }
+            }
+        },
+    ) { innerPadding ->
+        if (!state.loaded) {
+            Box(modifier = Modifier.fillMaxSize().padding(innerPadding))
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Space.screen, vertical = Space.s),
+                verticalArrangement = Arrangement.spacedBy(Space.m),
+            ) {
+                OutlinedTextField(
+                    value = state.name,
+                    onValueChange = onNameChange,
+                    label = { Text(stringResource(R.string.exercise_name_label)) },
+                    isError = state.nameErrorRes != null,
+                    supportingText = state.nameErrorRes?.let { res ->
+                        {
+                            Text(
+                                text = stringResource(res),
+                                color = colors.alert,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
+                    },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                ChoiceDropdownField(
+                    label = stringResource(R.string.exercise_muscle_label),
+                    valueText = stringResource(state.muscle.labelRes),
+                    options = MuscleGroup.entries,
+                    optionLabel = { stringResource(it.labelRes) },
+                    onSelect = onMuscleChange,
+                )
+
+                ChoiceDropdownField(
+                    label = stringResource(R.string.exercise_type_label),
+                    valueText = stringResource(state.type.labelRes),
+                    options = ExerciseType.entries,
+                    optionLabel = { stringResource(it.labelRes) },
+                    onSelect = onTypeChange,
+                    enabled = !state.hasHistory,
+                    helperText = if (state.hasHistory || state.typeErrorRes != null) {
+                        stringResource(R.string.exercise_type_locked_hint)
+                    } else {
+                        null
+                    },
+                )
+
+                if (state.type == ExerciseType.LOAD_REPS) {
+                    val currentEquip = state.equipment ?: Equipment.BARBELL
+                    ChoiceDropdownField(
+                        label = stringResource(R.string.exercise_equipment_label),
+                        valueText = stringResource(currentEquip.labelRes),
+                        options = Equipment.entries,
+                        optionLabel = { stringResource(it.labelRes) },
+                        onSelect = onEquipmentChange,
+                    )
+                }
+
+                if (state.type == ExerciseType.LOAD_REPS || state.type == ExerciseType.BODYWEIGHT) {
+                    NumberStepper(
+                        label = stringResource(R.string.exercise_load_step_label),
+                        valueText = formatKg(state.loadStepGrams),
+                        onDecrease = { onStepLoad(-LOAD_STEP_INCREMENT_GRAMS) },
+                        onIncrease = { onStepLoad(LOAD_STEP_INCREMENT_GRAMS) },
+                        canDecrease = state.loadStepGrams > MIN_LOAD_STEP_GRAMS,
+                        canIncrease = state.loadStepGrams < MAX_LOAD_STEP_GRAMS,
+                    )
+                }
+
+                OutlinedTextField(
+                    value = state.note,
+                    onValueChange = onNoteChange,
+                    label = { Text(stringResource(R.string.exercise_note_label)) },
+                    minLines = 2,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                NumberStepper(
+                    label = stringResource(R.string.exercise_rest_label),
+                    valueText = if (state.defaultRestSeconds == 0) {
+                        stringResource(R.string.exercise_rest_none)
+                    } else {
+                        formatDuration(state.defaultRestSeconds)
+                    },
+                    onDecrease = { onStepRest(-REST_STEP_SECONDS) },
+                    onIncrease = { onStepRest(REST_STEP_SECONDS) },
+                    canDecrease = state.defaultRestSeconds > MIN_REST_SECONDS,
+                    canIncrease = state.defaultRestSeconds < MAX_REST_SECONDS,
+                )
+
+                if (!state.isNew) {
+                    if (state.isReady) {
+                        OrganizerOutlinedButton(
+                            onClick = onToggleHidden,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (state.archived) R.string.exercise_show_again else R.string.exercise_hide,
+                                ),
+                            )
+                        }
+                    } else {
+                        TextButton(
+                            onClick = { showDeleteConfirm = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.exercise_delete),
+                                color = colors.alert,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDeleteConfirm) {
+        val body = buildString {
+            append(stringResource(R.string.exercise_delete_body))
+            if (state.hasHistory) {
+                append(" ")
+                append(stringResource(R.string.exercise_delete_history_kept))
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text(stringResource(R.string.exercise_delete_title)) },
+            text = { Text(body) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    onDelete()
+                }) {
+                    Text(stringResource(R.string.exercise_delete), color = colors.alert)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            title = { Text(stringResource(R.string.exercise_discard_title)) },
+            text = { Text(stringResource(R.string.exercise_discard_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardConfirm = false
+                    onClose()
+                }) {
+                    Text(stringResource(R.string.exercise_discard_action), color = colors.alert)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirm = false }) {
+                    Text(stringResource(R.string.exercise_keep_editing))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun <T> ChoiceDropdownField(
+    label: String,
+    valueText: String,
+    options: List<T>,
+    optionLabel: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+    enabled: Boolean = true,
+    helperText: String? = null,
+) {
+    val colors = MaterialTheme.organizerColors
+    var expanded by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.soft,
+        )
+        Box {
+            OrganizerOutlinedButton(
+                onClick = { expanded = true },
+                enabled = enabled,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(text = valueText, modifier = Modifier.weight(1f))
+                    Icon(
+                        imageVector = OrganizerIcons.ExpandMore,
+                        contentDescription = null,
+                        tint = if (enabled) colors.soft else colors.outline.copy(alpha = 0.38f),
+                    )
+                }
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(optionLabel(option)) },
+                        onClick = {
+                            expanded = false
+                            onSelect(option)
+                        },
+                    )
+                }
+            }
+        }
+        if (helperText != null) {
+            Text(
+                text = helperText,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.soft,
+            )
+        }
+    }
+}

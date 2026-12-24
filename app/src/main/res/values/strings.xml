@@ -582,4 +582,66 @@
     <!-- Plano 16: treino (componentes compartilhados) -->
     <string name="stepper_decrease">Diminuir %1$s</string>
     <string name="stepper_increase">Aumentar %1$s</string>
+
+    <!-- Plano 16: exercícios -->
+    <string name="common_back">Voltar</string>
+    <string name="muscle_chest">Peito</string>
+    <string name="muscle_back">Costas</string>
+    <string name="muscle_shoulders">Ombros</string>
+    <string name="muscle_biceps">Bíceps</string>
+    <string name="muscle_triceps">Tríceps</string>
+    <string name="muscle_quads">Quadríceps</string>
+    <string name="muscle_hamstrings">Posterior</string>
+    <string name="muscle_glutes">Glúteos</string>
+    <string name="muscle_calves">Panturrilha</string>
+    <string name="muscle_abs">Abdômen</string>
+    <string name="muscle_cardio">Cardio</string>
+    <string name="exercise_type_load_reps">Carga e repetições</string>
+    <string name="exercise_type_bodyweight">Peso do corpo</string>
+    <string name="exercise_type_time">Tempo</string>
+    <string name="exercise_type_cardio">Cardio</string>
+    <string name="equipment_barbell">Barra</string>
+    <string name="equipment_dumbbell">Halter</string>
+    <string name="equipment_machine">Máquina ou polia</string>
+    <string name="equipment_other">Outro</string>
+
+    <string name="exercises_title">Exercícios</string>
+    <string name="exercises_picker_title">Adicionar exercícios</string>
+    <string name="exercises_search_placeholder">Buscar exercício</string>
+    <string name="exercises_search_cd">Buscar exercício</string>
+    <string name="exercises_search_clear_cd">Limpar busca</string>
+    <string name="exercises_filter_all">Todos</string>
+    <string name="exercises_empty">Nenhum exercício neste grupo</string>
+    <string name="exercises_search_empty">Nenhum exercício com esse nome</string>
+    <string name="exercises_create_named">Criar «%1$s»</string>
+    <string name="exercises_hidden_header">Escondidos (%1$d)</string>
+    <string name="exercises_add_none">Adicionar</string>
+    <plurals name="exercises_add_count">
+        <item quantity="one">Adicionar %d exercício</item>
+        <item quantity="other">Adicionar %d exercícios</item>
+    </plurals>
+
+    <string name="exercise_new_title">Novo exercício</string>
+    <string name="exercise_edit_title">Editar exercício</string>
+    <string name="exercise_name_label">Nome</string>
+    <string name="exercise_error_name_required">Dê um nome ao exercício</string>
+    <string name="exercise_muscle_label">Grupo muscular</string>
+    <string name="exercise_type_label">Tipo</string>
+    <string name="exercise_type_locked_hint">O tipo não muda porque este exercício já tem histórico</string>
+    <string name="exercise_equipment_label">Equipamento</string>
+    <string name="exercise_load_step_label">Passo de carga</string>
+    <string name="exercise_note_label">Anotação</string>
+    <string name="exercise_rest_label">Descanso padrão</string>
+    <string name="exercise_rest_none">Sem descanso</string>
+    <string name="exercise_save">Salvar</string>
+    <string name="exercise_hide">Esconder</string>
+    <string name="exercise_show_again">Mostrar de novo</string>
+    <string name="exercise_delete">Apagar</string>
+    <string name="exercise_delete_title">Apagar exercício?</string>
+    <string name="exercise_delete_body">Ele sai dos treinos montados.</string>
+    <string name="exercise_delete_history_kept">O histórico continua guardado.</string>
+    <string name="exercise_discard_title">Descartar alterações?</string>
+    <string name="exercise_discard_body">O que você mudou não foi salvo.</string>
+    <string name="exercise_discard_action">Descartar</string>
+    <string name="exercise_keep_editing">Continuar editando</string>
 </resources>

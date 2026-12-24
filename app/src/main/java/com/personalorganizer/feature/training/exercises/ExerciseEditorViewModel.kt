@@ -1,0 +1,244 @@
+package com.personalorganizer.feature.training.exercises
+
+import androidx.annotation.StringRes
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.personalorganizer.R
+import com.personalorganizer.data.repo.ExerciseDraft
+import com.personalorganizer.data.repo.ExerciseRepository
+import com.personalorganizer.data.repo.ExerciseTypeLocked
+import com.personalorganizer.domain.workout.DEFAULT_LOAD_STEP_GRAMS
+import com.personalorganizer.domain.workout.DEFAULT_REST_SECONDS
+import com.personalorganizer.domain.workout.Equipment
+import com.personalorganizer.domain.workout.ExerciseType
+import com.personalorganizer.domain.workout.MuscleGroup
+import com.personalorganizer.domain.workout.defaultLoadStepGrams
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+const val MIN_LOAD_STEP_GRAMS = 500
+const val MAX_LOAD_STEP_GRAMS = 20_000
+const val LOAD_STEP_INCREMENT_GRAMS = 500
+const val MIN_REST_SECONDS = 0
+const val MAX_REST_SECONDS = 600
+const val REST_STEP_SECONDS = 15
+
+data class ExerciseEditorUiState(
+    val loaded: Boolean = false,
+    val isNew: Boolean = true,
+    val isReady: Boolean = false,
+    val archived: Boolean = false,
+    val hasHistory: Boolean = false,
+    val name: String = "",
+    val muscle: MuscleGroup = MuscleGroup.CHEST,
+    val type: ExerciseType = ExerciseType.LOAD_REPS,
+    val equipment: Equipment? = Equipment.BARBELL,
+    val loadStepGrams: Int = DEFAULT_LOAD_STEP_GRAMS,
+    val note: String = "",
+    val defaultRestSeconds: Int = DEFAULT_REST_SECONDS,
+    @param:StringRes val nameErrorRes: Int? = null,
+    @param:StringRes val typeErrorRes: Int? = null,
+    val saving: Boolean = false,
+    val dirty: Boolean = false,
+)
+
+class ExerciseEditorViewModel(
+    private val exerciseId: Long?,
+    prefillName: String? = null,
+    private val repo: ExerciseRepository,
+) : ViewModel() {
+    private data class Snapshot(
+        val name: String,
+        val muscle: MuscleGroup,
+        val type: ExerciseType,
+        val equipment: Equipment?,
+        val loadStepGrams: Int,
+        val note: String,
+        val defaultRestSeconds: Int,
+    )
+
+    private var initial = Snapshot(
+        name = prefillName.orEmpty(),
+        muscle = MuscleGroup.CHEST,
+        type = ExerciseType.LOAD_REPS,
+        equipment = Equipment.BARBELL,
+        loadStepGrams = DEFAULT_LOAD_STEP_GRAMS,
+        note = "",
+        defaultRestSeconds = DEFAULT_REST_SECONDS,
+    )
+    private var inFlight = false
+
+    private val _state = MutableStateFlow(
+        ExerciseEditorUiState(
+            loaded = exerciseId == null,
+            isNew = exerciseId == null,
+            name = initial.name,
+            dirty = !prefillName.isNullOrBlank(),
+        ),
+    )
+    val state: StateFlow<ExerciseEditorUiState> = _state.asStateFlow()
+
+    init {
+        if (exerciseId != null) {
+            viewModelScope.launch {
+                val existing = repo.get(exerciseId)
+                if (existing == null) {
+                    _state.update { it.copy(loaded = true) }
+                    return@launch
+                }
+                val hasHistory = repo.hasHistory(exerciseId)
+                initial = Snapshot(
+                    name = existing.name,
+                    muscle = existing.muscle,
+                    type = existing.type,
+                    equipment = existing.equipment,
+                    loadStepGrams = existing.loadStepGrams,
+                    note = existing.note.orEmpty(),
+                    defaultRestSeconds = existing.defaultRestSeconds,
+                )
+                _state.value = ExerciseEditorUiState(
+                    loaded = true,
+                    isNew = false,
+                    isReady = existing.isReady,
+                    archived = existing.archived,
+                    hasHistory = hasHistory,
+                    name = existing.name,
+                    muscle = existing.muscle,
+                    type = existing.type,
+                    equipment = existing.equipment,
+                    loadStepGrams = existing.loadStepGrams,
+                    note = existing.note.orEmpty(),
+                    defaultRestSeconds = existing.defaultRestSeconds,
+                    dirty = false,
+                )
+            }
+        }
+    }
+
+    private fun updateEditing(transform: (ExerciseEditorUiState) -> ExerciseEditorUiState) {
+        _state.update { current ->
+            val next = transform(current)
+            val snap = Snapshot(
+                name = next.name,
+                muscle = next.muscle,
+                type = next.type,
+                equipment = next.equipment,
+                loadStepGrams = next.loadStepGrams,
+                note = next.note,
+                defaultRestSeconds = next.defaultRestSeconds,
+            )
+            next.copy(dirty = snap != initial)
+        }
+    }
+
+    fun setName(value: String) = updateEditing { it.copy(name = value, nameErrorRes = null) }
+
+    fun setMuscle(value: MuscleGroup) = updateEditing { it.copy(muscle = value) }
+
+    fun setType(value: ExerciseType) = updateEditing { current ->
+        if (current.hasHistory) return@updateEditing current
+        val nextEquipment = when (value) {
+            ExerciseType.LOAD_REPS -> current.equipment ?: Equipment.BARBELL
+            else -> null
+        }
+        val nextStep = if (
+            value == ExerciseType.LOAD_REPS &&
+            current.equipment == null &&
+            current.loadStepGrams == defaultLoadStepGrams(null)
+        ) {
+            defaultLoadStepGrams(nextEquipment)
+        } else {
+            current.loadStepGrams
+        }
+        current.copy(type = value, equipment = nextEquipment, loadStepGrams = nextStep, typeErrorRes = null)
+    }
+
+    fun setEquipment(value: Equipment) = updateEditing { current ->
+        val nextStep = if (current.loadStepGrams == defaultLoadStepGrams(current.equipment)) {
+            defaultLoadStepGrams(value)
+        } else {
+            current.loadStepGrams
+        }
+        current.copy(equipment = value, loadStepGrams = nextStep)
+    }
+
+    fun stepLoadGrams(delta: Int) = updateEditing { current ->
+        val next = (current.loadStepGrams + delta).coerceIn(MIN_LOAD_STEP_GRAMS, MAX_LOAD_STEP_GRAMS)
+        current.copy(loadStepGrams = next)
+    }
+
+    fun setNote(value: String) = updateEditing { it.copy(note = value) }
+
+    fun stepRestSeconds(delta: Int) = updateEditing { current ->
+        val next = (current.defaultRestSeconds + delta).coerceIn(MIN_REST_SECONDS, MAX_REST_SECONDS)
+        current.copy(defaultRestSeconds = next)
+    }
+
+    fun save(onDone: () -> Unit) {
+        if (inFlight) return
+        val current = _state.value
+        val trimmed = current.name.trim()
+        if (trimmed.isEmpty()) {
+            _state.update { it.copy(nameErrorRes = R.string.exercise_error_name_required) }
+            return
+        }
+        inFlight = true
+        _state.update { it.copy(saving = true, nameErrorRes = null, typeErrorRes = null) }
+        val draft = ExerciseDraft(
+            name = trimmed,
+            muscle = current.muscle,
+            type = current.type,
+            equipment = current.equipment.takeIf { current.type == ExerciseType.LOAD_REPS },
+            loadStepGrams = current.loadStepGrams,
+            note = current.note,
+            defaultRestSeconds = current.defaultRestSeconds,
+        )
+        viewModelScope.launch {
+            try {
+                if (exerciseId == null) {
+                    repo.create(draft)
+                } else {
+                    repo.update(exerciseId, draft)
+                }
+                onDone()
+            } catch (_: ExerciseTypeLocked) {
+                _state.update { it.copy(typeErrorRes = R.string.exercise_type_locked_hint, hasHistory = true) }
+            } finally {
+                inFlight = false
+                _state.update { it.copy(saving = false) }
+            }
+        }
+    }
+
+    fun toggleHidden(onDone: () -> Unit) {
+        val id = exerciseId ?: return
+        if (inFlight || !_state.value.isReady) return
+        inFlight = true
+        val targetHidden = !_state.value.archived
+        viewModelScope.launch {
+            try {
+                repo.setHidden(id, targetHidden)
+                onDone()
+            } finally {
+                inFlight = false
+            }
+        }
+    }
+
+    fun delete(onDone: () -> Unit) {
+        val id = exerciseId ?: return
+        if (inFlight || _state.value.isReady) return
+        inFlight = true
+        viewModelScope.launch {
+            try {
+                repo.delete(id)
+                onDone()
+            } finally {
+                inFlight = false
+            }
+        }
+    }
+}
