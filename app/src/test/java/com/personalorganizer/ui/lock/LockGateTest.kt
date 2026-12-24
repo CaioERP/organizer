@@ -124,6 +124,7 @@ class LockGateTest {
                     // Só existe no campo: texto que ainda não é número não vai para o banco.
                     NumberQuestion(
                         categoryId = 1L,
+                        question = "Quantos km?",
                         config = CategoryConfig.Number(unit = "km", goal = null),
                         currentValue = null,
                         onAnswer = {},

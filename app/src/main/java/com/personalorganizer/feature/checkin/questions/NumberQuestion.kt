@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +36,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -58,6 +63,7 @@ import com.personalorganizer.ui.theme.organizerColors
 @Composable
 fun NumberQuestion(
     categoryId: Long,
+    question: String,
     config: CategoryConfig.Number,
     currentValue: AnswerValue.Number?,
     onAnswer: (AnswerValue.Number) -> Unit,
@@ -81,8 +87,20 @@ fun NumberQuestion(
         }
     }
 
+    // Região viva só para o que muda pelos botões; na digitação o leitor de tela já ecoa as teclas.
+    var announceValue by remember(categoryId) { mutableStateOf(false) }
+
+    // O leitor de tela fala a descrição no lugar do texto do campo, então ela leva também o valor.
+    val spokenValue = when {
+        text.isNotBlank() -> "$text ${config.unit}".trim()
+        config.unit.isNotBlank() -> stringResource(R.string.checkin_number_empty_unit, config.unit)
+        else -> stringResource(R.string.checkin_number_empty)
+    }
+    val fieldDescription = "$question $spokenValue"
+
     fun commit(value: Double) {
         edited = true
+        announceValue = true
         text = formatNumber(value)
         onAnswer(AnswerValue.Number(value))
     }
@@ -140,6 +158,7 @@ fun NumberQuestion(
                     value = text,
                     onValueChange = { raw ->
                         edited = true
+                        announceValue = false
                         text = raw
                         val parsed = parseDecimalPtBr(raw)
                         if (parsed != null) {
@@ -155,7 +174,11 @@ fun NumberQuestion(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
                         .width(IntrinsicSize.Min)
-                        .widthIn(min = 56.dp),
+                        .widthIn(min = 56.dp)
+                        .semantics {
+                            contentDescription = fieldDescription
+                            if (announceValue) liveRegion = LiveRegionMode.Polite
+                        },
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.Center) {
                             if (text.isEmpty()) {

@@ -43,6 +43,7 @@ class NumberQuestionLateEmissionTest {
             OrganizerTheme(ThemeMode.LIGHT) {
                 NumberQuestion(
                     categoryId = 1L,
+                    question = "Quanta água?",
                     config = CategoryConfig.Number(unit = "ml", goal = null),
                     currentValue = current,
                     onAnswer = { answers += it.value },

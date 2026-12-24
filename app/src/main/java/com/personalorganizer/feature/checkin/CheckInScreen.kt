@@ -302,6 +302,7 @@ private fun CheckInStep(
                 )
                 is CategoryConfig.Number -> NumberQuestion(
                     categoryId = category.id,
+                    question = category.prompt,
                     config = config,
                     currentValue = value as? AnswerValue.Number,
                     onAnswer = answerThis,
