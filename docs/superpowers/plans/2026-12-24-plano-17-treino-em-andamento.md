@@ -165,8 +165,8 @@ Seção "Treino" em Ajustes, depois da de lembretes: "Aviso do descanso" com `Se
 
 **Files:**
 - Create: `core/workout/RestTimer.kt`, `core/workout/RestTimerStore.kt`, `core/workout/RestTimerService.kt`, `core/workout/RestAlarmReceiver.kt`, `core/workout/RestAlertPlayer.kt`, `core/workout/RestNotification.kt`, `core/workout/WorkoutRunner.kt`, `app/src/main/res/raw/rest_end.wav`, `docs/tools/make-rest-sound.js`
-- Modify: `AndroidManifest.xml`, `core/reminders/NotificationHelper.kt` (canal), `AppContainer.kt`, `ui/nav/AppDeepLink.kt`, `strings.xml`
-- Test: `core/workout/RestTimerTest.kt`, `RestTimerStoreTest.kt`, `RestTimerServiceTest.kt`, `RestAlertPlayerTest.kt`, `WorkoutRunnerTest.kt`, `ui/nav/AppDeepLinkTest.kt`
+- Modify: `AndroidManifest.xml`, `core/reminders/NotificationHelper.kt` (canal), `AppContainer.kt`, `App.kt`, `data/backup/PendingRestore.kt`, `data/repo/SessionRepository.kt`, `ui/nav/AppDeepLink.kt`, `strings.xml`
+- Test: `data/backup/PendingRestoreTest.kt`, `data/repo/SessionRepositoryTest.kt`, `core/workout/RestTimerTest.kt`, `RestTimerStoreTest.kt`, `RestTimerServiceTest.kt`, `RestAlertPlayerTest.kt`, `WorkoutRunnerTest.kt`, `ui/nav/AppDeepLinkTest.kt`
 
 **Interfaces:**
 - Consumes: `SessionRepository` (Task 1), `WorkoutAlert` (Task 2), `DataReset(endWorkout = …)`.
@@ -221,6 +221,10 @@ Comportamento:
 - `RestAlertPlayer`: `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`, `USAGE_MEDIA` + `CONTENT_TYPE_SONIFICATION`, devolve o foco e solta o wake lock ao terminar ou falhar. Vibração 400 ms, pausa 200, 400 ms, com `USAGE_ALARM`. Foco negado: toca mesmo assim. `fromBackup`: vibra sempre.
 - Som: dois bipes de 880 Hz, 180 ms cada com 120 ms entre eles, entrada e saída de 10 ms, mono 16 bits 22.050 Hz, gerado por `docs/tools/make-rest-sound.js` (Node, sem dependências).
 - `AppContainer`: `restTimer`, `workoutRunner`, e `DataReset(endWorkout = { restTimer.clear() })`. Uma falha ao parar o timer não impede o recomeço.
+- Backup restaurado (spec, "Recomeçar do zero": ao restaurar, o treino em andamento, o timer e a notificação são encerrados):
+  - `PendingRestore.applyIfPresent` grava `filesDir/restore_applied` com o horário (epoch ms) logo antes de tirar o `READY` no caminho de sucesso. O arquivo não entra no backup. `PendingRestore.appliedAt(filesDir): Long?` lê e `clearApplied(filesDir)` apaga; conteúdo ilegível vale o horário atual.
+  - Em `App.onCreate`, com a marca presente, `RestTimerStore` é apagado antes de o `RestTimer` nascer, e a notificação do timer é cancelada. Depois, no `appScope`, `SessionRepository.closeRestored(startedUpTo: Long)` roda numa transação e só então a marca é apagada: se o processo morrer antes, o próximo início repete.
+  - `closeRestored`: para cada treino com `endedAt IS NULL` e `startedAt <= startedUpTo`, encerra com `endedAt` = último `confirmedAt` (as séries não confirmadas saem, como em `finish`); sem série confirmada, apaga o treino. Um treino começado depois da restauração não é tocado.
 
 - [ ] **Step 1: testes que falham**
   - `RestTimerTest`: `start_schedulesBackupAndShows`; `startAgain_replacesPreviousToken`; `addSeconds_movesDeadlineAndBackup`; `finish_beforeDeadline_isFalse`; `finish_serviceAndBackup_alertOnce`; `finish_oldTokenAfterRestart_isFalse`; `clear_cancelsEverythingAndForgetsStore`; `recreated_midRest_keepsDeadline`; `recreated_afterReboot_isIdle`; `recreated_expiredTwoMinutesAgo_isEndedWithoutAlert`; `recreated_expiredLongAgo_isIdle`; `wallClockChange_doesNotMoveDeadline`.
@@ -228,6 +232,9 @@ Comportamento:
   - `RestAlertPlayerTest`: `sound_requestsDuckAndReleases`; `vibrationOnly_doesNotTouchAudio`; `backup_vibratesEvenWhenSoundOnly`; `playerFailure_releasesFocus`.
   - `WorkoutRunnerTest`: `confirm_startsRest`; `confirm_warmup_clearsOldTimerAndStartsNone`; `confirm_firstHalfOfPair_startsNone`; `unconfirm_otherSet_keepsRest`; `timedSet_finish_recordsTargetAndStartsRest`; `timedSet_finish_afterSetWasRemoved_doesNothing`; `timedSet_stopEarly_recordsElapsed`; `finishAndDiscard_clearTimer`.
   - `AppDeepLinkTest`: `workoutAction_hasNoId`.
+  - `PendingRestoreTest`: `applied_leavesMarkWithTime`; `failedOrDiscarded_leavesNoMark`.
+  - `SessionRepositoryTest`: `closeRestored_endsAtLastConfirmedSet`; `closeRestored_withoutConfirmedSets_deletes`; `closeRestored_keepsSessionStartedAfterRestore`; `closeRestored_twice_changesNothing`.
+  - `RestTimerStoreTest`: `restoredBackup_startsIdleAndCancelsNotification`.
 - [ ] **Step 2:** rodar e ver falhar.
 - [ ] **Step 3:** implementar.
 - [ ] **Step 4:** `./gradlew assembleDebug testDebugUnitTest lintDebug`. Esperado: 0 falhas; lint só com os 3 `UseAppTint` antigos.
