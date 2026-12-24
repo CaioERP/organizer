@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -115,6 +116,7 @@ fun TodayScreen(
     onNewDate: () -> Unit = {},
     onOpenList: (Long) -> Unit = {},
     onOpenProgress: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val vm: TodayViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
@@ -183,6 +185,7 @@ fun TodayScreen(
         onMarkReminderDone = { id, due -> vm.markReminderDoneWithUndo(id, due, undoWindow()) },
         onUndoReminder = { vm.undoPending() },
         onOpenProgress = onOpenProgress,
+        onOpenSettings = onOpenSettings,
     )
 
     if (showQuickCapture) {
@@ -275,6 +278,7 @@ fun TodayContent(
     onSeeUpdateNotes: () -> Unit = {},
     onOpenProgress: () -> Unit = {},
     onUndoReminder: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val undoAnnouncer = rememberUndoAnnouncer(snackbarHostState)
@@ -290,20 +294,34 @@ fun TodayContent(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 88.dp),
         ) {
-        Text(
-            text = formatLongDate(state.today),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = formatLongDate(state.today),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
-        ScreenTitle(
-            text = if (userName != null) {
-                stringResource(R.string.today_greeting, userName)
-            } else {
-                stringResource(R.string.today_title)
-            },
-            style = MaterialTheme.typography.displayMedium,
-        )
+                ScreenTitle(
+                    text = if (userName != null) {
+                        stringResource(R.string.today_greeting, userName)
+                    } else {
+                        stringResource(R.string.today_title)
+                    },
+                    style = MaterialTheme.typography.displayMedium,
+                )
+            }
+            // O ícone de 24 dp dentro do botão de 48 dp tem 12 dp de respiro; o offset alinha o desenho à margem de 20 dp.
+            OrganizerIconButton(
+                icon = OrganizerIcons.Settings,
+                contentDescription = stringResource(R.string.tab_settings),
+                onClick = onOpenSettings,
+                modifier = Modifier.offset(x = 12.dp),
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 

@@ -62,6 +62,10 @@ Aplicativo Android 100% offline que combina check-in diário de hábitos por cat
 | :---: | :---: |
 | ![Tela de bloqueio](docs/screenshots/21-bloqueio.png) | ![Hoje em tablet](docs/screenshots/22-hoje-tablet.png) |
 
+| Treino (claro) | Treino (escuro) | Montar treino | Exercícios | Editor de exercício |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Treino](docs/screenshots/23-treino.png) | ![Treino escuro](docs/screenshots/24-treino-escuro.png) | ![Montar treino](docs/screenshots/26-montar-treino.png) | ![Exercícios](docs/screenshots/27-exercicios.png) | ![Editor de exercício](docs/screenshots/28-editor-exercicio.png) |
+
 ## Instalação
 
 1. Baixe o APK na página da última [Release do GitHub](../../releases/latest).

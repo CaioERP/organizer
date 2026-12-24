@@ -681,7 +681,32 @@ class TodayScreenTest {
         }
         composeRule.onNodeWithText("Olá, Ana").assertIsDisplayed()
         composeRule.onNodeWithText("Hoje").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Ajustes").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Ajustes").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsIcon_callsOnOpenSettings() {
+        var opened = false
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                    userName = "Ana",
+                    onOpenSettings = { opened = true },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Ajustes").performClick()
+        assertTrue(opened)
     }
 
     @Test

@@ -10,6 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
 import com.personalorganizer.ui.lock.LockGate
 import androidx.compose.ui.test.assertCountEquals
@@ -248,7 +252,7 @@ class AppNavTest {
     }
 
     @Test
-    fun bottomBar_hasFiveTabs_andSettingsTabOpensSettings() {
+    fun bottomBar_showsTrainingInsteadOfSettings() {
         runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
@@ -256,17 +260,127 @@ class AppNavTest {
             }
         }
         composeRule.waitForText("Dias")
-        listOf("Hoje", "Dias", "Cérebro", "Progresso", "Ajustes").forEach {
+        listOf("Hoje", "Dias", "Treino", "Cérebro", "Progresso").forEach {
             composeRule.onAllNodesWithText(it).onFirst().assertIsDisplayed()
         }
-        composeRule.onNodeWithContentDescription("Ajustes").assertDoesNotExist()
-        composeRule.onAllNodesWithText("Ajustes").assertCountEquals(1)
-        composeRule.onNodeWithText("Ajustes").performClick()
-        composeRule.waitForIdle()
-        // tab label + screen title
-        composeRule.onAllNodesWithText("Ajustes").assertCountEquals(2)
-        composeRule.onNodeWithText("Seu nome").assertIsDisplayed()
-        composeRule.onNodeWithText("←").assertDoesNotExist()
+        composeRule.onNodeWithText("Ajustes").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Ajustes").assertIsDisplayed()
+    }
+
+    @Test
+    fun settings_opensFromTodayAndGoesBack() {
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Dias")
+        composeRule.onNodeWithContentDescription("Ajustes").performClick()
+        composeRule.waitForText("Seu nome")
+        composeRule.onNodeWithContentDescription("Voltar").assertIsDisplayed().performClick()
+        composeRule.waitForText("Dias")
+    }
+
+    @Test
+    fun settings_hidesBottomBar() {
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Dias")
+        composeRule.onNodeWithContentDescription("Ajustes").performClick()
+        composeRule.waitForText("Seu nome")
+        composeRule.onNodeWithText("Dias").assertDoesNotExist()
+        composeRule.onNodeWithText("Treino").assertDoesNotExist()
+    }
+
+    @Test
+    fun training_buildFlow_pickedExercisesAppearInWorkout() {
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Montar do zero")
+        composeRule.onNodeWithText("Montar do zero").performClick()
+        composeRule.waitForText("Novo treino")
+        composeRule.onNodeWithText("Nome do treino").performTextInput("Push")
+        composeRule.onNodeWithText("Criar").performClick()
+        composeRule.waitForText("Adicionar exercícios")
+        composeRule.onNodeWithText("Adicionar exercícios").performClick()
+        composeRule.waitForText("Crossover")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Supino reto"))
+        composeRule.onNodeWithText("Supino reto").performClick()
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Crucifixo"))
+        composeRule.onNodeWithText("Crucifixo").performClick()
+        composeRule.onNodeWithText("Adicionar 2 exercícios").performClick()
+        composeRule.waitForText("Supino reto")
+        composeRule.onNodeWithText("Supino reto").assertIsDisplayed()
+        composeRule.onNodeWithText("Crucifixo").assertIsDisplayed()
+    }
+
+    @Test
+    fun picker_createExercise_returnsToPickerWithSelectionKept() {
+        runBlocking {
+            container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+            container.workouts.create("Push")
+        }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Push")
+        composeRule.onNodeWithText("Push").performClick()
+        composeRule.waitForText("Adicionar exercícios")
+        composeRule.onNodeWithText("Adicionar exercícios").performClick()
+        composeRule.waitForText("Crossover")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Supino reto"))
+        composeRule.onNodeWithText("Supino reto").performClick()
+        composeRule.onNodeWithText("Adicionar 1 exercício").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Novo exercício").performClick()
+        composeRule.waitForText("Salvar")
+        composeRule.onNodeWithText("Nome").performTextInput("Supino com pausa")
+        composeRule.onNodeWithText("Salvar").performClick()
+
+        composeRule.waitForText("Adicionar 1 exercício")
+        composeRule.onNodeWithText("Adicionar 1 exercício").assertIsDisplayed()
+    }
+
+    @Test
+    fun tabSwitch_keepsTrainingStack() {
+        runBlocking {
+            container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+            container.workouts.create("Push")
+        }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Push")
+        composeRule.onNodeWithText("Push").performClick()
+        composeRule.waitForText("Adicionar exercícios")
+
+        // Em telas internas não há barra; verificamos que a navegação entre abas a partir da aba Treino mantém o estado.
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForText("Push")
+        composeRule.onNodeWithText("Dias").performClick()
+        composeRule.waitForText("Dias")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Push")
+        composeRule.onNodeWithText("Push").assertIsDisplayed()
     }
 
     @Test
@@ -307,7 +421,7 @@ class AppNavTest {
 
     private fun openSettingsThenCategories() {
         composeRule.waitForText("Dias")
-        composeRule.onNodeWithText("Ajustes").performClick()
+        composeRule.onNodeWithContentDescription("Ajustes").performClick()
         composeRule.waitForText("Seu nome")
         composeRule.onNodeWithText("Gerenciar categorias").performScrollTo().performClick()
         composeRule.waitForText("Nova categoria")

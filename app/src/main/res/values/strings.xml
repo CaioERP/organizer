@@ -5,6 +5,7 @@
     <!-- Bottom navigation -->
     <string name="tab_today">Hoje</string>
     <string name="tab_days">Dias</string>
+    <string name="tab_training">Treino</string>
     <string name="tab_brain">Cérebro</string>
     <string name="tab_progress">Progresso</string>
     <string name="tab_settings">Ajustes</string>
@@ -676,4 +677,17 @@
     <string name="workout_item_save">Salvar</string>
     <string name="workout_templates_title">Modelos de treino</string>
     <string name="workout_use_template">Usar este modelo</string>
+
+    <!-- Plano 16: aba Treino -->
+    <string name="training_title">Treino</string>
+    <string name="training_empty_message">Monte seu primeiro treino ou comece por um modelo</string>
+    <string name="training_use_template">Usar um modelo</string>
+    <string name="training_build_from_scratch">Montar do zero</string>
+    <string name="training_build_workout">Montar treino</string>
+    <string name="training_suggested_badge">Sugerido</string>
+    <string name="training_suggested_spoken">sugerido</string>
+    <string name="training_menu_rename">Renomear</string>
+    <string name="training_menu_duplicate">Duplicar</string>
+    <string name="training_menu_delete">Apagar</string>
+    <string name="training_deleted_message">Treino apagado. O histórico continua guardado.</string>
 </resources>

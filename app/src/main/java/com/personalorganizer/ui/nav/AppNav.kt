@@ -81,6 +81,11 @@ import com.personalorganizer.feature.onboarding.OnboardingScreen
 import com.personalorganizer.feature.progress.ProgressScreen
 import com.personalorganizer.feature.settings.SettingsScreen
 import com.personalorganizer.feature.today.TodayScreen
+import com.personalorganizer.feature.training.TrainingScreen
+import com.personalorganizer.feature.training.builder.WorkoutBuilderScreen
+import com.personalorganizer.feature.training.builder.WorkoutTemplatesScreen
+import com.personalorganizer.feature.training.exercises.ExerciseEditorScreen
+import com.personalorganizer.feature.training.exercises.ExerciseListScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -113,10 +118,28 @@ object TodayRoute
 object DaysRoute
 
 @Serializable
+object TrainingRoute
+
+@Serializable
 object BrainRoute
 
 @Serializable
 object ProgressRoute
+
+@Serializable
+object ExercisesRoute
+
+@Serializable
+data class ExercisePickerRoute(val workoutId: Long)
+
+@Serializable
+data class ExerciseEditorRoute(val id: Long? = null, val prefillName: String? = null)
+
+@Serializable
+data class WorkoutBuilderRoute(val id: Long)
+
+@Serializable
+object WorkoutTemplatesRoute
 
 @Serializable
 object OnboardingRoute
@@ -161,9 +184,9 @@ data class ListDetailRoute(val id: Long)
 private enum class BottomTab(val route: Any, val labelRes: Int, val icon: ImageVector) {
     TODAY(TodayRoute, R.string.tab_today, OrganizerIcons.Today),
     DAYS(DaysRoute, R.string.tab_days, OrganizerIcons.Days),
+    TRAINING(TrainingRoute, R.string.tab_training, OrganizerIcons.Dumbbell),
     BRAIN(BrainRoute, R.string.tab_brain, OrganizerIcons.Brain),
     PROGRESS(ProgressRoute, R.string.tab_progress, OrganizerIcons.Progress),
-    SETTINGS(SettingsRoute, R.string.tab_settings, OrganizerIcons.Settings),
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -189,9 +212,9 @@ fun AppNav(
     val showBottomBar = destination != null && (
         destination.hasRoute<TodayRoute>() ||
             destination.hasRoute<DaysRoute>() ||
+            destination.hasRoute<TrainingRoute>() ||
             destination.hasRoute<BrainRoute>() ||
-            destination.hasRoute<ProgressRoute>() ||
-            destination.hasRoute<SettingsRoute>()
+            destination.hasRoute<ProgressRoute>()
         )
 
     LaunchedEffect(pendingDeepLink, loadedSettings.onboardingDone) {
@@ -272,9 +295,9 @@ fun AppNav(
     val selectedTab = when {
         destination == null -> BottomTab.TODAY
         destination.hasRoute<DaysRoute>() -> BottomTab.DAYS
+        destination.hasRoute<TrainingRoute>() -> BottomTab.TRAINING
         destination.hasRoute<BrainRoute>() -> BottomTab.BRAIN
         destination.hasRoute<ProgressRoute>() -> BottomTab.PROGRESS
-        destination.hasRoute<SettingsRoute>() -> BottomTab.SETTINGS
         else -> BottomTab.TODAY
     }
     val onSelectTab: (BottomTab) -> Unit = { tab ->
@@ -387,6 +410,9 @@ fun AppNav(
                                         restoreState = true
                                     }
                                 },
+                                onOpenSettings = {
+                                    navController.navigate(SettingsRoute)
+                                },
                             )
                         }
                         screen<DaysRoute> {
@@ -454,6 +480,59 @@ fun AppNav(
                                 },
                             )
                         }
+                        screen<TrainingRoute> {
+                            TrainingScreen(
+                                container = container,
+                                onOpenWorkout = { id -> navController.navigate(WorkoutBuilderRoute(id)) },
+                                onOpenTemplates = { navController.navigate(WorkoutTemplatesRoute) },
+                                onOpenExercises = { navController.navigate(ExercisesRoute) },
+                            )
+                        }
+                        screen<ExercisesRoute> {
+                            ExerciseListScreen(
+                                container = container,
+                                pickForWorkoutId = null,
+                                onBack = { navController.popBackStack() },
+                                onEdit = { id -> navController.navigate(ExerciseEditorRoute(id = id)) },
+                                onCreate = { name -> navController.navigate(ExerciseEditorRoute(prefillName = name)) },
+                            )
+                        }
+                        screen<ExercisePickerRoute> { entry ->
+                            val route = entry.toRoute<ExercisePickerRoute>()
+                            ExerciseListScreen(
+                                container = container,
+                                pickForWorkoutId = route.workoutId,
+                                onBack = { navController.popBackStack() },
+                                onEdit = { id -> navController.navigate(ExerciseEditorRoute(id = id)) },
+                                onCreate = { name -> navController.navigate(ExerciseEditorRoute(prefillName = name)) },
+                            )
+                        }
+                        screen<ExerciseEditorRoute> { entry ->
+                            val route = entry.toRoute<ExerciseEditorRoute>()
+                            ExerciseEditorScreen(
+                                id = route.id,
+                                prefillName = route.prefillName,
+                                container = container,
+                                onClose = { navController.popBackStack() },
+                            )
+                        }
+                        screen<WorkoutBuilderRoute> { entry ->
+                            val route = entry.toRoute<WorkoutBuilderRoute>()
+                            WorkoutBuilderScreen(
+                                workoutId = route.id,
+                                container = container,
+                                onBack = { navController.popBackStack() },
+                                onAddExercises = { navController.navigate(ExercisePickerRoute(route.id)) },
+                                onEditExercise = { id -> navController.navigate(ExerciseEditorRoute(id = id)) },
+                            )
+                        }
+                        screen<WorkoutTemplatesRoute> {
+                            WorkoutTemplatesScreen(
+                                container = container,
+                                onBack = { navController.popBackStack() },
+                                onCreated = { navController.popBackStack() },
+                            )
+                        }
                         screen<BrainRoute> {
                             BrainScreen(
                                 container = container,
@@ -474,7 +553,7 @@ fun AppNav(
                         screen<SettingsRoute> {
                             SettingsScreen(
                                 container = container,
-                                onBack = null,
+                                onBack = { navController.popBackStack() },
                                 onOpenCategories = { navController.navigate(CategoriesRoute) },
                             )
                         }

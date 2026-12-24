@@ -1,0 +1,118 @@
+package com.personalorganizer.feature.training
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.data.repo.WorkoutRepository
+import com.personalorganizer.domain.workout.WorkoutSummary
+import com.personalorganizer.ui.common.PendingActionQueue
+import com.personalorganizer.ui.common.UNDO_WINDOW_MS
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+/** Metadados com vírgula, sem ponto médio. */
+fun workoutMetadata(summary: WorkoutSummary, today: LocalDate): String {
+    val countPart = when (summary.exerciseCount) {
+        0 -> "sem exercícios"
+        1 -> "1 exercício"
+        else -> "${summary.exerciseCount} exercícios"
+    }
+    val last = summary.lastDoneDay
+    if (last == null && summary.exerciseCount == 0) return countPart
+    val lastPart = if (last == null) {
+        "ainda não feito"
+    } else {
+        val days = ChronoUnit.DAYS.between(last, today)
+        when {
+            days <= 0L -> "último hoje"
+            days == 1L -> "último ontem"
+            else -> "último há $days dias"
+        }
+    }
+    return "$countPart, $lastPart"
+}
+
+data class TrainingUiState(
+    val loaded: Boolean = false,
+    val today: LocalDate = LocalDate.now(),
+    val workouts: List<WorkoutSummary> = emptyList(),
+)
+
+class TrainingViewModel(
+    private val workouts: WorkoutRepository,
+    private val logicalDay: LogicalDay,
+    appScope: CoroutineScope? = null,
+) : ViewModel() {
+    private val queueScope = appScope ?: viewModelScope
+    private val pendingQueue = PendingActionQueue(queueScope)
+    private var creating = false
+
+    val state: StateFlow<TrainingUiState> = combine(
+        workouts.observeSummaries(),
+        pendingQueue.hidden,
+    ) { list, hidden ->
+        TrainingUiState(
+            loaded = true,
+            today = logicalDay.today(),
+            workouts = list.filterNot { workoutKey(it.id) in hidden },
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = TrainingUiState(today = logicalDay.today()),
+    )
+
+    fun create(name: String, onCreated: (Long) -> Unit) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || creating) return
+        creating = true
+        viewModelScope.launch {
+            try {
+                val id = workouts.create(trimmed)
+                onCreated(id)
+            } finally {
+                creating = false
+            }
+        }
+    }
+
+    fun rename(id: Long, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch { workouts.rename(id, trimmed) }
+    }
+
+    fun duplicate(id: Long) {
+        viewModelScope.launch { workouts.duplicate(id) }
+    }
+
+    fun moveWorkout(id: Long, delta: Int) {
+        if (delta == 0) return
+        viewModelScope.launch {
+            pendingQueue.flush()
+            workouts.moveWorkout(id, delta)
+        }
+    }
+
+    fun deleteWorkout(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
+        pendingQueue.submit(workoutKey(id), windowMs) {
+            workouts.delete(id)
+        }
+    }
+
+    fun undoDelete() {
+        pendingQueue.undo()
+    }
+
+    fun flushPending() {
+        queueScope.launch { pendingQueue.flush() }
+    }
+
+    private fun workoutKey(id: Long): String = "workout_$id"
+}

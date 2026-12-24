@@ -163,7 +163,7 @@ class AdaptiveNavigationTest {
     fun landscapePhone_railScrollsSoEveryTabIsReachable() {
         launch()
         composeRule.onNodeWithTag("nav_rail").assertIsDisplayed()
-        listOf("Hoje", "Dias", "Cérebro", "Progresso", "Ajustes").forEach { label ->
+        listOf("Hoje", "Dias", "Treino", "Cérebro", "Progresso").forEach { label ->
             composeRule.onNode(isTab and hasText(label)).performScrollTo().assertIsDisplayed()
         }
     }
@@ -269,8 +269,8 @@ class AdaptiveNavigationTest {
         launch()
         dispatchInsets(imeDp = 150)
 
-        composeRule.onNode(isTab and hasText("Ajustes")).performScrollTo()
-        val b = composeRule.onNode(isTab and hasText("Ajustes")).getBoundsInRoot()
+        composeRule.onNode(isTab and hasText("Progresso")).performScrollTo()
+        val b = composeRule.onNode(isTab and hasText("Progresso")).getBoundsInRoot()
         assertTrue(b.bottom <= 360.dp - 150.dp, "last tab hidden behind the keyboard: $b")
     }
 

@@ -39,8 +39,13 @@ import com.personalorganizer.feature.days.DayPageScreen
 import com.personalorganizer.feature.days.DayPageViewModel
 import com.personalorganizer.feature.days.DaysScreen
 import com.personalorganizer.feature.progress.ProgressScreen
+import com.personalorganizer.data.catalog.WorkoutTemplates
 import com.personalorganizer.feature.settings.SettingsScreen
 import com.personalorganizer.feature.today.TodayScreen
+import com.personalorganizer.feature.training.TrainingScreen
+import com.personalorganizer.feature.training.builder.WorkoutBuilderScreen
+import com.personalorganizer.feature.training.exercises.ExerciseEditorScreen
+import com.personalorganizer.feature.training.exercises.ExerciseListScreen
 import com.personalorganizer.ui.lock.LockScreen
 import com.personalorganizer.ui.nav.AppNav
 import com.personalorganizer.ui.theme.OrganizerTheme
@@ -475,7 +480,7 @@ class ReadmeScreenshots {
             OrganizerTheme(ThemeMode.LIGHT) {
                 SettingsScreen(
                     container = container,
-                    onBack = null,
+                    onBack = {},
                     onOpenCategories = {},
                 )
             }
@@ -513,7 +518,7 @@ class ReadmeScreenshots {
     )
 
     @Composable
-    private fun SettingsContent() = SettingsScreen(container = container, onBack = null, onOpenCategories = {})
+    private fun SettingsContent() = SettingsScreen(container = container, onBack = {}, onOpenCategories = {})
 
     private fun awaitToday() {
         composeRule.waitUntil(5_000) {
@@ -595,6 +600,134 @@ class ReadmeScreenshots {
         show(ThemeMode.LIGHT) { AppNav(container = container) }
         awaitToday()
         capture("22-hoje-tablet")
+    }
+
+    private fun seedWorkouts(): Triple<Long, Long, Long> = runBlocking {
+        val ids = container.workouts.createFromTemplate(WorkoutTemplates.all.single { it.key == "abc" })
+        val workoutA = container.workouts.observeWorkout(ids[0]).first()!!
+        // Deixa o primeiro e o segundo exercícios em bi-set para ilustrar o cartão combinado.
+        container.workouts.joinWithNext(workoutA.items[0].id)
+        val firstExerciseId = workoutA.items[0].exercise.id
+        fun insertDone(workoutId: Long, name: String, daysAgo: Long) {
+            val day = today.minusDays(daysAgo).toEpochDay()
+            db.openHelper.writableDatabase.execSQL(
+                "INSERT INTO workout_sessions (workoutId, name, epochDay, startedAt, endedAt, lastActivityAt) " +
+                    "VALUES ($workoutId, '$name', $day, 1, 2, 2)",
+            )
+        }
+        insertDone(ids[0], "Treino A: peito e tríceps", 1)
+        insertDone(ids[1], "Treino B: costas e bíceps", 6)
+        insertDone(ids[2], "Treino C: pernas e ombros", 3)
+        Triple(ids[0], ids[1], firstExerciseId)
+    }
+
+    @Test
+    fun capture23_treino() {
+        seedWorkouts()
+        show(ThemeMode.LIGHT) { AppNav(container = container) }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Treino").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Sugerido").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("23-treino")
+    }
+
+    @Test
+    fun capture24_treinoEscuro() {
+        seedWorkouts()
+        show(ThemeMode.DARK) {
+            TrainingScreen(container = container, onOpenWorkout = {}, onOpenTemplates = {}, onOpenExercises = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Sugerido").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("24-treino-escuro")
+    }
+
+    @Test
+    fun capture25_treinoFonteGrande() {
+        seedWorkouts()
+        show(ThemeMode.LIGHT, FONT_SCALE) {
+            TrainingScreen(container = container, onOpenWorkout = {}, onOpenTemplates = {}, onOpenExercises = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Sugerido").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("25-treino-fonte-grande")
+    }
+
+    @Test
+    fun capture26_montarTreino() {
+        val (workoutAId, _, _) = seedWorkouts()
+        show(ThemeMode.LIGHT) {
+            WorkoutBuilderScreen(
+                workoutId = workoutAId,
+                container = container,
+                onBack = {},
+                onAddExercises = {},
+                onEditExercise = {},
+            )
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Bi-set").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("26-montar-treino")
+    }
+
+    @Test
+    fun capture27_exercicios() {
+        seedWorkouts()
+        show(ThemeMode.LIGHT) {
+            ExerciseListScreen(
+                container = container,
+                pickForWorkoutId = null,
+                onBack = {},
+                onEdit = {},
+                onCreate = {},
+            )
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Supino reto").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("27-exercicios")
+    }
+
+    @Test
+    fun capture28_editorExercicio() {
+        val (_, _, exerciseId) = seedWorkouts()
+        show(ThemeMode.LIGHT) {
+            ExerciseEditorScreen(
+                id = exerciseId,
+                prefillName = null,
+                container = container,
+                onClose = {},
+            )
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Supino reto").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("28-editor-exercicio")
+    }
+
+    @Test
+    fun capture29_montarTreinoFonteGrande() {
+        val (workoutAId, _, _) = seedWorkouts()
+        show(ThemeMode.LIGHT, FONT_SCALE) {
+            WorkoutBuilderScreen(
+                workoutId = workoutAId,
+                container = container,
+                onBack = {},
+                onAddExercises = {},
+                onEditExercise = {},
+            )
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Bi-set").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("29-montar-treino-fonte-grande")
     }
 
     private companion object {
