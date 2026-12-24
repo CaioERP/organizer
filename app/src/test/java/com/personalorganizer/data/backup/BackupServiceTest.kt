@@ -341,6 +341,37 @@ class BackupServiceTest {
     }
 
     @Test
+    fun theSafetyCopyAfterAHalfAppliedRestoreHasTheCurrentMedia() = runTest {
+        halfApplyARestore(env.service())
+        env.openDb() // o app abriu com o banco antigo, e os arquivos dele ainda estão nos .bak
+        env.db.openHelper.writableDatabase.execSQL("UPDATE note_photos SET fileName = 'atual.jpg'")
+        env.addExercise("VIDEO", "atual.mp4")
+        env.addProgressPhoto("atual.jpg")
+
+        assertTrue(env.service().create())
+
+        val zip = File(env.internalBackups, internalNames().single())
+        ZipInputStream(zip.inputStream()).use { input ->
+            val media = generateSequence { input.nextEntry }
+                .filter { it.name in currentMedia }
+                .associate { it.name to input.readBytes().toList() }
+            assertEquals(currentMedia.associateWith { listOf<Byte>(2) }, media)
+        }
+    }
+
+    @Test
+    fun theSafetyCopyIsRefusedWhenThePendingRestoreCannotBeDiscarded() = runTest {
+        env.seedData()
+        // Um READY que não dá para apagar: uma pasta com um arquivo dentro.
+        env.writeFile(File(env.stagingDir, "READY"), "preso", 1)
+
+        assertFalse(env.service().create())
+
+        assertTrue(internalNames().isEmpty(), internalNames().toString())
+        assertTrue(env.folder.files.isEmpty())
+    }
+
+    @Test
     fun manifestDbVersionMatchesTheOpenDatabase() {
         assertEquals(BACKUP_DB_VERSION, env.db.openHelper.readableDatabase.version)
     }

@@ -267,10 +267,14 @@ class BackupService(
     /**
      * Cópia de segurança antes de uma operação destrutiva. Devolve false se não deu; só lança
      * [BackupTooLargeException] (ver [SafetyBackup]).
+     *
+     * Descarta antes uma restauração pendente, confirmada ou não: uma aplicada pela metade deixa os arquivos do
+     * usuário em `<pasta>.bak`, e a cópia sairia sem eles. Se não der para descartar, devolve false.
      */
     override suspend fun create(): Boolean = try {
         mutex.withLock {
             withContext(io) {
+                PendingRestore.discard(filesDir, databaseFile)
                 val name = backupFileName(ZonedDateTime.now(clock).withZoneSameInstant(zone()))
                 writeToChosenFolder(name) || writeInternal(name)
             }
