@@ -236,7 +236,8 @@ private fun MoodCalendar(today: LocalDate, levels: List<Int?>) {
                         .height(32.dp)
                         .testTag("mood_cell")
                         .clip(MaterialTheme.shapes.small)
-                        .semantics { contentDescription = desc }
+                        // Dia futuro é só espaço: sem descrição, o TalkBack não para num quadrado vazio.
+                        .then(if (isFuture) Modifier else Modifier.semantics { contentDescription = desc })
                     when {
                         isFuture -> Box(cellModifier)
                         level != null -> Box(

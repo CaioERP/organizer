@@ -3,6 +3,7 @@ package com.personalorganizer.feature.progress
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -94,7 +95,7 @@ class ProgressScreenTest {
     }
 
     @Test
-    fun moodCalendar_futureDayCellStillHasADescription() {
+    fun moodCalendar_futureDayCellHasNoSemantics_butTodayDoes() {
         val state = ProgressUiState(
             today = today,
             checkIn = Streak(current = 1, best = 1, unit = StreakUnit.DAYS),
@@ -106,8 +107,14 @@ class ProgressScreenTest {
                 ProgressContent(state = state)
             }
         }
-        // 22/12/2026 é terça; a grade termina no sábado seguinte, então 26/12 é futuro.
-        composeRule.onNodeWithContentDescription("26 de dezembro").assertExists()
+        fun describedAs(prefix: String) = SemanticsMatcher("descrição começa com \"$prefix\"") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription)
+                ?.any { it.startsWith(prefix) } == true
+        }
+        // 22/12/2026 é terça (hoje); a grade termina no sábado seguinte, então 26/12 é futuro e mudo.
+        composeRule.onAllNodes(describedAs("26 de dezembro")).assertCountEquals(0)
+        composeRule.onAllNodes(describedAs("22 de dezembro")).assertCountEquals(1)
+        // O espaço e a tag continuam: o layout da grade não muda.
         composeRule.onAllNodesWithTag("mood_cell").assertCountEquals(35)
     }
 
