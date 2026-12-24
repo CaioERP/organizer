@@ -6,10 +6,12 @@ import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.repo.CategoryRepository
+import com.personalorganizer.data.repo.DayMarkerSource
 import com.personalorganizer.data.repo.DayOverviewRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -141,5 +143,23 @@ class DaysViewModelTest {
         val after = vm.state.first { it.today == dec20 && it.days.size == 31 }
         assertEquals(dec20, after.today)
         assertFalse(after.days.first { it.date == dec20 }.isFuture)
+    }
+
+    @Test
+    fun futureDayWithMarker_opensWithoutChangingSelection() = runTest {
+        val futureMarked = LocalDate.of(2026, 12, 25)
+        val futureUnmarked = LocalDate.of(2026, 12, 26)
+        val categories = CategoryRepository(db, logicalDay)
+        val markedOverview = DayOverviewRepository(db, logicalDay, categories) {
+            listOf(DayMarkerSource { _, _ -> flowOf(setOf(futureMarked)) })
+        }
+        val vm = DaysViewModel(logicalDay, markedOverview)
+        val s = vm.state.first { it.days.any { d -> d.date == futureMarked && d.hasMarkers } }
+        assertEquals(null, s.selected)
+
+        assertTrue(vm.onDayTap(futureMarked))
+        assertEquals(null, vm.state.value.selected)
+        assertFalse(vm.onDayTap(futureUnmarked))
+        assertEquals(null, vm.state.value.selected)
     }
 }

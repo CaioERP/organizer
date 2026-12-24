@@ -112,7 +112,7 @@ class TodayScreenTest {
             ),
         )
         composeRule.onNodeWithText("Sua semana").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Humor médio: Bom").assertIsDisplayed()
+        composeRule.onNodeWithText("Humor médio: Bem").assertIsDisplayed()
         composeRule.onNodeWithText("18 de 21 hábitos").assertIsDisplayed()
         composeRule.onNodeWithText("Melhor dia: quarta").assertIsDisplayed()
     }

@@ -3,7 +3,7 @@ package com.personalorganizer.feature.days
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import com.personalorganizer.data.repo.CalendarDay
 import com.personalorganizer.data.settings.ThemeMode
@@ -24,12 +24,15 @@ class MonthGridClickTest {
     private val today = LocalDate.of(2026, 12, 19)
     private val month = YearMonth.of(2026, 12)
 
-    private fun show(onDayClick: (LocalDate) -> Unit) {
+    private fun show(
+        markers: Set<LocalDate> = emptySet(),
+        onDayClick: (LocalDate) -> Unit,
+    ) {
         val days = (1..month.lengthOfMonth()).map { d ->
             val date = month.atDay(d)
             CalendarDay(
                 date = date, moodLevel = null, checkInDone = false, allHabitsDone = false,
-                paused = false, hasMarkers = false, isFuture = date.isAfter(today),
+                paused = false, hasMarkers = date in markers, isFuture = date.isAfter(today),
             )
         }
         composeRule.setContent {
@@ -44,11 +47,35 @@ class MonthGridClickTest {
         val clicked = mutableListOf<LocalDate>()
         show { clicked += it }
 
-        composeRule.onNodeWithText("25").assertIsNotEnabled()
-        composeRule.onNodeWithText("10").assertIsEnabled()
+        composeRule.onNodeWithContentDescription("25 de dezembro").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("10 de dezembro, sem registro").assertIsEnabled()
 
-        composeRule.onNodeWithText("25").performClick()
-        composeRule.onNodeWithText("10").performClick()
+        composeRule.onNodeWithContentDescription("25 de dezembro").performClick()
+        composeRule.onNodeWithContentDescription("10 de dezembro, sem registro").performClick()
         assertEquals(listOf(LocalDate.of(2026, 12, 10)), clicked)
+    }
+
+    @Test
+    fun futureDayWithMarkerIsClickable() {
+        val clicked = mutableListOf<LocalDate>()
+        val markedFuture = LocalDate.of(2026, 12, 24)
+        show(markers = setOf(markedFuture)) { clicked += it }
+
+        composeRule.onNodeWithContentDescription("24 de dezembro, tem lembrete ou data")
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(listOf(markedFuture), clicked)
+    }
+
+    @Test
+    fun futureDayWithoutMarkerIsNotClickable() {
+        val clicked = mutableListOf<LocalDate>()
+        val markedFuture = LocalDate.of(2026, 12, 24)
+        show(markers = setOf(markedFuture)) { clicked += it }
+
+        composeRule.onNodeWithContentDescription("25 de dezembro")
+            .assertIsNotEnabled()
+            .performClick()
+        assertEquals(emptyList(), clicked)
     }
 }

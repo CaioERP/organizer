@@ -1,10 +1,16 @@
 package com.personalorganizer.feature.brain
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.AppContainer
+import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.DebtEntity
 import com.personalorganizer.data.db.ReminderAction
 import com.personalorganizer.data.db.ReminderEntity
@@ -19,12 +25,21 @@ import com.personalorganizer.domain.reminders.Repeat
 import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.domain.watch.WatchStatus
 import com.personalorganizer.ui.theme.OrganizerTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.time.Clock
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
@@ -246,5 +261,66 @@ class DaySectionsTest {
         composeRule.onNodeWithText("Duna").assertIsDisplayed()
         composeRule.onNodeWithText("Terminou").assertIsDisplayed()
         composeRule.onNodeWithText("Ana: R$ 50,00 (almoço)").assertIsDisplayed()
+    }
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    @Test
+    fun futureDay_withMarkerReminder_showsInBrainDaySections() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val sp = ZoneId.of("America/Sao_Paulo")
+        val clock = Clock.fixed(LocalDateTime.of(2026, 12, 17, 12, 0).atZone(sp).toInstant(), sp)
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val dsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = dsScope,
+            produceFile = { File(tempFolder.newFolder(), "day_sections_test.preferences_pb") },
+        )
+        val container = AppContainer(
+            context = context,
+            clock = clock,
+            zone = { sp },
+            db = db,
+            dataStore = dataStore,
+        )
+        val futureDay = LocalDate.of(2026, 12, 24)
+        try {
+            runBlocking {
+                container.brainReminders.saveReminder(
+                    id = null,
+                    title = "Consulta médica",
+                    note = null,
+                    repeat = Repeat.ONCE,
+                    anchor = futureDay,
+                    time = null,
+                )
+            }
+            composeRule.setContent {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    Column {
+                        BrainDaySections(
+                            day = futureDay,
+                            container = container,
+                            onOpenNote = {},
+                            onOpenLink = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitUntil(3_000) {
+                runCatching {
+                    composeRule.onNodeWithText("Consulta médica").assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.onNodeWithText("Lembretes").assertIsDisplayed()
+            composeRule.onNodeWithText("Consulta médica").assertIsDisplayed()
+        } finally {
+            db.close()
+            dsScope.cancel()
+        }
     }
 }

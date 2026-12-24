@@ -81,4 +81,15 @@ class ColorContrastTest {
             assertAtLeast(3.0, c.outline, c.surfaceHigh, "$name outline/surfaceHigh")
         }
     }
+
+    @Test
+    fun normalMoodIsDistinctFromEmpty() {
+        schemes.forEach { (name, c) ->
+            assertAtLeast(1.5, c.mood[2], c.line, "$name mood[2]/line")
+        }
+        LightOrganizerColors.mood.forEachIndexed { i, mood ->
+            assertAtLeast(2.0, LightOrganizerColors.ink, mood, "light ink/mood[$i]")
+        }
+        assertAtLeast(2.0, LightOrganizerColors.ink, LightOrganizerColors.paper, "light ink/paper")
+    }
 }

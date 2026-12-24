@@ -27,7 +27,7 @@ object Palette {
     val mood: List<Color> = listOf(
         Color(0xFF5E5A9E),
         Color(0xFF9C9AC9),
-        Color(0xFFD3D5DE),
+        Color(0xFFB4B8C6),
         Color(0xFFFFD25A),
         Color(0xFFFF9F43),
     )

@@ -229,8 +229,9 @@ class BrainReminderRepository(
 
     private fun isDueOn(entity: ReminderEntity, day: LocalDate): Boolean {
         if (entity.nextDueEpochDay == null) return false
-        val rule = RecurrenceRule(entity.repeat, LocalDate.ofEpochDay(entity.anchorEpochDay))
         val due = LocalDate.ofEpochDay(entity.nextDueEpochDay)
+        if (day == due) return true
+        val rule = RecurrenceRule(entity.repeat, LocalDate.ofEpochDay(entity.anchorEpochDay))
         return !day.isBefore(due) && Recurrence.occurrencesBetween(rule, day, day).isNotEmpty()
     }
 

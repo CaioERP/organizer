@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -75,9 +76,10 @@ class DaysScreenTest {
                 )
             }
         }
-        listOf("Péssimo", "Ruim", "Normal", "Bom", "Ótimo").forEach {
+        listOf("Péssimo", "Ruim", "Normal", "Bem", "Ótimo", "Sem registro", "Lembrete ou data").forEach {
             composeRule.onAllNodesWithText(it).assertCountEquals(1)
         }
+        composeRule.onNodeWithText("Bom").assertDoesNotExist()
     }
 
     @Test
@@ -143,7 +145,9 @@ class DaysScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText("12").assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription("12 de agosto, sem registro")
+            .assertIsDisplayed()
+            .performClick()
         assertEquals(LocalDate.of(2026, 8, 12), tapped)
     }
 }

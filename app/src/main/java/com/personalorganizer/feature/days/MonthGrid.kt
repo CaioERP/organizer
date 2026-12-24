@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,11 +28,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.personalorganizer.R
 import com.personalorganizer.data.repo.CalendarDay
+import com.personalorganizer.feature.today.monthPtBr
 import com.personalorganizer.ui.theme.LightOrganizerColors
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.Space
@@ -78,7 +86,72 @@ fun formatMonthYear(month: YearMonth): String {
     return "$monthName ${month.year}"
 }
 
-private val weekdayHeaders = listOf("D", "S", "T", "Q", "Q", "S", "S")
+private val weekdayHeaders = listOf(
+    "D" to R.string.settings_weekday_sun,
+    "S" to R.string.settings_weekday_mon,
+    "T" to R.string.settings_weekday_tue,
+    "Q" to R.string.settings_weekday_wed,
+    "Q" to R.string.settings_weekday_thu,
+    "S" to R.string.settings_weekday_fri,
+    "S" to R.string.settings_weekday_sat,
+)
+
+@Composable
+internal fun RowScope.CalendarWeekdayHeaders() {
+    weekdayHeaders.forEach { (header, fullNameRes) ->
+        val fullName = stringResource(fullNameRes)
+        Text(
+            text = header,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { contentDescription = fullName },
+        )
+    }
+}
+
+@Composable
+internal fun calendarDayDescription(
+    date: LocalDate,
+    day: CalendarDay?,
+    isToday: Boolean,
+): String {
+    val parts = mutableListOf("${date.dayOfMonth} de ${monthPtBr(date.month)}")
+    if (isToday) {
+        parts += stringResource(R.string.days_cd_today)
+    }
+    when {
+        day?.moodLevel != null -> {
+            val moodText = stringResource(moodLabelRes(day.moodLevel))
+            parts += stringResource(R.string.days_cd_mood, moodText)
+        }
+        day?.checkInDone == true -> {
+            parts += stringResource(R.string.days_cd_checkin_done)
+        }
+    }
+    if (day?.allHabitsDone == true) {
+        parts += stringResource(R.string.days_cd_all_habits)
+    }
+    if (day?.paused == true) {
+        parts += stringResource(R.string.days_cd_pause)
+    }
+    if (day?.hasMarkers == true) {
+        parts += stringResource(R.string.days_cd_has_marker)
+    }
+    val hasRecord = day != null && (
+        day.moodLevel != null ||
+            day.checkInDone ||
+            day.allHabitsDone ||
+            day.paused ||
+            day.hasMarkers
+        )
+    if (day?.isFuture != true && !hasRecord) {
+        parts += stringResource(R.string.days_cd_no_record)
+    }
+    return parts.joinToString(", ")
+}
 
 @Composable
 fun MonthGrid(
@@ -101,15 +174,7 @@ fun MonthGrid(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
-            weekdayHeaders.forEach { header ->
-                Text(
-                    text = header,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            CalendarWeekdayHeaders()
         }
 
         Spacer(modifier = Modifier.height(2.dp))
@@ -193,13 +258,13 @@ private fun CalendarDayCell(
     val colors = MaterialTheme.organizerColors
     val fillColor = when {
         moodLevel != null -> colors.mood[(moodLevel - 1).coerceIn(0, 4)]
-        checkInDone -> MaterialTheme.colorScheme.outlineVariant
+        checkInDone -> colors.surfaceHigh
         else -> Color.Transparent
     }
 
     val textColor = when {
         moodLevel != null -> contentColorOn(fillColor)
-        isFuture -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+        isFuture -> MaterialTheme.colorScheme.onSurfaceVariant
         else -> MaterialTheme.colorScheme.onBackground
     }
 
@@ -210,13 +275,22 @@ private fun CalendarDayCell(
     val borderKind = dayBorderKind(
         selected = isSelected,
         paused = paused,
-        hasFill = fillColor != Color.Transparent,
+        hasFill = moodLevel != null,
     )
+    val description = calendarDayDescription(date = date, day = calendarDay, isToday = isToday)
 
     Box(
         modifier = modifier
             .clip(MaterialTheme.shapes.small)
-            .clickable(enabled = !isFuture, onClick = onClick),
+            .clickable(
+                enabled = !isFuture || hasMarkers,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics {
+                contentDescription = description
+                selected = isSelected
+            },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val radius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
@@ -280,15 +354,16 @@ private fun CalendarDayCell(
             text = date.dayOfMonth.toString(),
             style = OrganizerTextStyles.numeric.copy(fontSize = 13.sp),
             fontWeight = if (isToday) FontWeight.Bold else null,
-            color = if (isToday) contentColorOn(colors.highlight) else textColor,
+            color = if (isToday) colors.paper else textColor,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(start = Space.xs, top = 2.dp)
+                .clearAndSetSemantics {}
                 .then(
                     if (isToday) {
                         Modifier
                             .clip(MaterialTheme.shapes.small)
-                            .background(colors.highlight)
+                            .background(colors.ink)
                             .padding(horizontal = Space.xs, vertical = 1.dp)
                     } else {
                         Modifier

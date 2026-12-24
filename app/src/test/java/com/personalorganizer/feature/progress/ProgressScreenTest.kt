@@ -6,9 +6,11 @@ import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.CategoryConfig
@@ -153,5 +155,27 @@ class ProgressScreenTest {
         }
         composeRule.onNodeWithText("🏃 Exercício").assertIsDisplayed()
         composeRule.onNodeWithText("2 de 3 na semana").assertIsDisplayed()
+    }
+
+    @Test
+    fun moodCalendar_showsWeekdaysLegendAndDayDescription() {
+        val state = ProgressUiState(
+            today = today,
+            checkIn = Streak(current = 1, best = 1, unit = StreakUnit.DAYS),
+            moodStrip = List(35) { 4 },
+            habits = emptyList(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ProgressContent(state = state)
+            }
+        }
+        listOf("domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado").forEach { name ->
+            composeRule.onNodeWithContentDescription(name).assertExists()
+        }
+        listOf("Péssimo", "Ruim", "Normal", "Bem", "Ótimo", "Sem registro").forEach { label ->
+            composeRule.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+        }
+        composeRule.onNodeWithContentDescription("20 de dezembro, humor Bem").assertExists()
     }
 }
