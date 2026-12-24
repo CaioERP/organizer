@@ -27,7 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,13 +65,14 @@ fun NumberQuestion(
     modifier: Modifier = Modifier,
     recentValues: List<Double> = emptyList(),
 ) {
-    var text by remember(categoryId) {
+    // Saveable: um número pela metade ("7,") não vai para o banco e se perderia ao bloquear o app.
+    var text by rememberSaveable(categoryId) {
         mutableStateOf(currentValue?.let { formatNumber(it.value) } ?: "")
     }
 
     // Depois da primeira edição nesta pergunta, o texto local é a fonte da verdade: a emissão do banco
     // chega com atraso e devolveria um valor antigo (digitar 75 rápido voltaria a 7).
-    var edited by remember(categoryId) { mutableStateOf(false) }
+    var edited by rememberSaveable(categoryId) { mutableStateOf(false) }
 
     LaunchedEffect(categoryId, currentValue?.value) {
         val parsedCurrent = parseDecimalPtBr(text)

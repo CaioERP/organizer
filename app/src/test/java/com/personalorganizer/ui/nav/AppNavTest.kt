@@ -1,6 +1,15 @@
 package com.personalorganizer.ui.nav
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.performScrollTo
+import com.personalorganizer.ui.lock.LockGate
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -291,5 +300,94 @@ class AppNavTest {
 
         kotlin.test.assertTrue(consumed)
         composeRule.onAllNodesWithText("Salvar link").onFirst().assertIsDisplayed()
+    }
+
+    /** Mesmo arranjo da MainActivity: o link só existe para o AppNav enquanto ele está descoberto. */
+    @Composable
+    private fun GatedNav(covered: Boolean, link: AppDeepLink?, onConsume: () -> Unit) {
+        OrganizerTheme(ThemeMode.LIGHT) {
+            LockGate(covered = covered) {
+                AppNav(container = container, pendingDeepLink = link, onConsumeDeepLink = onConsume)
+            }
+        }
+    }
+
+    private fun openSettingsThenCategories() {
+        waitForText("Dias")
+        composeRule.onNodeWithText("Ajustes").performClick()
+        waitForText("Seu nome")
+        composeRule.onNodeWithText("Gerenciar categorias").performScrollTo().performClick()
+        waitForText("Nova categoria")
+    }
+
+    @Test
+    fun lockGate_keepsCurrentScreenAndBackStack() {
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        var covered by mutableStateOf(false)
+        composeRule.setContent { GatedNav(covered, link = null, onConsume = {}) }
+        openSettingsThenCategories()
+
+        covered = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Nova categoria").assertDoesNotExist()
+
+        covered = false
+        waitForText("Nova categoria")
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        waitForText("Seu nome")
+    }
+
+    @Test
+    fun lockGate_keepsNavigationWhenStateIsRestoredWhileCovered() {
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        val restoration = StateRestorationTester(composeRule)
+        var startCovered = false
+        lateinit var covered: MutableState<Boolean>
+        restoration.setContent {
+            covered = remember { mutableStateOf(startCovered) }
+            GatedNav(covered.value, link = null, onConsume = {})
+        }
+        openSettingsThenCategories()
+
+        startCovered = true
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("Nova categoria").assertDoesNotExist()
+
+        covered.value = false
+        waitForText("Nova categoria")
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        waitForText("Seu nome")
+    }
+
+    @Test
+    fun lockGate_deliversLinkOnlyAfterUncovering() {
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        var covered by mutableStateOf(false)
+        var link by mutableStateOf<AppDeepLink?>(null)
+        var consumed = false
+        composeRule.setContent {
+            GatedNav(covered, link) {
+                consumed = true
+                link = null
+            }
+        }
+        openSettingsThenCategories()
+
+        covered = true
+        composeRule.waitForIdle()
+        link = AppDeepLink.SaveLink("https://example.com/artigo")
+        composeRule.waitForIdle()
+        kotlin.test.assertFalse(consumed)
+        composeRule.onNodeWithText("Salvar link").assertDoesNotExist()
+
+        covered = false
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) { consumed }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("Salvar link").onFirst().assertIsDisplayed()
+
+        // O link entrou por cima da pilha restaurada, não de uma nova.
+        composeRule.onNodeWithContentDescription("Fechar").performClick()
+        waitForText("Nova categoria")
     }
 }

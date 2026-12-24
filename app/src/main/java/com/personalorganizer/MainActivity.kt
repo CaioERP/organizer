@@ -14,8 +14,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.fragment.app.FragmentActivity
 import com.personalorganizer.R
 import com.personalorganizer.core.lock.BiometricGate
@@ -23,8 +21,8 @@ import com.personalorganizer.core.lock.LockAuthCoordinator
 import com.personalorganizer.core.lock.LockAvailability
 import com.personalorganizer.data.settings.Settings
 import com.personalorganizer.ui.nav.AppDeepLink
+import com.personalorganizer.ui.lock.LockGate
 import com.personalorganizer.ui.lock.LockScreen
-import com.personalorganizer.ui.lock.deepLinkForNav
 import com.personalorganizer.ui.nav.AppNav
 import com.personalorganizer.ui.theme.OrganizerTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,22 +77,11 @@ class MainActivity : FragmentActivity() {
             val covered = !lockReady || locked
             OrganizerTheme(mode = settings.theme) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // O AppNav continua composto por baixo (o estado da navegação se mantém),
-                    // mas some para o leitor de tela enquanto estiver coberto.
-                    // Também fora do foco, para teclado/D-pad não chegarem ao conteúdo escondido.
-                    Box(
-                        modifier = if (covered) {
-                            Modifier
-                                .focusProperties { canFocus = false }
-                                .clearAndSetSemantics { }
-                        } else {
-                            Modifier
-                        },
-                    ) {
+                    // Coberto, o AppNav não existe; um link (inclusive um ACTION_SEND) espera aqui e chega depois.
+                    LockGate(covered = covered) {
                         AppNav(
                             container = container,
-                            // Coberto, o link (inclusive um ACTION_SEND) fica guardado e chega depois do desbloqueio.
-                            pendingDeepLink = deepLinkForNav(covered, pendingDeepLink),
+                            pendingDeepLink = pendingDeepLink,
                             onConsumeDeepLink = {
                                 deepLinkFlow.value = null
                                 AppDeepLink.strip(intent)
