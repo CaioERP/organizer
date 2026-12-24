@@ -545,9 +545,11 @@
     <!-- Plano 12: backup -->
     <string name="backup_error_folder_access">Sem acesso à pasta. Escolha de novo.</string>
     <string name="backup_error_write">Não deu para salvar o backup automático.</string>
+    <string name="backup_error_too_large">O backup passou de 2 GB e não poderia ser restaurado. Apague vídeos de exercícios ou fotos e tente de novo.</string>
+    <string name="backup_privacy_note">O arquivo não é criptografado e inclui suas fotos, até as de progresso do corpo. Guarde em um lugar só seu.</string>
     <string name="settings_section_backup">Backup</string>
     <string name="backup_export_now">Exportar agora</string>
-    <string name="backup_export_now_desc">Salva tudo num arquivo ZIP: hábitos, notas, fotos e ajustes.</string>
+    <string name="backup_export_now_desc">Salva tudo num arquivo ZIP: hábitos, notas, treinos, fotos e ajustes.</string>
     <string name="backup_export_done">Backup salvo</string>
     <string name="backup_export_failed">Não deu para salvar o backup</string>
     <string name="backup_restore_file">Restaurar de um arquivo</string>

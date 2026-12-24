@@ -124,6 +124,12 @@ fun BackupSectionContent(
 ) {
     val colors = MaterialTheme.organizerColors
     Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.backup_privacy_note),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.soft,
+            modifier = Modifier.padding(vertical = Space.s),
+        )
         ListItemRow(
             icon = OrganizerIcons.ArrowUp,
             title = stringResource(R.string.backup_export_now),
@@ -219,6 +225,7 @@ private fun BackupMessage.textRes(): Int = when (this) {
     BackupMessage.Corrupted -> R.string.backup_restore_corrupted
     BackupMessage.ReadFailed -> R.string.backup_restore_read_failed
     BackupMessage.FolderFailed -> R.string.backup_folder_failed
+    BackupMessage.TooLarge -> R.string.backup_error_too_large
 }
 
 private fun formatAt(at: Instant, zone: ZoneId, format: DateTimeFormatter): String =

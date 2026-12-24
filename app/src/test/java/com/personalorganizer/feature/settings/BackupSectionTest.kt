@@ -115,4 +115,22 @@ class BackupSectionTest {
         )
         composeRule.onNodeWithText("Sem acesso à pasta. Escolha de novo.").assertIsDisplayed()
     }
+    @Test
+    fun warnsThatTheFileIsNotEncrypted() {
+        render(BackupUiState())
+        composeRule.onNodeWithText(
+            "O arquivo não é criptografado e inclui suas fotos, até as de progresso do corpo. " +
+                "Guarde em um lugar só seu.",
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("Salva tudo num arquivo ZIP: hábitos, notas, treinos, fotos e ajustes.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun explainsAnExportThatIsTooLarge() {
+        render(BackupUiState(message = BackupMessage.TooLarge))
+        composeRule.onNodeWithText(
+            "O backup passou de 2 GB e não poderia ser restaurado. Apague vídeos de exercícios ou fotos e tente de novo.",
+        ).assertIsDisplayed()
+    }
 }

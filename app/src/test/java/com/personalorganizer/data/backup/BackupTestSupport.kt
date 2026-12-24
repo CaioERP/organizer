@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.personalorganizer.data.db.ALL_MIGRATIONS
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.CategoryEntity
 import com.personalorganizer.data.db.EntryEntity
@@ -65,6 +66,8 @@ class BackupEnv(val context: Context, startAt: Instant = Instant.parse("2026-12-
     val folder = FakeBackupFolder()
     val dbFile: File = context.getDatabasePath("organizer.db")
     val photosDir = File(context.filesDir, "photos")
+    val exerciseMediaDir = File(context.filesDir, "exercise_media")
+    val progressPhotosDir = File(context.filesDir, "progress_photos")
     val settingsFile = File(context.filesDir, "datastore/settings.preferences_pb")
     val stagingDir = File(context.filesDir, "restore_pending")
     val internalBackups = File(context.filesDir, "backups")
@@ -92,6 +95,7 @@ class BackupEnv(val context: Context, startAt: Instant = Instant.parse("2026-12-
         dbFile.parentFile?.mkdirs()
         db = Room.databaseBuilder(context, AppDatabase::class.java, "organizer.db")
             .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+            .addMigrations(*ALL_MIGRATIONS)
             .allowMainThreadQueries()
             .build()
         db.openHelper.writableDatabase // abre o arquivo agora
@@ -119,7 +123,10 @@ class BackupEnv(val context: Context, startAt: Instant = Instant.parse("2026-12-
         runCatching { db.close() }
     }
 
-    fun service(appVersion: String = "0.9.1"): BackupService = BackupService(
+    fun service(
+        appVersion: String = "0.9.1",
+        maxTotalBytes: Long = BackupArchive.MAX_TOTAL_BYTES,
+    ): BackupService = BackupService(
         context = context,
         db = db,
         prefs = prefs,
@@ -127,7 +134,29 @@ class BackupEnv(val context: Context, startAt: Instant = Instant.parse("2026-12-
         clock = clock,
         zone = { ZoneId.of("UTC") },
         folder = folder,
+        maxTotalBytes = maxTotalBytes,
     )
+
+    /** Insere um exercício com a mídia dada; para PHOTO e VIDEO, [value] é um nome em `exercise_media/`. */
+    fun addExercise(kind: String?, value: String?) {
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO exercises (name, muscle, type, loadStepGrams, defaultRestSeconds, mediaKind, mediaValue, " +
+                "createdAt) VALUES ('Supino', 'CHEST', 'LOAD_REPS', 2500, 90, ?, ?, 1)",
+            arrayOf<Any?>(kind, value),
+        )
+    }
+
+    fun addProgressPhoto(fileName: String) {
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO progress_photos (epochDay, fileName, createdAt) VALUES (20000, ?, 1)",
+            arrayOf<Any?>(fileName),
+        )
+    }
+
+    fun writeFile(dir: File, name: String, vararg bytes: Byte): File {
+        dir.mkdirs()
+        return File(dir, name).apply { writeBytes(bytes) }
+    }
 
     suspend fun seedData(): Seeded {
         val categoryId = db.categories().insert(

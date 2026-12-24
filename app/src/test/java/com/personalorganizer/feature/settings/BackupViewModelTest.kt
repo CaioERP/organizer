@@ -18,6 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -76,5 +77,16 @@ class BackupViewModelTest {
         val state = withTimeout(10_000) { vm.state.first { it.message != null } }
         assertEquals(BackupMessage.ReadFailed, state.message)
         assertEquals(false, state.restartRequested)
+    }
+    @Test
+    fun exportOverTheLimitSaysWhy() = runBlocking {
+        val vm = BackupViewModel(env.service(maxTotalBytes = 10), env.prefs, io = Dispatchers.IO)
+        val out = ByteArrayOutputStream()
+
+        vm.export { out }
+
+        val state = withTimeout(10_000) { vm.state.first { it.message != null } }
+        assertEquals(BackupMessage.TooLarge, state.message)
+        assertEquals(0, out.size())
     }
 }

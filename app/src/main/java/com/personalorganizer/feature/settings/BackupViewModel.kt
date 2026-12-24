@@ -6,6 +6,7 @@ import com.personalorganizer.data.backup.AutoBackupResult
 import com.personalorganizer.data.backup.BackupPrefs
 import com.personalorganizer.data.backup.BackupPreferences
 import com.personalorganizer.data.backup.BackupService
+import com.personalorganizer.data.backup.BackupTooLargeException
 import com.personalorganizer.data.backup.RestoreCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -27,7 +28,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
 
-enum class BackupMessage { ExportDone, ExportFailed, NotABackup, NewerVersion, Corrupted, ReadFailed, FolderFailed }
+enum class BackupMessage { ExportDone, ExportFailed, NotABackup, NewerVersion, Corrupted, ReadFailed, FolderFailed, TooLarge }
 
 /** Backup validado e preparado, esperando a confirmação do usuário para reabrir o app. */
 data class RestorePrompt(val createdAt: Instant)
@@ -90,20 +91,20 @@ class BackupViewModel(
     fun export(open: () -> OutputStream?) {
         viewModelScope.launch {
             local.update { it.copy(busy = true, message = null) }
-            val ok = try {
+            val message = try {
                 withContext(io) {
                     val out = open() ?: throw IOException("sem destino")
                     out.use { service.exportTo(it) }
                 }
-                true
+                BackupMessage.ExportDone
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: BackupTooLargeException) {
+                BackupMessage.TooLarge
             } catch (_: Throwable) {
-                false
+                BackupMessage.ExportFailed
             }
-            local.update {
-                it.copy(busy = false, message = if (ok) BackupMessage.ExportDone else BackupMessage.ExportFailed)
-            }
+            local.update { it.copy(busy = false, message = message) }
         }
     }
 

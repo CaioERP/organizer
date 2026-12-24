@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 class RoomSchemaHashTest {
     /** Os hashes usados para validar backups têm de ser os `identityHash` dos schemas exportados. */
     @Test
-    fun identityHashesMatchTheExportedSchemas() {
+    fun everyKnownVersionMatchesItsExportedSchema() {
         assertEquals((1..BACKUP_DB_VERSION).toSet(), ROOM_IDENTITY_HASHES.keys)
         ROOM_IDENTITY_HASHES.forEach { (version, expected) ->
             val schema = File("schemas/com.personalorganizer.data.db.AppDatabase/$version.json")
