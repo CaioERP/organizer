@@ -2,6 +2,7 @@ package com.personalorganizer.feature.brain.watch
 
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.semantics
+import com.personalorganizer.ui.common.OrganizerOutlinedButton
 import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.icons.OrganizerIcons
 import androidx.compose.foundation.layout.size
@@ -25,7 +26,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,7 +86,7 @@ fun LazyListScope.watchItems(
                 )
             }
             Box {
-                OutlinedButton(onClick = { kindMenuExpanded = true }) {
+                OrganizerOutlinedButton(onClick = { kindMenuExpanded = true }) {
                     Text(selectedKind?.label ?: stringResource(R.string.watch_filter_all_kinds))
                 }
                 DropdownMenu(

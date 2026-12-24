@@ -19,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,6 +45,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.data.reset.ResetMode
+import com.personalorganizer.ui.common.OrganizerOutlinedButton
 import com.personalorganizer.update.ReleaseInfo
 import com.personalorganizer.ui.theme.Space
 
@@ -196,10 +196,9 @@ fun UpdateSheetContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
-                    OutlinedButton(
+                    OrganizerOutlinedButton(
                         onClick = onClose,
                         modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(stringResource(R.string.checkin_close))
                     }
@@ -229,10 +228,9 @@ fun UpdateSheetContent(
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                OutlinedButton(
+                OrganizerOutlinedButton(
                     onClick = onCancelDownload,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(stringResource(R.string.update_action_cancel))
                 }
@@ -259,10 +257,9 @@ fun UpdateSheetContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
-                    OutlinedButton(
+                    OrganizerOutlinedButton(
                         onClick = onClose,
                         modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(stringResource(R.string.common_cancel))
                     }
@@ -292,13 +289,12 @@ fun UpdateSheetContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
-                    OutlinedButton(
+                    OrganizerOutlinedButton(
                         onClick = {
                             onDismissError()
                             onClose()
                         },
                         modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(stringResource(R.string.checkin_close))
                     }
@@ -367,10 +363,9 @@ fun UpdateSettingsSection(container: AppContainer) {
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Space.s),
     ) {
-        OutlinedButton(
+        OrganizerOutlinedButton(
             onClick = vm::checkNow,
             enabled = !state.checking,
-            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
@@ -482,12 +477,11 @@ fun UpdateTokenSection(container: AppContainer) {
                 Text(stringResource(R.string.settings_update_token_save))
             }
             if (state.hasToken) {
-                OutlinedButton(
+                OrganizerOutlinedButton(
                     onClick = {
                         vm.clearToken()
                         tokenInput = ""
                     },
-                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(stringResource(R.string.settings_update_token_remove))
