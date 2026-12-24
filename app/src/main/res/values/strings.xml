@@ -578,4 +578,8 @@
     <string name="backup_folder_change">Toque para trocar</string>
     <string name="backup_last_auto">Último backup: %1$s</string>
     <string name="backup_last_auto_never">Ainda não houve backup automático.</string>
+
+    <!-- Plano 16: treino (componentes compartilhados) -->
+    <string name="stepper_decrease">Diminuir %1$s</string>
+    <string name="stepper_increase">Aumentar %1$s</string>
 </resources>

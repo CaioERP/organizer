@@ -54,6 +54,8 @@ import com.personalorganizer.feature.checkin.numberStepFor
 import com.personalorganizer.feature.checkin.parseDecimalPtBr
 import com.personalorganizer.feature.checkin.stepNumber
 import com.personalorganizer.ui.common.OrganizerIconButton
+import com.personalorganizer.ui.common.NumberChip
+import com.personalorganizer.ui.common.StepButton
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.Space
@@ -238,48 +240,3 @@ fun NumberQuestion(
 
 private fun withUnit(value: Double, unit: String): String =
     if (unit.isBlank()) formatNumber(value) else "${formatNumber(value)} $unit"
-
-@Composable
-private fun StepButton(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-) {
-    OrganizerIconButton(
-        icon = icon,
-        contentDescription = description,
-        onClick = onClick,
-        size = 56.dp,
-        tint = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.border(
-            BorderStroke(1.5.dp, MaterialTheme.organizerColors.outline),
-            CircleShape,
-        ),
-    )
-}
-
-@Composable
-private fun NumberChip(label: String, filled: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.organizerColors
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = if (filled) colors.surfaceHigh else Color.Transparent,
-        border = if (filled) null else BorderStroke(1.dp, colors.outline),
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onClick),
-    ) {
-        Box(
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .padding(horizontal = Space.l),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.merge(OrganizerTextStyles.numeric),
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-        }
-    }
-}

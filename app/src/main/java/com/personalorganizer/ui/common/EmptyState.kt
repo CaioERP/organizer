@@ -26,6 +26,7 @@ fun EmptyState(
     icon: ImageVector,
     message: String,
     modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -46,5 +47,6 @@ fun EmptyState(
             color = MaterialTheme.organizerColors.soft,
             textAlign = TextAlign.Center,
         )
+        action?.invoke()
     }
 }
