@@ -590,6 +590,14 @@ class ReadmeScreenshots {
         capture("21-bloqueio")
     }
 
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-xxhdpi")
+    fun capture22_hojeTablet() {
+        show(ThemeMode.LIGHT) { AppNav(container = container) }
+        awaitToday()
+        capture("22-hoje-tablet")
+    }
+
     private companion object {
         const val FONT_SCALE = 1.3f
     }

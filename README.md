@@ -58,9 +58,9 @@ Aplicativo Android 100% offline que combina check-in diário de hábitos por cat
 | :---: | :---: | :---: |
 | ![Hoje com a barra de navegação](docs/screenshots/11-hoje-nav.png) | ![Check-in escuro](docs/screenshots/13-checkin-escuro.png) | ![Ajustes escuro](docs/screenshots/19-ajustes-escuro.png) |
 
-| Bloqueio do app |
-| :---: |
-| ![Tela de bloqueio](docs/screenshots/21-bloqueio.png) |
+| Bloqueio do app | Tablet (menu lateral) |
+| :---: | :---: |
+| ![Tela de bloqueio](docs/screenshots/21-bloqueio.png) | ![Hoje em tablet](docs/screenshots/22-hoje-tablet.png) |
 
 ## Instalação
 
