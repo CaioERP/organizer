@@ -1,17 +1,33 @@
 package com.personalorganizer.widget
 
 import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Rect
+import android.os.Bundle
+import android.util.TypedValue
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.glance.action.ActionModifier
+import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
+import androidx.glance.appwidget.GlanceRemoteViews
+import androidx.glance.appwidget.action.StartActivityIntentAction
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
+import androidx.glance.testing.GlanceNodeMatcher
+import androidx.glance.testing.unit.MappedNode
 import androidx.glance.testing.unit.hasClickAction
 import androidx.glance.testing.unit.hasText
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.AppContainer
+import com.personalorganizer.MainActivity
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.repo.ExerciseDraft
+import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.appJson
 import com.personalorganizer.domain.workout.Equipment
@@ -19,6 +35,8 @@ import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.MuscleGroup
 import com.personalorganizer.domain.workout.SetValues
 import com.personalorganizer.domain.workout.StartResult
+import com.personalorganizer.ui.nav.AppDeepLink
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +48,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Clock
 import java.time.LocalDate
@@ -135,19 +154,55 @@ class WorkoutWidgetTest {
         onNode(hasText("Abrir")).assertExists()
     }
 
-    @Test
-    fun tap_opensWorkoutDeepLink() = runGlanceAppWidgetUnitTest {
-        setContext(ApplicationProvider.getApplicationContext<Context>())
-        setAppWidgetSize(largeSize)
-        provideComposable {
-            WorkoutWidgetContent(
-                model = WorkoutWidgetModel.Suggested("Treino B", exerciseCount = 6, lastDoneDay = today.minusDays(6)),
-                today = today,
-                startTime = null,
-            )
+    private fun bundlesEqual(a: Bundle?, b: Bundle?): Boolean {
+        if (a == null && b == null) return true
+        if (a == null || b == null) return false
+        if (a.keySet() != b.keySet()) return false
+        return a.keySet().all { key ->
+            @Suppress("DEPRECATION")
+            a.get(key) == b.get(key)
         }
+    }
 
-        onNode(hasClickAction()).assertExists()
+    private fun hasWorkoutDeepLinkAction(context: Context): GlanceNodeMatcher<MappedNode> {
+        val expected = AppDeepLink.toIntent(context, AppDeepLink.Workout())
+        return GlanceNodeMatcher("has Workout deep link click action") { node ->
+            node.value.emittable.modifier.any { element ->
+                val action = (element as? ActionModifier)?.action as? StartActivityIntentAction
+                    ?: return@any false
+                val actual = action.intent
+                actual.filterEquals(expected) &&
+                    actual.flags == expected.flags &&
+                    actual.component?.className == MainActivity::class.java.name &&
+                    bundlesEqual(actual.extras, expected.extras) &&
+                    AppDeepLink.fromIntent(actual) == AppDeepLink.Workout()
+            }
+        }
+    }
+
+    @Test
+    fun tap_opensWorkoutDeepLink_inAllStates() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val models = listOf(
+            WorkoutWidgetModel.Suggested("Treino B", exerciseCount = 6, lastDoneDay = today.minusDays(6)),
+            WorkoutWidgetModel.Running("Treino A", startedAt = 1L),
+            WorkoutWidgetModel.Empty,
+        )
+        for (model in models) {
+            runGlanceAppWidgetUnitTest {
+                setContext(context)
+                setAppWidgetSize(largeSize)
+                provideComposable {
+                    WorkoutWidgetContent(
+                        model = model,
+                        today = today,
+                        startTime = if (model is WorkoutWidgetModel.Running) LocalTime.of(18, 40) else null,
+                    )
+                }
+
+                onNode(hasClickAction() and hasWorkoutDeepLinkAction(context)).assertExists()
+            }
+        }
     }
 
     @Test
@@ -182,6 +237,117 @@ class WorkoutWidgetTest {
 
         onNode(hasText("Treino em andamento")).assertExists()
         onNode(hasText("Treino em andamento, desde 18:40")).assertDoesNotExist()
+    }
+
+    private fun contextWithFontScale(fontScale: Float): Context {
+        val base = ApplicationProvider.getApplicationContext<Context>()
+        val config = Configuration(base.resources.configuration).apply {
+            this.fontScale = fontScale
+        }
+        return base.createConfigurationContext(config).also { ctx ->
+            @Suppress("DEPRECATION")
+            ctx.resources.displayMetrics.scaledDensity = ctx.resources.displayMetrics.density * fontScale
+        }
+    }
+
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    private fun renderWidgetAtScale(
+        size: DpSize,
+        fontScale: Float,
+        model: WorkoutWidgetModel,
+        startTime: LocalTime? = null,
+    ): Pair<FrameLayout, List<TextView>> {
+        val scaledContext = contextWithFontScale(fontScale)
+        val dm = scaledContext.resources.displayMetrics
+        val widthPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, size.width.value, dm).roundToInt()
+        val heightPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, size.height.value, dm).roundToInt()
+        val remoteViews = runBlocking {
+            GlanceRemoteViews().compose(
+                context = scaledContext,
+                size = size,
+            ) {
+                WidgetTheme(mode = ThemeMode.LIGHT) {
+                    WorkoutWidgetContent(
+                        model = model,
+                        today = today,
+                        startTime = startTime,
+                    )
+                }
+            }.remoteViews
+        }
+        val container = FrameLayout(scaledContext)
+        container.addView(remoteViews.apply(scaledContext, container))
+        container.measure(
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
+        )
+        container.layout(0, 0, widthPx, heightPx)
+
+        val textViews = mutableListOf<TextView>()
+        fun collect(view: View) {
+            if (view is TextView && view.visibility == View.VISIBLE) {
+                textViews += view
+            } else if (view is ViewGroup) {
+                for (i in 0 until view.childCount) collect(view.getChildAt(i))
+            }
+        }
+        collect(container)
+        return container to textViews
+    }
+
+    private fun rectInContainer(container: ViewGroup, view: View): Rect {
+        val rect = Rect(0, 0, view.width, view.height)
+        container.offsetDescendantRectToMyCoords(view, rect)
+        return rect
+    }
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun largeFont_hidesSubtitleAndFitsTitleAndButtonInBothSizes() {
+        val model = WorkoutWidgetModel.Suggested("Treino B", exerciseCount = 6, lastDoneDay = today.minusDays(6))
+        for (size in listOf(smallSize, largeSize)) {
+            val (container, textViews) = renderWidgetAtScale(size = size, fontScale = 2.0f, model = model)
+            val byText = textViews.associateBy { it.text.toString() }
+            assertTrue(
+                "Próximo treino" !in byText && "Próximo treino, último há 6 dias" !in byText,
+                "Expected subtitle hidden at 2x fontScale for $size, found=${byText.keys}",
+            )
+            val titleView = byText["Treino B"]
+            val actionView = byText["Começar"]
+            assertTrue(titleView != null, "Missing title at $size, found=${byText.keys}")
+            assertTrue(actionView != null, "Missing action button at $size, found=${byText.keys}")
+
+            for ((label, tv) in listOf("title" to titleView, "action" to actionView)) {
+                val bounds = rectInContainer(container, tv)
+                assertTrue(
+                    bounds.top >= 0 && bounds.bottom <= container.height &&
+                        bounds.left >= 0 && bounds.right <= container.width,
+                    "$label clipped against container at $size: bounds=$bounds container=${container.width}x${container.height}",
+                )
+                val layout = tv.layout
+                if (layout != null && layout.lineCount > 0) {
+                    assertTrue(
+                        layout.getLineBottom(0) <= tv.height,
+                        "$label text height clipped vertically at $size: lineBottom=${layout.getLineBottom(0)} viewHeight=${tv.height}",
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun normalFont_keepsSubtitleInBothSizes() {
+        val model = WorkoutWidgetModel.Suggested("Treino B", exerciseCount = 6, lastDoneDay = today.minusDays(6))
+        for (size in listOf(smallSize, largeSize)) {
+            val (_, textViews) = renderWidgetAtScale(size = size, fontScale = 1.0f, model = model)
+            val texts = textViews.map { it.text.toString() }
+            assertTrue(
+                texts.any { it.startsWith("Próximo treino") },
+                "Expected subtitle kept at 1x fontScale for $size, found=$texts",
+            )
+            assertTrue("Treino B" in texts)
+            assertTrue("Começar" in texts)
+        }
     }
 
     @Test

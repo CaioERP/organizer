@@ -2,12 +2,16 @@ package com.personalorganizer.screenshots
 
 import com.personalorganizer.testing.CloseAfterUiRule
 import android.content.Context
+import android.content.res.Configuration
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1187,27 +1191,46 @@ class ReadmeScreenshots {
         capture("51-pagina-do-dia-com-treino")
     }
 
-    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun captureWorkoutWidget(name: String, mode: ThemeMode) {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val remoteViews = runBlocking {
-            GlanceRemoteViews().compose(
-                context = context,
-                size = DpSize(320.dp, 84.dp),
-            ) {
-                WidgetTheme(mode = mode) {
-                    WorkoutWidgetContent(
-                        model = WorkoutWidgetModel.Suggested(
-                            name = "Treino B: costas e bíceps",
-                            exerciseCount = 6,
-                            lastDoneDay = today.minusDays(6),
-                        ),
-                        today = today,
-                        startTime = null,
-                    )
-                }
-            }.remoteViews
+    private fun contextWithFontScale(fontScale: Float): Context {
+        val base = ApplicationProvider.getApplicationContext<Context>()
+        if (fontScale == 1f) return base
+        val config = Configuration(base.resources.configuration).apply {
+            this.fontScale = fontScale
         }
+        return base.createConfigurationContext(config).also { ctx ->
+            @Suppress("DEPRECATION")
+            ctx.resources.displayMetrics.scaledDensity =
+                ctx.resources.displayMetrics.density * fontScale
+        }
+    }
+
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    private fun composeWorkoutWidget(
+        context: Context,
+        size: DpSize,
+        mode: ThemeMode,
+    ) = runBlocking {
+        GlanceRemoteViews().compose(
+            context = context,
+            size = size,
+        ) {
+            WidgetTheme(mode = mode) {
+                WorkoutWidgetContent(
+                    model = WorkoutWidgetModel.Suggested(
+                        name = "Treino B: costas e bíceps",
+                        exerciseCount = 6,
+                        lastDoneDay = today.minusDays(6),
+                    ),
+                    today = today,
+                    startTime = null,
+                )
+            }
+        }.remoteViews
+    }
+
+    private fun captureWorkoutWidget(name: String, mode: ThemeMode) {
+        val context = contextWithFontScale(1f)
+        val remoteViews = composeWorkoutWidget(context, DpSize(320.dp, 84.dp), mode)
         show(mode) {
             Box(
                 modifier = Modifier
@@ -1238,6 +1261,45 @@ class ReadmeScreenshots {
     @Test
     fun capture53_widgetTreinoEscuro() {
         captureWorkoutWidget("53-widget-treino-escuro", ThemeMode.DARK)
+    }
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun capture54_widgetTreinoFonteGrande() {
+        val scaledContext = contextWithFontScale(2.0f)
+        val largeRemoteViews = composeWorkoutWidget(scaledContext, DpSize(320.dp, 84.dp), ThemeMode.LIGHT)
+        val smallRemoteViews = composeWorkoutWidget(scaledContext, DpSize(250.dp, 64.dp), ThemeMode.LIGHT)
+        show(ThemeMode.LIGHT) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(Space.l),
+                verticalArrangement = Arrangement.spacedBy(Space.l),
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        FrameLayout(ctx).apply {
+                            addView(largeRemoteViews.apply(scaledContext, this))
+                        }
+                    },
+                    modifier = Modifier
+                        .width(320.dp)
+                        .height(84.dp),
+                )
+                AndroidView(
+                    factory = { ctx ->
+                        FrameLayout(ctx).apply {
+                            addView(smallRemoteViews.apply(scaledContext, this))
+                        }
+                    },
+                    modifier = Modifier
+                        .width(250.dp)
+                        .height(64.dp),
+                )
+            }
+        }
+        capture("54-widget-treino-fonte-grande")
     }
 
     private companion object {

@@ -2,6 +2,7 @@ package com.personalorganizer.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,6 +45,28 @@ import java.time.LocalDate
 import java.time.LocalTime
 
 private val SMALL_WIDTH_THRESHOLD = 300.dp
+private val NORMAL_VERTICAL_PADDING = 12.dp
+private val COMPACT_VERTICAL_PADDING = Space.s
+private const val LINE_HEIGHT_FACTOR = 1.35f
+private const val SUBTITLE_SIZE_SP = 12f
+private const val TITLE_SIZE_SP = 17f
+private const val ACTION_SIZE_SP = 13f
+
+internal fun subtitleFitsVertically(size: DpSize, fontScale: Float): Boolean {
+    val availableDp = (size.height - NORMAL_VERTICAL_PADDING * 2).value
+    val twoLinesDp = (SUBTITLE_SIZE_SP + TITLE_SIZE_SP) * fontScale * LINE_HEIGHT_FACTOR
+    return twoLinesDp <= availableDp
+}
+
+private fun buttonVerticalPadding(size: DpSize, containerVerticalPadding: Dp, fontScale: Float): Dp {
+    val availableDp = (size.height - containerVerticalPadding * 2).value
+    val textHeightDp = ACTION_SIZE_SP * fontScale * 1.65f
+    return when {
+        textHeightDp + Space.s.value * 2 <= availableDp -> Space.s
+        textHeightDp + Space.xs.value * 2 <= availableDp -> Space.xs
+        else -> 2.dp
+    }
+}
 
 class WorkoutWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(
@@ -124,9 +147,14 @@ fun WorkoutWidgetContent(
     }
 
     val workoutIntent = AppDeepLink.toIntent(context, AppDeepLink.Workout())
+    val size = LocalSize.current
+    val fontScale = context.resources.configuration.fontScale
+    val showSubtitle = subtitleFitsVertically(size, fontScale)
+    val containerVerticalPadding = if (showSubtitle) NORMAL_VERTICAL_PADDING else COMPACT_VERTICAL_PADDING
+    val actionVerticalPadding = buttonVerticalPadding(size, containerVerticalPadding, fontScale)
 
     Row(
-        modifier = widgetContainerModifier().clickable(actionStartActivity(workoutIntent)),
+        modifier = widgetContainerModifier(containerVerticalPadding).clickable(actionStartActivity(workoutIntent)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
@@ -137,11 +165,13 @@ fun WorkoutWidgetContent(
         )
         Spacer(modifier = GlanceModifier.width(10.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
-            Text(
-                text = subtitle,
-                style = TextStyle(color = colors.soft, fontSize = 12.sp),
-                maxLines = 1,
-            )
+            if (showSubtitle) {
+                Text(
+                    text = subtitle,
+                    style = TextStyle(color = colors.soft, fontSize = 12.sp),
+                    maxLines = 1,
+                )
+            }
             Text(
                 text = title,
                 style = TextStyle(
@@ -157,7 +187,7 @@ fun WorkoutWidgetContent(
             modifier = GlanceModifier
                 .background(colors.action)
                 .cornerRadius(WidgetInnerRadius)
-                .padding(horizontal = Space.m, vertical = Space.s),
+                .padding(horizontal = Space.m, vertical = actionVerticalPadding),
             contentAlignment = Alignment.Center,
         ) {
             Text(

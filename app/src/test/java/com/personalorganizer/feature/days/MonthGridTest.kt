@@ -1,6 +1,8 @@
 package com.personalorganizer.feature.days
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -9,7 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -20,6 +22,7 @@ import com.personalorganizer.data.repo.CalendarDay
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.ui.theme.OrganizerTheme
 import com.personalorganizer.ui.theme.Palette
+import com.personalorganizer.ui.theme.Space
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -307,8 +310,8 @@ class MonthGridTest {
             val date = month.atDay(d)
             CalendarDay(
                 date = date,
-                moodLevel = null,
-                checkInDone = false,
+                moodLevel = if (date == today) 4 else null,
+                checkInDone = date == today,
                 allHabitsDone = date == today,
                 paused = false,
                 hasMarkers = date == today,
@@ -325,15 +328,23 @@ class MonthGridTest {
                         days = days,
                         today = today,
                         onDayClick = {},
+                        modifier = Modifier.padding(horizontal = Space.screen),
                     )
                 }
             }
         }
 
-        val cellBounds = composeRule.onNodeWithTag("day_cell_28", useUnmergedTree = true).getBoundsInRoot()
-        val numberBounds = composeRule.onNodeWithTag("day_number_28", useUnmergedTree = true).getBoundsInRoot()
-        val indicatorsBounds = composeRule.onNodeWithTag("day_indicators_28", useUnmergedTree = true).getBoundsInRoot()
+        val cellBounds = composeRule.onNodeWithTag("day_cell_28", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val numberBounds = composeRule.onNodeWithTag("day_number_28", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val indicatorsBounds = composeRule.onNodeWithTag("day_indicators_28", useUnmergedTree = true).getUnclippedBoundsInRoot()
 
+        assertTrue(
+            numberBounds.left >= cellBounds.left &&
+                numberBounds.right <= cellBounds.right &&
+                numberBounds.top >= cellBounds.top &&
+                numberBounds.bottom <= cellBounds.bottom,
+            "Number exceeds cell bounds at 360dp/2x: number=$numberBounds, cell=$cellBounds",
+        )
         assertTrue(
             indicatorsBounds.left >= cellBounds.left && indicatorsBounds.right <= cellBounds.right,
             "Indicators exceed cell horizontally: indicators=$indicatorsBounds, cell=$cellBounds",

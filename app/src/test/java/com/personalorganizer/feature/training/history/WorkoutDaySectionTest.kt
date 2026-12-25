@@ -2,8 +2,11 @@ package com.personalorganizer.feature.training.history
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -129,29 +132,43 @@ class WorkoutDaySectionTest {
 
     @Test
     fun daySection_without_isAbsent() {
+        val controlDay = today.minusDays(2)
         val day = LocalDate.of(2026, 12, 18)
+        runBlocking {
+            insertSession(controlDay, "Treino controle", 9, 0, 30 * 60L)
+        }
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
-                WorkoutDaySection(day = day, container = container, onOpenSession = {})
+                Column {
+                    WorkoutDaySection(day = controlDay, container = container, onOpenSession = {})
+                    WorkoutDaySection(day = day, container = container, onOpenSession = {})
+                }
             }
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Treinos").assertDoesNotExist()
+        composeRule.waitForText("Treino controle")
+        composeRule.onNodeWithText("Treino controle").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Treinos").assertCountEquals(1)
     }
 
     @Test
     fun daySection_futureDay_isAbsent() {
+        val controlDay = today.minusDays(2)
         val future = today.plusDays(3)
         runBlocking {
+            insertSession(controlDay, "Treino controle", 9, 0, 30 * 60L)
             insertSession(future, "Treino futuro", 10, 0, 45 * 60L)
         }
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
-                WorkoutDaySection(day = future, container = container, onOpenSession = {})
+                Column {
+                    WorkoutDaySection(day = controlDay, container = container, onOpenSession = {})
+                    WorkoutDaySection(day = future, container = container, onOpenSession = {})
+                }
             }
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Treinos").assertDoesNotExist()
+        composeRule.waitForText("Treino controle")
+        composeRule.onNodeWithText("Treino controle").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Treinos").assertCountEquals(1)
         composeRule.onNodeWithText("Treino futuro").assertDoesNotExist()
     }
 }
