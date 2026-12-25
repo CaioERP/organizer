@@ -463,9 +463,16 @@ class WorkoutBuilderScreenTest {
             composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Supino reto"))
             composeRule.onNodeWithContentDescription("Mais opções para Supino reto").performClick()
             composeRule.onNodeWithText("Mover para baixo").performClick()
-            composeRule.waitUntil(5_000) {
-                composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isEmpty()
+            composeRule.mainClock.autoAdvance = false
+            // Bem antes dos 5 s do Desfazer: só some assim se a gravação da outra ação o esconder.
+            // O relógio fica parado (no máximo ~1 s virtual); a gravação no banco corre em tempo real.
+            repeat(60) {
+                if (composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isEmpty()) return@repeat
+                Thread.sleep(30)
+                composeRule.mainClock.advanceTimeByFrame()
             }
+            composeRule.onAllNodesWithText("Desfazer").assertCountEquals(0)
+            composeRule.mainClock.autoAdvance = true
             composeRule.onNodeWithText("Exercício tirado do treino").assertDoesNotExist()
 
             // 2. Remover Voador -> abre Desfazer -> juntar em bi-set fecha o Desfazer.
@@ -478,9 +485,16 @@ class WorkoutBuilderScreenTest {
             composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Crucifixo"))
             composeRule.onNodeWithContentDescription("Mais opções para Crucifixo").performClick()
             composeRule.onNodeWithText("Juntar com o próximo").performClick()
-            composeRule.waitUntil(5_000) {
-                composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isEmpty()
+            composeRule.mainClock.autoAdvance = false
+            // Bem antes dos 5 s do Desfazer: só some assim se a gravação da outra ação o esconder.
+            // O relógio fica parado (no máximo ~1 s virtual); a gravação no banco corre em tempo real.
+            repeat(60) {
+                if (composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isEmpty()) return@repeat
+                Thread.sleep(30)
+                composeRule.mainClock.advanceTimeByFrame()
             }
+            composeRule.onAllNodesWithText("Desfazer").assertCountEquals(0)
+            composeRule.mainClock.autoAdvance = true
             composeRule.onNodeWithText("Exercício tirado do treino").assertDoesNotExist()
         } finally {
             scope.cancel()

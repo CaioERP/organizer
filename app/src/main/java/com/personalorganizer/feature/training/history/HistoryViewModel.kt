@@ -112,10 +112,11 @@ class HistoryViewModel(
         exportMessage.value = null
         viewModelScope.launch {
             var opened = false
+            var written = false
             suspend fun cleanupIncompleteDocument() {
                 try {
                     withContext(NonCancellable + io) {
-                        if (opened || documentSize() == 0L) {
+                        if (!written && (opened || documentSize() == 0L)) {
                             deleteDocument()
                         }
                     }
@@ -128,6 +129,8 @@ class HistoryViewModel(
                     val out = open() ?: throw IOException("sem destino")
                     opened = true
                     out.use { stream -> writeWorkoutCsv(rows.asSequence(), stream) }
+                    // Escrito e fechado por inteiro: um cancelamento depois daqui não apaga o arquivo.
+                    written = true
                 }
                 HistoryExportMessage.Done
             } catch (e: CancellationException) {

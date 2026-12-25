@@ -673,6 +673,19 @@ class HistoryExportTest {
 
     @Test
     fun export_cancelledMidWrite_deletesIncompleteFile() {
+        val file = cancelExport(blockInClose = false)
+        assertFalse(file.exists(), "Arquivo incompleto deveria ser apagado ao cancelar a exportação")
+    }
+
+    @Test
+    fun export_cancelledAfterFullyWritten_keepsFile() {
+        val file = cancelExport(blockInClose = true)
+        assertTrue(file.exists(), "Arquivo escrito e fechado por inteiro não pode ser apagado")
+        assertTrue(file.length() > 0)
+    }
+
+    /** Cancela a exportação travada na gravação ou no fechamento do arquivo e devolve o documento. */
+    private fun cancelExport(blockInClose: Boolean): java.io.File {
         runBlocking { finishWorkout(workoutName = "Treino A", exerciseId = own("Supino")) }
         val (uri, file) = provider.prepareDocument("cancelado.csv")
         val writeStarted = CountDownLatch(1)
@@ -690,12 +703,20 @@ class HistoryExportTest {
                 override fun write(b: ByteArray, off: Int, len: Int) {
                     backing.write(b, off, len)
                     backing.flush()
-                    writeStarted.countDown()
-                    allowFinish.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    if (!blockInClose) {
+                        writeStarted.countDown()
+                        allowFinish.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        // A gravação interrompida pelo cancelamento não chega ao fim.
+                        throw kotlinx.coroutines.CancellationException("cancelado")
+                    }
                 }
 
                 override fun close() {
                     backing.close()
+                    if (blockInClose) {
+                        writeStarted.countDown()
+                        allowFinish.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    }
                 }
             },
         )
@@ -727,8 +748,10 @@ class HistoryExportTest {
             store.clear()
         }
         allowFinish.countDown()
-        composeRule.waitUntilIdle(timeoutMillis = 3_000) { !file.exists() }
-        assertFalse(file.exists(), "Arquivo incompleto deveria ser apagado ao cancelar a exportação")
+        // Deixa a limpeza do cancelamento terminar antes de olhar o arquivo.
+        composeRule.waitUntilIdle(timeoutMillis = 3_000) { !file.exists() || blockInClose }
+        if (blockInClose) Thread.sleep(500)
+        return file
     }
 }
 

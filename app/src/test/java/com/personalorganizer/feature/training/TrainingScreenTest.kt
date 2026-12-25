@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -923,10 +924,17 @@ class TrainingScreenTest {
             composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Treino B"))
             composeRule.onNodeWithContentDescription("Mais opções para Treino B").performClick()
             composeRule.onNodeWithText("Mover para baixo").performClick()
+            composeRule.mainClock.autoAdvance = false
 
-            composeRule.waitUntil(5_000) {
-                composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isEmpty()
+            // Bem antes dos 5 s do Desfazer: só some assim se a gravação da outra ação o esconder.
+            // O relógio fica parado (no máximo ~1 s virtual); a gravação no banco corre em tempo real.
+            repeat(60) {
+                if (composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isEmpty()) return@repeat
+                Thread.sleep(30)
+                composeRule.mainClock.advanceTimeByFrame()
             }
+            composeRule.onAllNodesWithText("Desfazer").assertCountEquals(0)
+            composeRule.mainClock.autoAdvance = true
             composeRule.onNodeWithText("Treino apagado. O histórico continua guardado.").assertDoesNotExist()
         } finally {
             scope.cancel()
