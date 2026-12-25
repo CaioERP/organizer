@@ -340,7 +340,7 @@ class SessionViewModel(
     }
 
     fun stopTimedSet(setId: Long) {
-        if (justChangedOpenSet() || isTimedSetEnding(setId)) return
+        if (justChangedOpenSet()) return
         lastOpenChangeAt = elapsedRealtime()
         write(WriteKey(setId, WriteKind.TIMED), FlushScope.ALL) {
             val open = state.value.openSetId

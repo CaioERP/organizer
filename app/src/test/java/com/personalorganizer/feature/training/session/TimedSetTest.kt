@@ -472,4 +472,98 @@ class TimedSetTest {
         composeRule.onAllNodesWithText("Começar 30 s").assertCountEquals(0)
         assertIs<TimerState.Ended>(fixture.container.restTimer.state.value)
     }
+
+    private fun failUpdates() = fixture.db.openHelper.writableDatabase
+        .execSQL("CREATE TRIGGER fail_sets BEFORE UPDATE ON workout_sets BEGIN SELECT RAISE(ABORT, 'x'); END")
+
+    private fun stopFailingUpdates() = fixture.db.openHelper.writableDatabase
+        .execSQL("DROP TRIGGER fail_sets")
+
+    @Test
+    fun timed_naturalEndFails_stopAfterWindowRecordsTotalAndStartsRest() {
+        val id = startPlank(targetSeconds = 30, sets = 2, restSeconds = 45)
+        show(id)
+
+        composeRule.onNodeWithText("Começar 30 s").performScrollTo().performClick()
+        composeRule.waitForText("Parar")
+        val run = fixture.container.restTimer.state.value.currentRun!!
+
+        failUpdates()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
+        try {
+            runBlocking { fixture.container.workoutRunner.onDeadline(run.token, fromBackup = false) }
+        } catch (_: Exception) {
+        }
+        composeRule.waitForIdle()
+        assertIs<TimerState.Ended>(fixture.container.restTimer.state.value)
+        assertNull(saved(id)[0].confirmedAt)
+
+        stopFailingUpdates()
+        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
+        composeRule.onNodeWithText("Parar").performScrollTo().performClick()
+
+        composeRule.waitForText("Série 2 de 2")
+        composeRule.waitForText("Pular")
+        assertEquals(30, saved(id)[0].values.seconds)
+        assertNotNull(saved(id)[0].confirmedAt)
+        val rest = assertIs<TimerState.Running>(fixture.container.restTimer.state.value).run
+        assertEquals(TimerKind.REST, rest.kind)
+        assertEquals(45, rest.totalSeconds)
+    }
+
+    @Test
+    fun timed_naturalEndFails_stopFailsThenRetrySaves() {
+        val id = startPlank(targetSeconds = 30, sets = 2, restSeconds = 45)
+        show(id)
+
+        composeRule.onNodeWithText("Começar 30 s").performScrollTo().performClick()
+        composeRule.waitForText("Parar")
+        val run = fixture.container.restTimer.state.value.currentRun!!
+
+        failUpdates()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
+        try {
+            runBlocking { fixture.container.workoutRunner.onDeadline(run.token, fromBackup = false) }
+        } catch (_: Exception) {
+        }
+        composeRule.waitForIdle()
+
+        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
+        composeRule.onNodeWithText("Parar").performScrollTo().performClick()
+        composeRule.waitForText("Não foi possível salvar")
+        composeRule.onNodeWithText("Tentar de novo").assertIsDisplayed()
+
+        stopFailingUpdates()
+        composeRule.onNodeWithText("Tentar de novo").performClick()
+
+        composeRule.waitForText("Série 2 de 2")
+        composeRule.waitForText("Pular")
+        assertEquals(30, saved(id)[0].values.seconds)
+        assertNotNull(saved(id)[0].confirmedAt)
+        val rest = assertIs<TimerState.Running>(fixture.container.restTimer.state.value).run
+        assertEquals(TimerKind.REST, rest.kind)
+    }
+
+    @Test
+    fun timed_stopAfterNaturalEndAlreadyRecorded_keepsSetAndRest() {
+        val id = startPlank(targetSeconds = 30, sets = 2, restSeconds = 45)
+        show(id)
+
+        composeRule.onNodeWithText("Começar 30 s").performScrollTo().performClick()
+        composeRule.waitForText("Parar")
+        val run = fixture.container.restTimer.state.value.currentRun!!
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
+        runBlocking { fixture.container.workoutRunner.onDeadline(run.token, fromBackup = false) }
+        composeRule.waitForText("Série 2 de 2")
+        val recordedSet = saved(id)[0]
+        val recordedRest = assertIs<TimerState.Running>(fixture.container.restTimer.state.value).run
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        runBlocking { fixture.container.workoutRunner.stopTimedSet(recordedSet.id) }
+        composeRule.waitForIdle()
+
+        assertEquals(recordedSet, saved(id)[0])
+        assertEquals(recordedRest, assertIs<TimerState.Running>(fixture.container.restTimer.state.value).run)
+    }
 }
