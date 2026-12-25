@@ -16,18 +16,25 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.personalorganizer.data.repo.CalendarDay
 import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.OrganizerTheme
 import com.personalorganizer.ui.theme.Palette
 import com.personalorganizer.ui.theme.Space
+import kotlin.math.abs
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.test.assertEquals
@@ -302,6 +309,7 @@ class MonthGridTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w360dp-h740dp-xhdpi")
     fun cell_threeIndicatorsAt360dp_doNotOverlapNumber() {
         val month = YearMonth.of(2026, 12)
@@ -319,9 +327,17 @@ class MonthGridTest {
                 hasWorkout = date == today,
             )
         }
+        lateinit var baseDensity: Density
+        lateinit var measurer15x: TextMeasurer
+        lateinit var measurer20x: TextMeasurer
         composeRule.setContent {
             val base = LocalDensity.current
+            baseDensity = base
+            CompositionLocalProvider(LocalDensity provides Density(base.density, 1.5f)) {
+                measurer15x = rememberTextMeasurer()
+            }
             CompositionLocalProvider(LocalDensity provides Density(base.density, 2f)) {
+                measurer20x = rememberTextMeasurer()
                 OrganizerTheme(ThemeMode.LIGHT) {
                     MonthGrid(
                         month = month,
@@ -337,6 +353,36 @@ class MonthGridTest {
         val cellBounds = composeRule.onNodeWithTag("day_cell_28", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val numberBounds = composeRule.onNodeWithTag("day_number_28", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val indicatorsBounds = composeRule.onNodeWithTag("day_indicators_28", useUnmergedTree = true).getUnclippedBoundsInRoot()
+
+        val style = OrganizerTextStyles.numeric.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        val layout15x = measurer15x.measure("28", style = style, softWrap = false, maxLines = 1)
+        val layout20x = measurer20x.measure("28", style = style, softWrap = false, maxLines = 1)
+        val renderedTextHeightDp = (numberBounds.bottom - numberBounds.top) - 2.dp
+        val usableNumberWidthDp = (numberBounds.right - numberBounds.left) - Space.xs * 2
+        val naturalHeight15xDp = with(baseDensity) { layout15x.size.height.toDp() }
+        val naturalHeight20xDp = with(baseDensity) { layout20x.size.height.toDp() }
+        val naturalWidth15xDp = with(baseDensity) { layout15x.size.width.toDp() }
+        val naturalWidth20xDp = with(baseDensity) { layout20x.size.width.toDp() }
+        val activeNaturalWidthDp = if (
+            abs(renderedTextHeightDp.value - naturalHeight20xDp.value) <
+            abs(renderedTextHeightDp.value - naturalHeight15xDp.value)
+        ) {
+            naturalWidth20xDp
+        } else {
+            naturalWidth15xDp
+        }
+        assertTrue(
+            usableNumberWidthDp >= activeNaturalWidthDp - 0.5.dp,
+            "Day number clipped horizontally: usable=$usableNumberWidthDp, natural=$activeNaturalWidthDp " +
+                "(renderedHeight=$renderedTextHeightDp, h15=$naturalHeight15xDp, h20=$naturalHeight20xDp)",
+        )
+
+        val indicatorsWidthDp = indicatorsBounds.right - indicatorsBounds.left
+        val indicatorsHeightDp = indicatorsBounds.bottom - indicatorsBounds.top
+        assertTrue(
+            indicatorsWidthDp >= 25.dp - 0.5.dp && indicatorsHeightDp >= 6.dp - 0.5.dp,
+            "Indicators shrunk below expected size (25dp x 6dp): width=$indicatorsWidthDp, height=$indicatorsHeightDp",
+        )
 
         assertTrue(
             numberBounds.left >= cellBounds.left &&

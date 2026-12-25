@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -28,6 +29,8 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -105,6 +108,13 @@ class WorkoutWidget : GlanceAppWidget() {
 
 private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
+private data class WorkoutWidgetTexts(
+    val displaySubtitle: String,
+    val fullSubtitle: String,
+    val title: String,
+    val actionLabel: String,
+)
+
 @Composable
 fun WorkoutWidgetContent(
     model: WorkoutWidgetModel,
@@ -119,31 +129,30 @@ fun WorkoutWidgetContent(
 
     val colors = WidgetColors.current
     val small = LocalSize.current.width < SMALL_WIDTH_THRESHOLD
-    val (subtitle, title, actionLabel) = when (model) {
-        WorkoutWidgetModel.NeedsOnboarding -> Triple("", "", "")
+    val texts = when (model) {
+        WorkoutWidgetModel.NeedsOnboarding -> WorkoutWidgetTexts("", "", "", "")
         is WorkoutWidgetModel.Running -> {
-            val sub = if (small) {
-                context.getString(R.string.widget_workout_running_short)
-            } else {
-                val time = startTime?.let(::formatClockHHmm).orEmpty()
+            val time = startTime?.let(::formatClockHHmm).orEmpty()
+            val fullSub = if (time.isNotEmpty()) {
                 context.getString(R.string.widget_workout_running_full, time)
+            } else {
+                context.getString(R.string.widget_workout_running_short)
             }
-            Triple(sub, model.name, context.getString(R.string.widget_workout_continue))
+            val displaySub = if (small) context.getString(R.string.widget_workout_running_short) else fullSub
+            WorkoutWidgetTexts(displaySub, fullSub, model.name, context.getString(R.string.widget_workout_continue))
         }
         is WorkoutWidgetModel.Suggested -> {
-            val sub = if (small) {
-                context.getString(R.string.widget_workout_next_short)
-            } else {
-                val last = lastDoneText(context.resources, model.lastDoneDay, today)
-                context.getString(R.string.widget_workout_next_full, last)
-            }
-            Triple(sub, model.name, context.getString(R.string.widget_workout_start))
+            val last = lastDoneText(context.resources, model.lastDoneDay, today)
+            val fullSub = context.getString(R.string.widget_workout_next_full, last)
+            val displaySub = if (small) context.getString(R.string.widget_workout_next_short) else fullSub
+            WorkoutWidgetTexts(displaySub, fullSub, model.name, context.getString(R.string.widget_workout_start))
         }
-        WorkoutWidgetModel.Empty -> Triple(
-            context.getString(R.string.widget_workout_empty_title),
-            context.getString(R.string.widget_workout_empty_subtitle),
-            context.getString(R.string.widget_workout_open),
-        )
+        WorkoutWidgetModel.Empty -> {
+            val emptyTitle = context.getString(R.string.widget_workout_empty_title)
+            val emptySubtitle = context.getString(R.string.widget_workout_empty_subtitle)
+            val open = context.getString(R.string.widget_workout_open)
+            WorkoutWidgetTexts(emptyTitle, emptyTitle, emptySubtitle, open)
+        }
     }
 
     val workoutIntent = AppDeepLink.toIntent(context, AppDeepLink.Workout())
@@ -153,52 +162,98 @@ fun WorkoutWidgetContent(
     val containerVerticalPadding = if (showSubtitle) NORMAL_VERTICAL_PADDING else COMPACT_VERTICAL_PADDING
     val actionVerticalPadding = buttonVerticalPadding(size, containerVerticalPadding, fontScale)
 
-    Row(
-        modifier = widgetContainerModifier(containerVerticalPadding).clickable(actionStartActivity(workoutIntent)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Image(
-            provider = ImageProvider(R.drawable.ic_widget_workout),
-            contentDescription = null,
-            modifier = GlanceModifier.size(20.dp),
-            colorFilter = ColorFilter.tint(colors.action),
-        )
-        Spacer(modifier = GlanceModifier.width(10.dp))
-        Column(modifier = GlanceModifier.defaultWeight()) {
-            if (showSubtitle) {
+    if (showSubtitle) {
+        Row(
+            modifier = widgetContainerModifier(containerVerticalPadding).clickable(actionStartActivity(workoutIntent)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WorkoutIcon(colors)
+            Spacer(modifier = GlanceModifier.width(10.dp))
+            Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
-                    text = subtitle,
+                    text = texts.displaySubtitle,
                     style = TextStyle(color = colors.soft, fontSize = 12.sp),
                     maxLines = 1,
                 )
+                WorkoutTitle(texts.title, colors)
             }
-            Text(
-                text = title,
-                style = TextStyle(
-                    color = colors.ink,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                maxLines = 1,
-            )
+            Spacer(modifier = GlanceModifier.width(12.dp))
+            WorkoutActionButton(texts.actionLabel, colors, actionVerticalPadding)
         }
-        Spacer(modifier = GlanceModifier.width(12.dp))
-        Box(
-            modifier = GlanceModifier
-                .background(colors.action)
-                .cornerRadius(WidgetInnerRadius)
-                .padding(horizontal = Space.m, vertical = actionVerticalPadding),
-            contentAlignment = Alignment.Center,
+    } else {
+        val titleSize = if (model == WorkoutWidgetModel.Empty) 12.sp else 17.sp
+        val fullDescription = listOf(texts.title, texts.fullSubtitle, texts.actionLabel)
+            .filter { it.isNotBlank() }
+            .joinToString(", ")
+        Row(
+            modifier = widgetContainerModifier(containerVerticalPadding)
+                .clickable(actionStartActivity(workoutIntent))
+                .semantics { contentDescription = fullDescription },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = actionLabel,
-                style = TextStyle(
-                    color = colors.onAction,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                maxLines = 1,
-            )
+            if (small) {
+                WorkoutIcon(colors)
+                Spacer(modifier = GlanceModifier.width(10.dp))
+                WorkoutTitle(texts.title, colors, GlanceModifier.defaultWeight(), fontSize = titleSize)
+            } else {
+                WorkoutTitle(texts.title, colors, GlanceModifier.defaultWeight(), fontSize = titleSize)
+                Spacer(modifier = GlanceModifier.width(12.dp))
+                WorkoutActionButton(texts.actionLabel, colors, actionVerticalPadding)
+            }
         }
+    }
+}
+
+@Composable
+private fun WorkoutIcon(colors: WidgetColorPalette) {
+    Image(
+        provider = ImageProvider(R.drawable.ic_widget_workout),
+        contentDescription = null,
+        modifier = GlanceModifier.size(20.dp),
+        colorFilter = ColorFilter.tint(colors.action),
+    )
+}
+
+@Composable
+private fun WorkoutTitle(
+    title: String,
+    colors: WidgetColorPalette,
+    modifier: GlanceModifier = GlanceModifier,
+    fontSize: TextUnit = 17.sp,
+) {
+    Text(
+        text = title,
+        style = TextStyle(
+            color = colors.ink,
+            fontSize = fontSize,
+            fontWeight = FontWeight.Bold,
+        ),
+        maxLines = 1,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun WorkoutActionButton(
+    actionLabel: String,
+    colors: WidgetColorPalette,
+    verticalPadding: Dp,
+) {
+    Box(
+        modifier = GlanceModifier
+            .background(colors.action)
+            .cornerRadius(WidgetInnerRadius)
+            .padding(horizontal = Space.m, vertical = verticalPadding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = actionLabel,
+            style = TextStyle(
+                color = colors.onAction,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+            maxLines = 1,
+        )
     }
 }

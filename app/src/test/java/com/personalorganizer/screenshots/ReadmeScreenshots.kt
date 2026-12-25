@@ -1230,6 +1230,7 @@ class ReadmeScreenshots {
         context: Context,
         size: DpSize,
         mode: ThemeMode,
+        workoutName: String = "Treino B: costas e bíceps",
     ) = runBlocking {
         GlanceRemoteViews().compose(
             context = context,
@@ -1238,7 +1239,7 @@ class ReadmeScreenshots {
             WidgetTheme(mode = mode) {
                 WorkoutWidgetContent(
                     model = WorkoutWidgetModel.Suggested(
-                        name = "Treino B: costas e bíceps",
+                        name = workoutName,
                         exerciseCount = 6,
                         lastDoneDay = today.minusDays(6),
                     ),
@@ -1288,8 +1289,12 @@ class ReadmeScreenshots {
     @Config(fontScale = 2.0f)
     fun capture54_widgetTreinoFonteGrande() {
         val scaledContext = contextWithFontScale(2.0f)
-        val largeRemoteViews = composeWorkoutWidget(scaledContext, DpSize(320.dp, 84.dp), ThemeMode.LIGHT)
-        val smallRemoteViews = composeWorkoutWidget(scaledContext, DpSize(250.dp, 64.dp), ThemeMode.LIGHT)
+        val previews = listOf(
+            composeWorkoutWidget(scaledContext, DpSize(320.dp, 84.dp), ThemeMode.LIGHT, "Treino B") to DpSize(320.dp, 84.dp),
+            composeWorkoutWidget(scaledContext, DpSize(250.dp, 64.dp), ThemeMode.LIGHT, "Treino B") to DpSize(250.dp, 64.dp),
+            composeWorkoutWidget(scaledContext, DpSize(320.dp, 84.dp), ThemeMode.LIGHT, "Treino B: costas e bíceps") to DpSize(320.dp, 84.dp),
+            composeWorkoutWidget(scaledContext, DpSize(250.dp, 64.dp), ThemeMode.LIGHT, "Treino B: costas e bíceps") to DpSize(250.dp, 64.dp),
+        )
         show(ThemeMode.LIGHT) {
             Column(
                 modifier = Modifier
@@ -1298,26 +1303,18 @@ class ReadmeScreenshots {
                     .padding(Space.l),
                 verticalArrangement = Arrangement.spacedBy(Space.l),
             ) {
-                AndroidView(
-                    factory = { ctx ->
-                        FrameLayout(ctx).apply {
-                            addView(largeRemoteViews.apply(scaledContext, this))
-                        }
-                    },
-                    modifier = Modifier
-                        .width(320.dp)
-                        .height(84.dp),
-                )
-                AndroidView(
-                    factory = { ctx ->
-                        FrameLayout(ctx).apply {
-                            addView(smallRemoteViews.apply(scaledContext, this))
-                        }
-                    },
-                    modifier = Modifier
-                        .width(250.dp)
-                        .height(64.dp),
-                )
+                for ((remoteViews, size) in previews) {
+                    AndroidView(
+                        factory = { ctx ->
+                            FrameLayout(ctx).apply {
+                                addView(remoteViews.apply(scaledContext, this))
+                            }
+                        },
+                        modifier = Modifier
+                            .width(size.width)
+                            .height(size.height),
+                    )
+                }
             }
         }
         capture("54-widget-treino-fonte-grande")

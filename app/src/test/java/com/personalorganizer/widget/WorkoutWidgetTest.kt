@@ -19,6 +19,7 @@ import androidx.glance.appwidget.action.StartActivityIntentAction
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.GlanceNodeMatcher
 import androidx.glance.testing.unit.MappedNode
+import androidx.glance.testing.unit.assertHasContentDescriptionEqualTo
 import androidx.glance.testing.unit.hasClickAction
 import androidx.glance.testing.unit.hasText
 import androidx.room.Room
@@ -49,6 +50,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.Clock
 import java.time.LocalDate
@@ -301,37 +303,137 @@ class WorkoutWidgetTest {
         return rect
     }
 
+    private fun collectDescriptions(view: View): List<String> {
+        val out = mutableListOf<String>()
+        fun walk(v: View) {
+            v.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { out += it }
+            if (v is ViewGroup) {
+                for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+        }
+        walk(view)
+        return out
+    }
+
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(fontScale = 2.0f)
-    fun largeFont_hidesSubtitleAndFitsTitleAndButtonInBothSizes() {
-        val model = WorkoutWidgetModel.Suggested("Treino B", exerciseCount = 6, lastDoneDay = today.minusDays(6))
+    fun largeFont_allStatesAndSizes_keepTitleUnclippedAndAccessible() {
+        val cases = listOf(
+            Triple(
+                WorkoutWidgetModel.Suggested("Treino B", exerciseCount = 6, lastDoneDay = today.minusDays(6)),
+                null as LocalTime?,
+                Triple("Treino B", "Começar", "Treino B, Próximo treino, último há 6 dias, Começar"),
+            ),
+            Triple(
+                WorkoutWidgetModel.Running("Treino B", startedAt = 1L),
+                LocalTime.of(18, 40),
+                Triple("Treino B", "Continuar", "Treino B, Treino em andamento, desde 18:40, Continuar"),
+            ),
+            Triple(
+                WorkoutWidgetModel.Empty,
+                null,
+                Triple("Monte seu treino", "Abrir", "Monte seu treino, Treino, Abrir"),
+            ),
+        )
+        val scaledContext = contextWithFontScale(2.0f)
+        for ((model, startTime, expected) in cases) {
+            val (expectedTitle, expectedAction, expectedDesc) = expected
+            for (size in listOf(smallSize, largeSize)) {
+                runGlanceAppWidgetUnitTest {
+                    setContext(scaledContext)
+                    setAppWidgetSize(size)
+                    provideComposable {
+                        WorkoutWidgetContent(model = model, today = today, startTime = startTime)
+                    }
+                    onNode(hasClickAction()).assertHasContentDescriptionEqualTo(expectedDesc)
+                }
+
+                val (container, textViews) = renderWidgetAtScale(
+                    size = size,
+                    fontScale = 2.0f,
+                    model = model,
+                    startTime = startTime,
+                )
+                assertTrue(
+                    expectedDesc in collectDescriptions(container),
+                    "Missing full contentDescription '$expectedDesc' for $model at $size, found=${collectDescriptions(container)}",
+                )
+
+                val byText = textViews.associateBy { it.text.toString() }
+                assertTrue(
+                    byText.keys.none { it.startsWith("Próximo treino") || it.startsWith("Treino em andamento") || it == "Treino" },
+                    "Subtitle should be hidden at 2x for $model at $size, found=${byText.keys}",
+                )
+
+                val titleView = byText[expectedTitle]
+                assertTrue(titleView != null, "Missing title '$expectedTitle' for $model at $size, found=${byText.keys}")
+                val titleBounds = rectInContainer(container, titleView)
+                assertTrue(
+                    titleBounds.top >= 0 && titleBounds.bottom <= container.height &&
+                        titleBounds.left >= 0 && titleBounds.right <= container.width,
+                    "title clipped against container for $model at $size: bounds=$titleBounds container=${container.width}x${container.height}",
+                )
+                val titleLayout = titleView.layout
+                if (titleLayout != null && titleLayout.lineCount > 0) {
+                    assertTrue(
+                        titleLayout.getLineBottom(0) <= titleView.height,
+                        "title height clipped for $model at $size: lineBottom=${titleLayout.getLineBottom(0)} viewHeight=${titleView.height}",
+                    )
+                    assertEquals(
+                        0,
+                        titleLayout.getEllipsisCount(0),
+                        "title ellipsized for $model at $size: ellipsis=${titleLayout.getEllipsisCount(0)} width=${titleView.width}",
+                    )
+                }
+
+                val actionView = byText[expectedAction]
+                if (size == smallSize) {
+                    assertTrue(actionView == null, "Button '$expectedAction' should be removed in small size at 2x")
+                } else {
+                    assertTrue(actionView != null, "Missing action '$expectedAction' for $model at $size, found=${byText.keys}")
+                    val actionBounds = rectInContainer(container, actionView)
+                    assertTrue(
+                        actionBounds.top >= 0 && actionBounds.bottom <= container.height &&
+                            actionBounds.left >= 0 && actionBounds.right <= container.width,
+                        "action clipped against container for $model at $size: bounds=$actionBounds container=${container.width}x${container.height}",
+                    )
+                    val actionLayout = actionView.layout
+                    if (actionLayout != null && actionLayout.lineCount > 0) {
+                        assertTrue(
+                            actionLayout.getLineBottom(0) <= actionView.height,
+                            "action height clipped for $model at $size: lineBottom=${actionLayout.getLineBottom(0)} viewHeight=${actionView.height}",
+                        )
+                        assertEquals(
+                            0,
+                            actionLayout.getEllipsisCount(0),
+                            "action ellipsized for $model at $size",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(fontScale = 2.0f)
+    fun largeFont_longWorkoutName_keepsBoundsAndFullDescription() {
+        val longName = "Treino B: costas e bíceps"
+        val model = WorkoutWidgetModel.Suggested(longName, exerciseCount = 6, lastDoneDay = today.minusDays(6))
         for (size in listOf(smallSize, largeSize)) {
             val (container, textViews) = renderWidgetAtScale(size = size, fontScale = 2.0f, model = model)
             val byText = textViews.associateBy { it.text.toString() }
+            val titleView = byText[longName]
+            assertTrue(titleView != null, "Missing long title at $size")
+            val bounds = rectInContainer(container, titleView)
             assertTrue(
-                "Próximo treino" !in byText && "Próximo treino, último há 6 dias" !in byText,
-                "Expected subtitle hidden at 2x fontScale for $size, found=${byText.keys}",
+                bounds.top >= 0 && bounds.bottom <= container.height &&
+                    bounds.left >= 0 && bounds.right <= container.width,
+                "Long title bounds exceeded container at $size: bounds=$bounds",
             )
-            val titleView = byText["Treino B"]
-            val actionView = byText["Começar"]
-            assertTrue(titleView != null, "Missing title at $size, found=${byText.keys}")
-            assertTrue(actionView != null, "Missing action button at $size, found=${byText.keys}")
-
-            for ((label, tv) in listOf("title" to titleView, "action" to actionView)) {
-                val bounds = rectInContainer(container, tv)
-                assertTrue(
-                    bounds.top >= 0 && bounds.bottom <= container.height &&
-                        bounds.left >= 0 && bounds.right <= container.width,
-                    "$label clipped against container at $size: bounds=$bounds container=${container.width}x${container.height}",
-                )
-                val layout = tv.layout
-                if (layout != null && layout.lineCount > 0) {
-                    assertTrue(
-                        layout.getLineBottom(0) <= tv.height,
-                        "$label text height clipped vertically at $size: lineBottom=${layout.getLineBottom(0)} viewHeight=${tv.height}",
-                    )
-                }
-            }
+            val expectedDesc = "$longName, Próximo treino, último há 6 dias, Começar"
+            assertTrue(expectedDesc in collectDescriptions(container))
         }
     }
 
