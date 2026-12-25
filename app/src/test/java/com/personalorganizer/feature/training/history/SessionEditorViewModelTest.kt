@@ -512,4 +512,96 @@ class SessionEditorViewModelTest {
         vm.save {}
         assertEquals(EditorFocus.Date, vm.state.value.focus)
     }
+
+    @Test
+    fun editor_addExercises_calledTwiceWhileLoading_doesNotDuplicate() = runBlocking {
+        val bench = own("Supino")
+        val squat = own("Agachamento", muscle = MuscleGroup.QUADS)
+        val id = finishedSession(bench, SetValues(loadGrams = 40_000, reps = 10))
+        val gate = CompletableDeferred<Unit>()
+        var loadCalls = 0
+        val vm = newVm(id, loadExercise = { exerciseId ->
+            if (exerciseId == squat) {
+                loadCalls++
+                gate.await()
+            }
+            exercises.get(exerciseId)
+        })
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        var consumedFirst = 0
+        var consumedSecond = 0
+
+        vm.addExercises(listOf(squat)) { consumedFirst++ }
+        vm.addExercises(listOf(squat)) { consumedSecond++ }
+        gate.complete(Unit)
+
+        withTimeout(5_000) { vm.state.first { it.exercises.size == 2 } }
+        assertEquals(1, loadCalls)
+        assertEquals(2, vm.state.value.exercises.size)
+        assertEquals(1, consumedFirst + consumedSecond)
+    }
+
+    @Test
+    fun editor_saveDuringAddExercises_doesNotDropAddedExercise() = runBlocking {
+        val bench = own("Supino")
+        val squat = own("Agachamento", muscle = MuscleGroup.QUADS)
+        val id = finishedSession(bench, SetValues(loadGrams = 40_000, reps = 10))
+        val gate = CompletableDeferred<Unit>()
+        var saveCalls = 0
+        val vm = newVm(
+            id,
+            saveDraft = { draft ->
+                saveCalls++
+                history.save(draft)
+            },
+            loadExercise = { exerciseId ->
+                if (exerciseId == squat) gate.await()
+                exercises.get(exerciseId)
+            },
+        )
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+
+        vm.addExercises(listOf(squat)) {}
+        vm.save {}
+        assertEquals(0, saveCalls)
+
+        gate.complete(Unit)
+        withTimeout(5_000) { vm.state.first { it.exercises.size == 2 } }
+        val addedSetKey = vm.state.value.exercises.last().sets.first().key
+        vm.typeLoad(addedSetKey, "60")
+        vm.save {}
+        withTimeout(5_000) { vm.state.first { it.closed } }
+        assertEquals(1, saveCalls)
+        assertEquals(2, history.draftOf(id)!!.exercises.size)
+    }
+
+    @Test
+    fun editor_addExercises_failedIdsDoNotReenterAutomatically_onlyOnRetry() = runBlocking {
+        val bench = own("Supino")
+        val squat = own("Agachamento", muscle = MuscleGroup.QUADS)
+        val id = finishedSession(bench, SetValues(loadGrams = 40_000, reps = 10))
+        var fail = false
+        val vm = newVm(id, loadExercise = { exerciseId ->
+            if (fail) throw IllegalStateException("disk error")
+            exercises.get(exerciseId)
+        })
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        fail = true
+        var consumed = 0
+
+        vm.addExercises(listOf(squat)) { consumed++ }
+        withTimeout(5_000) { vm.state.first { it.addFailed } }
+        assertEquals(0, consumed)
+
+        fail = false
+        // Uma nova entrega automática dos mesmos ids (ex. ao girar a tela) não acrescenta sem "Tentar de novo".
+        vm.addExercises(listOf(squat)) { consumed++ }
+        assertEquals(1, vm.state.value.exercises.size)
+        assertEquals(0, consumed)
+
+        vm.retryAddExercises { consumed++ }
+        withTimeout(5_000) { vm.state.first { it.exercises.size == 2 } }
+        assertEquals(1, consumed)
+        assertEquals("Agachamento", vm.state.value.exercises.last().name)
+    }
 }

@@ -79,6 +79,7 @@ data class SessionEditorUiState(
     val closed: Boolean = false,
     val gone: Boolean = false,
     val saving: Boolean = false,
+    val adding: Boolean = false,
     val saveFailed: Boolean = false,
     val workoutName: String = "",
     val today: LocalDate = LocalDate.now(),
@@ -152,10 +153,20 @@ class SessionEditorViewModel(
     private val loadExercise: suspend (Long) -> Exercise? = exercises::get,
 ) : ViewModel() {
     private val handleKey = "session_editor_state_$sessionId"
+    private val failedAddKey = "session_editor_failed_add_$sessionId"
     private var persisted: PersistedEditorState? = null
     private var loadJob: Job? = null
+    private var addJob: Job? = null
+    private var addingIds: List<Long>? = null
+    private var failedAddIds: List<Long>? = savedStateHandle.get<LongArray>(failedAddKey)?.toList()
+    private var pendingOnAdded: (() -> Unit)? = null
 
-    private val mutableState = MutableStateFlow(SessionEditorUiState(today = logicalDay.today()))
+    private val mutableState = MutableStateFlow(
+        SessionEditorUiState(
+            today = logicalDay.today(),
+            addFailed = failedAddIds != null,
+        ),
+    )
     val state: StateFlow<SessionEditorUiState> = mutableState.asStateFlow()
 
     private val mutableSnapshotJson = MutableStateFlow<String?>(savedStateHandle.get<String>(handleKey))
@@ -240,6 +251,13 @@ class SessionEditorViewModel(
     }
 
     fun addFailureHandled() {
+        discardFailedAdd()
+    }
+
+    fun discardFailedAdd() {
+        failedAddIds = null
+        savedStateHandle[failedAddKey] = null
+        pendingOnAdded = null
         mutableState.update { it.copy(addFailed = false) }
     }
 
@@ -369,45 +387,85 @@ class SessionEditorViewModel(
 
     fun addExercises(exerciseIds: List<Long>, onAdded: () -> Unit = {}) {
         if (exerciseIds.isEmpty()) return
-        viewModelScope.launch {
-            val loadedExercises = try {
-                loadJob?.join()
-                if (persisted == null) throw IllegalStateException("editor not loaded")
-                exerciseIds.mapNotNull { loadExercise(it) }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                mutableState.update { it.copy(addFailed = true) }
-                return@launch
-            }
-            if (loadedExercises.isEmpty()) {
-                onAdded()
-                return@launch
-            }
-            mutateDraft { current, nextKey ->
-                var keyCounter = nextKey
-                val added = loadedExercises.map { ex ->
-                    PersistedExercise(
-                        key = "ex_${keyCounter++}",
-                        id = null,
-                        exerciseId = ex.id,
-                        name = ex.name,
-                        type = ex.type,
-                        loadStepGrams = ex.loadStepGrams,
-                        sets = listOf(defaultPersistedSet("set_${keyCounter++}", ex.type, warmup = false)),
-                    )
+        if (addJob?.isActive == true && addingIds == exerciseIds) {
+            pendingOnAdded = onAdded
+            return
+        }
+        if (mutableState.value.addFailed && failedAddIds == exerciseIds) {
+            pendingOnAdded = onAdded
+            return
+        }
+        startAddExercises(exerciseIds, onAdded)
+    }
+
+    fun retryAddExercises(onAdded: (() -> Unit)? = null) {
+        val ids = failedAddIds ?: return
+        if (addJob?.isActive == true) return
+        startAddExercises(ids, onAdded ?: pendingOnAdded ?: {})
+    }
+
+    private fun startAddExercises(exerciseIds: List<Long>, onAdded: () -> Unit) {
+        failedAddIds = null
+        savedStateHandle[failedAddKey] = null
+        addingIds = exerciseIds
+        pendingOnAdded = onAdded
+        mutableState.update { it.copy(adding = true, addFailed = false) }
+        addJob = viewModelScope.launch {
+            try {
+                val loadedExercises = try {
+                    loadJob?.join()
+                    if (persisted == null || mutableState.value.saving) {
+                        throw IllegalStateException("editor not loaded")
+                    }
+                    exerciseIds.mapNotNull { loadExercise(it) }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    failedAddIds = exerciseIds
+                    savedStateHandle[failedAddKey] = exerciseIds.toLongArray()
+                    mutableState.update { it.copy(adding = false, addFailed = true) }
+                    return@launch
                 }
-                current.copy(exercises = current.exercises + added) to keyCounter
+                if (mutableState.value.saving) {
+                    failedAddIds = exerciseIds
+                    savedStateHandle[failedAddKey] = exerciseIds.toLongArray()
+                    mutableState.update { it.copy(adding = false, addFailed = true) }
+                    return@launch
+                }
+                if (loadedExercises.isNotEmpty()) {
+                    mutateDraft { current, nextKey ->
+                        var keyCounter = nextKey
+                        val added = loadedExercises.map { ex ->
+                            PersistedExercise(
+                                key = "ex_${keyCounter++}",
+                                id = null,
+                                exerciseId = ex.id,
+                                name = ex.name,
+                                type = ex.type,
+                                loadStepGrams = ex.loadStepGrams,
+                                sets = listOf(defaultPersistedSet("set_${keyCounter++}", ex.type, warmup = false)),
+                            )
+                        }
+                        current.copy(exercises = current.exercises + added) to keyCounter
+                    }
+                }
+                mutableState.update { it.copy(adding = false, addFailed = false, noSetsError = false) }
+                val callback = pendingOnAdded
+                pendingOnAdded = null
+                addingIds = null
+                callback?.invoke()
+            } finally {
+                if (addingIds == exerciseIds) {
+                    addingIds = null
+                }
             }
-            mutableState.update { it.copy(noSetsError = false) }
-            onAdded()
         }
     }
 
     fun save(onSaved: () -> Unit) {
         val currentState = mutableState.value
         val active = persisted ?: return
-        if (!currentState.loaded || currentState.saving || currentState.closed) return
+        if (!currentState.loaded || currentState.saving || currentState.adding || currentState.closed) return
 
         val today = logicalDay.today()
         val draft = active.current

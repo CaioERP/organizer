@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -355,17 +357,27 @@ class HistoryScreenTest {
             doneWorkout("Treino A", instant(2026, 12, 24, 19, 10), instant(2026, 12, 24, 20, 2), bench, SetValues(loadGrams = 40_000, reps = 10))
         }
         var show by mutableStateOf(true)
+        val neverExpire = object : AccessibilityManager {
+            override fun calculateRecommendedTimeoutMillis(
+                originalTimeoutMillis: Long,
+                containsIcons: Boolean,
+                containsText: Boolean,
+                containsControls: Boolean,
+            ): Long = Long.MAX_VALUE
+        }
         composeRule.setContent {
-            OrganizerTheme(ThemeMode.LIGHT) {
-                if (show) {
-                    HistoryScreen(container = container, onBack = {}, onOpenSession = {}, deletedSessionId = id)
+            CompositionLocalProvider(LocalAccessibilityManager provides neverExpire) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    if (show) {
+                        HistoryScreen(container = container, onBack = {}, onOpenSession = {}, deletedSessionId = id)
+                    }
                 }
             }
         }
         composeRule.waitForText("Treino apagado")
         assertTrue(runBlocking { container.history.observeEntries().first() }.isNotEmpty())
 
-        // A tela sai de verdade (a composição é descartada); nenhum ON_STOP acontece aqui.
+        // A tela sai de verdade (a composição é descartada); o temporizador tem prazo infinito e não dispara.
         composeRule.runOnUiThread { show = false }
         composeRule.waitForIdle()
 
@@ -380,9 +392,19 @@ class HistoryScreenTest {
             val bench = own("Supino")
             doneWorkout("Treino A", instant(2026, 12, 24, 19, 10), instant(2026, 12, 24, 20, 2), bench, SetValues(loadGrams = 40_000, reps = 10))
         }
+        val neverExpire = object : AccessibilityManager {
+            override fun calculateRecommendedTimeoutMillis(
+                originalTimeoutMillis: Long,
+                containsIcons: Boolean,
+                containsText: Boolean,
+                containsControls: Boolean,
+            ): Long = Long.MAX_VALUE
+        }
         composeRule.setContent {
-            OrganizerTheme(ThemeMode.LIGHT) {
-                HistoryScreen(container = container, onBack = {}, onOpenSession = {}, deletedSessionId = id)
+            CompositionLocalProvider(LocalAccessibilityManager provides neverExpire) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    HistoryScreen(container = container, onBack = {}, onOpenSession = {}, deletedSessionId = id)
+                }
             }
         }
         composeRule.waitForText("Treino apagado")
