@@ -37,8 +37,8 @@ data class ProgressPhotoGroup(
 
 sealed interface ProgressPhotosNotice {
     data class PartialFailure(val count: Int) : ProgressPhotosNotice
-    data object QuotaExceeded : ProgressPhotosNotice
-    data object NoSpace : ProgressPhotosNotice
+    data class QuotaExceeded(val failedCount: Int = 0) : ProgressPhotosNotice
+    data class NoSpace(val failedCount: Int = 0) : ProgressPhotosNotice
 }
 
 data class ProgressPhotosUiState(
@@ -140,13 +140,14 @@ class ProgressPhotosViewModel(
         if (batch.isEmpty()) return
         importingCount.update { it + 1 }
         appScope.launch {
+            var added = 0
             var quota = false
             var noSpace = false
             var failed = 0
             try {
                 for (uri in batch) {
                     when (tryAdd(uri, day)) {
-                        AddOutcome.Ok -> Unit
+                        AddOutcome.Ok -> added++
                         AddOutcome.Quota -> {
                             quota = true
                             failed++
@@ -158,9 +159,10 @@ class ProgressPhotosViewModel(
                         AddOutcome.Failed -> failed++
                     }
                 }
+                val batchFailedCount = if (added > 0 || failed > 1) failed else 0
                 val resultNotice = when {
-                    quota -> ProgressPhotosNotice.QuotaExceeded
-                    noSpace -> ProgressPhotosNotice.NoSpace
+                    quota -> ProgressPhotosNotice.QuotaExceeded(batchFailedCount)
+                    noSpace -> ProgressPhotosNotice.NoSpace(batchFailedCount)
                     failed > 0 -> ProgressPhotosNotice.PartialFailure(failed)
                     else -> null
                 }
@@ -215,8 +217,8 @@ class ProgressPhotosViewModel(
 
     private fun AddOutcome.toNotice(failedCount: Int): ProgressPhotosNotice? = when (this) {
         AddOutcome.Ok -> null
-        AddOutcome.Quota -> ProgressPhotosNotice.QuotaExceeded
-        AddOutcome.NoSpace -> ProgressPhotosNotice.NoSpace
+        AddOutcome.Quota -> ProgressPhotosNotice.QuotaExceeded()
+        AddOutcome.NoSpace -> ProgressPhotosNotice.NoSpace()
         AddOutcome.Failed -> ProgressPhotosNotice.PartialFailure(failedCount)
     }
 

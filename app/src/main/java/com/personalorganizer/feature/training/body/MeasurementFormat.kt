@@ -39,10 +39,10 @@ internal fun formatRowDate(day: LocalDate, today: LocalDate): String =
     (if (day.year == today.year) DayMonth else FullDate).format(day)
 
 /** "18 de dezembro"; de outro ano, "18 de dezembro de 2025". */
-internal fun formatPhotoDay(day: LocalDate, today: LocalDate): String = if (day.year == today.year) {
-    "${day.dayOfMonth} de ${monthPtBr(day.month)}"
+internal fun Resources.formatPhotoDay(day: LocalDate, today: LocalDate): String = if (day.year == today.year) {
+    getString(R.string.progress_photos_day, day.dayOfMonth, monthPtBr(day.month))
 } else {
-    "${day.dayOfMonth} de ${monthPtBr(day.month)} de ${day.year}"
+    getString(R.string.progress_photos_day_year, day.dayOfMonth, monthPtBr(day.month), day.year)
 }
 
 /** "18/12/2026". */

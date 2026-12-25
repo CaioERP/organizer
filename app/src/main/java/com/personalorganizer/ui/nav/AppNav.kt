@@ -545,9 +545,13 @@ fun AppNav(
                             ProgressPhotosScreen(
                                 container = container,
                                 onBack = { navController.popBackStack() },
-                                onOpenPhoto = { id -> navController.navigate(ProgressPhotoRoute(id)) },
+                                onOpenPhoto = { id ->
+                                    navController.navigate(ProgressPhotoRoute(id)) { launchSingleTop = true }
+                                },
                                 onCompare = { firstId, secondId ->
-                                    navController.navigate(PhotoCompareRoute(firstId, secondId))
+                                    navController.navigate(PhotoCompareRoute(firstId, secondId)) {
+                                        launchSingleTop = true
+                                    }
                                 },
                                 deletedPhotoId = deletedId,
                                 onConsumeDeletedPhoto = {
@@ -560,12 +564,13 @@ fun AppNav(
                             ProgressPhotoScreen(
                                 photoId = route.id,
                                 container = container,
-                                onBack = { navController.popBackStack() },
+                                onBack = {
+                                    navController.popBackStack<ProgressPhotosRoute>(inclusive = false)
+                                },
                                 onDeleted = { id ->
-                                    navController.previousBackStackEntry
-                                        ?.savedStateHandle
-                                        ?.set(DELETE_PHOTO_ID_KEY, id)
-                                    navController.popBackStack()
+                                    navController.getBackStackEntry<ProgressPhotosRoute>()
+                                        .savedStateHandle[DELETE_PHOTO_ID_KEY] = id
+                                    navController.popBackStack<ProgressPhotosRoute>(inclusive = false)
                                 },
                             )
                         }
@@ -575,7 +580,9 @@ fun AppNav(
                                 firstId = route.firstId,
                                 secondId = route.secondId,
                                 container = container,
-                                onBack = { navController.popBackStack() },
+                                onBack = {
+                                    navController.popBackStack<ProgressPhotosRoute>(inclusive = false)
+                                },
                             )
                         }
                         screen<ExercisesRoute> {

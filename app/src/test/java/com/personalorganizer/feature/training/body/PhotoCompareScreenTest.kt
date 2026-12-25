@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -271,6 +272,60 @@ class PhotoCompareScreenTest {
 
         assertTrue(redAfter > redBefore, "zoom na esquerda deve aumentar os pixels do quadrado: $redBefore -> $redAfter")
         assertTrue(rightBefore.contentEquals(rightAfter), "direita não pode mudar quando a esquerda dá zoom")
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun zoom_panIsClampedToBounds() {
+        val solidRedFile = File(tempFolder.newFolder("solid_red"), "red.jpg").apply {
+            val bmp = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(Color.RED)
+            FileOutputStream(this).use { check(bmp.compress(Bitmap.CompressFormat.JPEG, 95, it)) }
+            bmp.recycle()
+        }
+        val (leftId, rightId) = runBlocking {
+            clockMillis += 1_000
+            val u1 = provider.add("r1.jpg", "image/jpeg", solidRedFile)
+            val s1 = (container.workoutMedia.stage(u1, context.contentResolver) as StageResult.Ready).media
+            container.body.addPhoto(LocalDate.of(2026, 10, 5), s1)
+            clockMillis += 1_000
+            val u2 = provider.add("r2.jpg", "image/jpeg", patternedImage(Color.BLUE))
+            val s2 = (container.workoutMedia.stage(u2, context.contentResolver) as StageResult.Ready).media
+            container.body.addPhoto(LocalDate.of(2026, 12, 18), s2)
+            val all = container.body.observePhotos().first()
+            all.last().id to all.first().id
+        }
+
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                PhotoCompareScreen(firstId = leftId, secondId = rightId, container = container, onBack = {})
+            }
+        }
+        composeRule.waitForText("05/10/2026")
+
+        val leftNode = composeRule.onNodeWithContentDescription("Foto de 05/10/2026")
+        fun redCount(): Int {
+            val img = leftNode.captureToImage()
+            val px = IntArray(img.width * img.height).also { img.readPixels(it) }
+            return px.count { Color.red(it) > 180 && Color.blue(it) < 80 }
+        }
+        composeRule.waitUntil(5_000) { redCount() > 0 }
+
+        leftNode.performTouchInput {
+            pinch(
+                start0 = Offset(centerX - 20f, centerY),
+                end0 = Offset(centerX - 80f, centerY),
+                start1 = Offset(centerX + 20f, centerY),
+                end1 = Offset(centerX + 80f, centerY),
+            )
+        }
+        composeRule.waitForIdle()
+
+        repeat(4) {
+            leftNode.performTouchInput { swipeLeft(startX = right - 10f, endX = left - 300f, durationMillis = 100) }
+            composeRule.waitForIdle()
+        }
+        assertTrue(redCount() > 0, "arraste limitado deve manter a foto visível na área")
     }
 
     @Test

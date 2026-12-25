@@ -617,5 +617,9 @@ class AppNavTest {
         // Some do banco enquanto está aberta: volta para a grade sem tela vazia.
         runBlocking { container.body.deletePhoto(photoId) }
         composeRule.waitForText("Tire uma foto de vez em quando, na mesma luz e posição, para comparar depois.")
+
+        // Um toque de Voltar sai da grade para Medidas (a grade não foi removida da pilha).
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForText("Medidas")
     }
 }

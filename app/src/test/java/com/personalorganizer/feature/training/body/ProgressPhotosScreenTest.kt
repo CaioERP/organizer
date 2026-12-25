@@ -14,6 +14,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -202,9 +204,26 @@ class ProgressPhotosScreenTest {
         onCompare: (Long, Long) -> Unit = { _, _ -> },
         deletedPhotoId: () -> Long? = { null },
         onConsumeDeletedPhoto: () -> Unit = {},
+        undoTimeoutMs: Long? = null,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+            val baseA11y = LocalAccessibilityManager.current
+            val a11y = if (undoTimeoutMs != null) {
+                object : AccessibilityManager {
+                    override fun calculateRecommendedTimeoutMillis(
+                        originalTimeoutMillis: Long,
+                        containsIcons: Boolean,
+                        containsText: Boolean,
+                        containsControls: Boolean,
+                    ): Long = undoTimeoutMs
+                }
+            } else {
+                baseA11y
+            }
+            CompositionLocalProvider(
+                LocalActivityResultRegistryOwner provides registryOwner,
+                LocalAccessibilityManager provides a11y,
+            ) {
                 OrganizerTheme(ThemeMode.LIGHT) {
                     ProgressPhotosScreen(
                         container = container,
@@ -291,6 +310,37 @@ class ProgressPhotosScreenTest {
     }
 
     @Test
+    fun add_secondOpen_resetsToToday() {
+        showScreen()
+        composeRule.waitForText("Adicionar fotos")
+
+        // 1ª abertura: escolhe 18/12 e adiciona uma foto.
+        composeRule.onNodeWithText("Adicionar fotos").performClick()
+        composeRule.waitForText("Data")
+        composeRule.onNodeWithText("Data").performClick()
+        composeRule.onNode(hasText("December 18, 2026", substring = true) or hasContentDescription("December 18, 2026", substring = true))
+            .performClick()
+        composeRule.onNodeWithText("OK").performClick()
+        composeRule.waitForIdle()
+        val firstUri = provider.add("first.jpg", "image/jpeg", jpegFile())
+        composeRule.onNodeWithText("Galeria").performClick()
+        registry.completeGallery(listOf(firstUri))
+        composeRule.waitForText("18 de dezembro")
+
+        // 2ª abertura: a folha precisa voltar para hoje (24/12).
+        composeRule.onNodeWithText("Adicionar fotos").performClick()
+        composeRule.waitForText("Hoje, 24 de dez")
+        val secondUri = provider.add("second.jpg", "image/jpeg", jpegFile())
+        composeRule.onNodeWithText("Galeria").performClick()
+        registry.completeGallery(listOf(secondUri))
+
+        composeRule.waitForText("24 de dezembro")
+        val photos = runBlocking { container.body.observePhotos().first() }
+        assertEquals(2, photos.size)
+        assertEquals(setOf(today, dec18), photos.map { it.day }.toSet())
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun add_partialFailure_saysHowMany() {
         showScreen()
@@ -330,6 +380,44 @@ class ProgressPhotosScreenTest {
         composeRule.waitForText("As mídias do treino chegaram a 1 GB. Apague vídeos ou fotos para adicionar outras.")
         val photos = runBlocking { container.body.observePhotos().first() }
         assertEquals(0, photos.size)
+    }
+
+    private fun noisyJpegFile(): File {
+        val file = File(tempFolder.newFolder("noisy_${System.nanoTime()}"), "noisy.jpg")
+        val bmp = Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)
+        val rng = java.util.Random(42)
+        val pixels = IntArray(400 * 400) { rng.nextInt() or (0xFF shl 24) }
+        bmp.setPixels(pixels, 0, 400, 0, 0, 400, 400)
+        FileOutputStream(file).use { check(bmp.compress(Bitmap.CompressFormat.JPEG, 95, it)) }
+        bmp.recycle()
+        return file
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun add_quotaExceededMidBatch_reportsCauseAndCount() {
+        val small = jpegFile()
+        val large1 = noisyJpegFile()
+        val large2 = noisyJpegFile()
+        // Cabe a primeira (~1 KB) e estoura na segunda (~40+ KB).
+        maxMediaBytes = 5_000L
+        showScreen()
+        composeRule.waitForText("Adicionar fotos")
+
+        composeRule.onNodeWithText("Adicionar fotos").performClick()
+        composeRule.waitForText("Galeria")
+
+        val u1 = provider.add("small.jpg", "image/jpeg", small)
+        val u2 = provider.add("large1.jpg", "image/jpeg", large1)
+        val u3 = provider.add("large2.jpg", "image/jpeg", large2)
+        composeRule.onNodeWithText("Galeria").performClick()
+        registry.completeGallery(listOf(u1, u2, u3))
+
+        composeRule.waitForText(
+            "As mídias do treino chegaram a 1 GB. Apague vídeos ou fotos para adicionar outras. 2 fotos não puderam ser adicionadas",
+        )
+        val photos = runBlocking { container.body.observePhotos().first() }
+        assertEquals(1, photos.size)
     }
 
     @Test
@@ -422,6 +510,57 @@ class ProgressPhotosScreenTest {
     }
 
     @Test
+    fun camera_resultDeliveredWhileCoveredByLock_savesAfterUnlock() {
+        var covered by mutableStateOf(false)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    LockGate(covered = covered) {
+                        ProgressPhotosScreen(
+                            container = container,
+                            onBack = {},
+                            onOpenPhoto = {},
+                            onCompare = { _, _ -> },
+                            cameraUriForFile = { Uri.fromFile(it) },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForText("Adicionar fotos")
+
+        composeRule.onNodeWithText("Adicionar fotos").performClick()
+        composeRule.waitForText("Data")
+        composeRule.onNodeWithText("Data").performClick()
+        composeRule.onNode(hasText("December 18, 2026", substring = true) or hasContentDescription("December 18, 2026", substring = true))
+            .performClick()
+        composeRule.onNodeWithText("OK").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Câmera").performClick()
+        val (_, uri) = requireNotNull(registry.lastCameraLaunch)
+
+        // Bloqueio cobre o app antes de a câmera devolver o resultado.
+        covered = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Fotos de progresso").assertDoesNotExist()
+
+        File(requireNotNull(uri.path)).outputStream().use { out ->
+            jpegFile().inputStream().use { it.copyTo(out) }
+        }
+        registry.completeCamera(success = true)
+        composeRule.waitForIdle()
+
+        // Destrava depois: a entrega pendente entra e salva na data escolhida.
+        covered = false
+        composeRule.waitForText("18 de dezembro")
+        val photos = runBlocking { container.body.observePhotos().first() }
+        assertEquals(1, photos.size)
+        assertEquals(dec18, photos.single().day)
+        assertEquals(0, File(context.cacheDir, "camera").listFiles().orEmpty().size)
+    }
+
+    @Test
     fun delete_undo_keepsFile() {
         val id = seedPhoto(dec18)
         val fileName = runBlocking { container.body.observePhotos().first().single().fileName }
@@ -432,6 +571,7 @@ class ProgressPhotosScreenTest {
         showScreen(
             deletedPhotoId = { deletedId },
             onConsumeDeletedPhoto = { deletedId = null },
+            undoTimeoutMs = 400L,
         )
         composeRule.waitForText("18 de dezembro")
 
@@ -442,8 +582,12 @@ class ProgressPhotosScreenTest {
 
         composeRule.onNodeWithText("Desfazer").performClick()
         composeRule.waitForText("18 de dezembro")
+        // Espera além do prazo curto do Desfazer para garantir que o arquivo continua intacto.
+        runBlocking { delay(700) }
+        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Foto de 18 de dezembro, 1 de 1").assertExists()
         assertTrue(file.isFile)
+        assertEquals(1, runBlocking { container.body.observePhotos().first().size })
     }
 
     @Test
@@ -456,7 +600,18 @@ class ProgressPhotosScreenTest {
         var visible by mutableStateOf(true)
         var deletedId by mutableStateOf<Long?>(null)
         composeRule.setContent {
-            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+            val longUndo = object : AccessibilityManager {
+                override fun calculateRecommendedTimeoutMillis(
+                    originalTimeoutMillis: Long,
+                    containsIcons: Boolean,
+                    containsText: Boolean,
+                    containsControls: Boolean,
+                ): Long = 60_000L
+            }
+            CompositionLocalProvider(
+                LocalActivityResultRegistryOwner provides registryOwner,
+                LocalAccessibilityManager provides longUndo,
+            ) {
                 OrganizerTheme(ThemeMode.LIGHT) {
                     if (visible) {
                         ProgressPhotosScreen(
@@ -475,12 +630,10 @@ class ProgressPhotosScreenTest {
 
         deletedId = id
         composeRule.waitForText("Foto apagada")
-        runBlocking { delay(1_500) }
-        composeRule.waitForIdle()
-        assertTrue(file.isFile, "arquivo não pode sair antes do prazo ou de sair da tela")
+        assertTrue(file.isFile, "arquivo não pode sair antes do prazo (60 s) ou de sair da tela")
 
         visible = false
-        composeRule.waitUntilIdle(timeoutMillis = 3_000) {
+        composeRule.waitUntilIdle(timeoutMillis = 2_000) {
             !file.exists() && runBlocking { container.body.observePhotos().first().isEmpty() }
         }
     }
@@ -617,6 +770,54 @@ class ProgressPhotosScreenTest {
         composeRule.onNodeWithText("0 MB de 1 GB usados por fotos e vídeos do treino").assertExists()
         val button = composeRule.onNodeWithText("Adicionar fotos").getBoundsInRoot()
         assertTrue(button.bottom - button.top >= 56.dp, "botão de 56 dp: ${button.bottom - button.top}")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun missingCell_inGrid_atFont2_showsOnlyIconAndAccessibleDescription() {
+        seedPhoto(dec18)
+        val fileName = runBlocking { container.body.observePhotos().first().single().fileName }
+        assertTrue(container.workoutMedia.progressFile(fileName).delete())
+
+        showScreen()
+        composeRule.waitForText("18 de dezembro")
+
+        // A célula da grade mostra só o ícone; a mensagem não pode ficar visível nem cortar.
+        composeRule.onNodeWithText("Esta foto não está neste aparelho").assertDoesNotExist()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithContentDescription(
+                "Foto de 18 de dezembro, 1 de 1, Esta foto não está neste aparelho",
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        listOf("Fotos de progresso", "18 de dezembro", "Adicionar fotos").forEach { assertFits(it) }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun addSheet_font2_at360dp_noClipping() {
+        showScreen()
+        composeRule.waitForText("Adicionar fotos")
+        composeRule.onNodeWithText("Adicionar fotos").performClick()
+        composeRule.waitForText("Câmera")
+
+        listOf("Adicionar fotos", "Data", "Hoje, 24 de dez", "Câmera", "Galeria").forEach { text ->
+            val nodes = composeRule.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes()
+            val node = if (nodes.size > 1) {
+                composeRule.onAllNodes(hasText(text), useUnmergedTree = true)[1]
+            } else {
+                composeRule.onNodeWithText(text, useUnmergedTree = true)
+            }
+            node.performScrollTo().assertIsDisplayed()
+            val bounds = node.getBoundsInRoot()
+            assertTrue(bounds.left >= 0.dp && bounds.right <= 360.dp, "$text fora da tela: $bounds")
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertFalse(layout.didOverflowHeight, "$text cortado na altura")
+            assertFalse((0 until layout.lineCount).any(layout::isLineEllipsized), "$text com reticências")
+        }
     }
 
     private fun assertFits(text: String) {

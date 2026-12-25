@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,10 +52,12 @@ private sealed interface DecodedImageState {
 private const val DEFAULT_DECODE_MAX_PX = 1600
 private const val MIN_ZOOM = 1f
 private const val MAX_ZOOM = 5f
+private val MISSING_TEXT_MIN_WIDTH = 140.dp
+private val MISSING_TEXT_MIN_HEIGHT = 120.dp
 
 /**
  * Decodifica fora da thread principal, no tamanho pedido. Arquivo ausente ou ilegível: caixa `surfaceHigh`,
- * ícone e [missingText].
+ * ícone e [missingText] (em espaços muito pequenos, só o ícone; informe o motivo na descrição).
  */
 @Composable
 fun LocalImage(
@@ -63,6 +66,7 @@ fun LocalImage(
     missingText: String,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    onMissingChanged: ((Boolean) -> Unit)? = null,
 ) {
     LocalImageSlot(
         file = file,
@@ -71,6 +75,7 @@ fun LocalImage(
         modifier = modifier,
         contentScale = contentScale,
         zoomable = false,
+        onMissingChanged = onMissingChanged,
     )
 }
 
@@ -89,6 +94,7 @@ fun ZoomableImage(
         modifier = modifier.clipToBounds(),
         contentScale = ContentScale.Fit,
         zoomable = true,
+        onMissingChanged = null,
     )
 }
 
@@ -100,6 +106,7 @@ private fun LocalImageSlot(
     modifier: Modifier,
     contentScale: ContentScale,
     zoomable: Boolean,
+    onMissingChanged: ((Boolean) -> Unit)?,
 ) {
     val colors = MaterialTheme.organizerColors
     BoxWithConstraints(
@@ -108,6 +115,7 @@ private fun LocalImageSlot(
     ) {
         val reqWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else DEFAULT_DECODE_MAX_PX
         val reqHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else reqWidth
+        val showMissingText = maxWidth >= MISSING_TEXT_MIN_WIDTH && maxHeight >= MISSING_TEXT_MIN_HEIGHT
         val state by produceState<DecodedImageState>(
             initialValue = DecodedImageState.Loading,
             key1 = file.absolutePath,
@@ -119,6 +127,10 @@ private fun LocalImageSlot(
                 decodeSampledBitmap(file, reqWidth, reqHeight)
             }
             value = if (decoded != null) DecodedImageState.Ready(decoded) else DecodedImageState.Missing
+        }
+
+        LaunchedEffect(state, onMissingChanged) {
+            onMissingChanged?.invoke(state is DecodedImageState.Missing)
         }
 
         when (val current = state) {
@@ -138,12 +150,24 @@ private fun LocalImageSlot(
             }
             is DecodedImageState.Ready -> {
                 if (zoomable) {
+                    val boxW = if (constraints.hasBoundedWidth) constraints.maxWidth.toFloat() else 0f
+                    val boxH = if (constraints.hasBoundedHeight) constraints.maxHeight.toFloat() else 0f
                     var scale by remember(file.absolutePath) { mutableFloatStateOf(MIN_ZOOM) }
                     var offset by remember(file.absolutePath) { mutableStateOf(Offset.Zero) }
                     val transformState = rememberTransformableState { _, zoomChange, panChange, _ ->
                         val nextScale = (scale * zoomChange).coerceIn(MIN_ZOOM, MAX_ZOOM)
                         scale = nextScale
-                        offset = if (nextScale > MIN_ZOOM) offset + panChange else Offset.Zero
+                        if (nextScale > MIN_ZOOM) {
+                            val maxX = ((nextScale - 1f) * boxW / 2f).coerceAtLeast(0f)
+                            val maxY = ((nextScale - 1f) * boxH / 2f).coerceAtLeast(0f)
+                            val candidate = offset + panChange
+                            offset = Offset(
+                                x = candidate.x.coerceIn(-maxX, maxX),
+                                y = candidate.y.coerceIn(-maxY, maxY),
+                            )
+                        } else {
+                            offset = Offset.Zero
+                        }
                     }
                     Image(
                         bitmap = current.bitmap,
@@ -183,21 +207,30 @@ private fun LocalImageSlot(
                         .padding(Space.s),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically),
-                    ) {
+                    if (showMissingText) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically),
+                        ) {
+                            Icon(
+                                imageVector = OrganizerIcons.Photo,
+                                contentDescription = null,
+                                tint = colors.soft,
+                                modifier = Modifier.size(28.dp),
+                            )
+                            Text(
+                                text = missingText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.soft,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else {
                         Icon(
                             imageVector = OrganizerIcons.Photo,
                             contentDescription = null,
                             tint = colors.soft,
                             modifier = Modifier.size(28.dp),
-                        )
-                        Text(
-                            text = missingText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.soft,
-                            textAlign = TextAlign.Center,
                         )
                     }
                 }

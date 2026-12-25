@@ -73,7 +73,6 @@ internal fun PhotoCompareContent(
     progressFile: (String) -> File,
     onBack: () -> Unit,
 ) {
-    val colors = MaterialTheme.organizerColors
     val missingText = stringResource(R.string.progress_photo_missing)
 
     Column(

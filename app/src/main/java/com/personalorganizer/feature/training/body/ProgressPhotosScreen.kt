@@ -226,6 +226,7 @@ fun ProgressPhotosScreen(
             }
         },
         onAddPhotos = {
+            addEpochDay = container.logicalDay.today().toEpochDay()
             cameraAbsent = false
             showAddSheet = true
         },
@@ -310,7 +311,9 @@ private fun ProgressPhotosContent(
     onConfirmCompare: () -> Unit,
 ) {
     val colors = MaterialTheme.organizerColors
+    val resources = LocalResources.current
     val missingText = stringResource(R.string.progress_photo_missing)
+    var missingIds by remember { mutableStateOf(emptySet<Long>()) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -418,7 +421,7 @@ private fun ProgressPhotosContent(
                 verticalArrangement = Arrangement.spacedBy(Space.s),
             ) {
                 state.groups.forEach { group ->
-                    val dayLabel = formatPhotoDay(group.day, state.today)
+                    val dayLabel = resources.formatPhotoDay(group.day, state.today)
                     item(key = "header_${group.day.toEpochDay()}", span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             text = dayLabel,
@@ -431,12 +434,18 @@ private fun ProgressPhotosContent(
                     }
                     itemsIndexed(group.photos, key = { _, photo -> photo.id }) { index, photo ->
                         val isSelected = photo.id in selectedIds
-                        val cellDescription = stringResource(
+                        val isMissing = photo.id in missingIds
+                        val baseDescription = stringResource(
                             R.string.progress_photos_cell_cd,
                             dayLabel,
                             index + 1,
                             group.photos.size,
                         )
+                        val cellDescription = if (isMissing) {
+                            stringResource(R.string.progress_photos_cell_missing_cd, baseDescription, missingText)
+                        } else {
+                            baseDescription
+                        }
                         val interactionModifier = if (selecting) {
                             Modifier.toggleable(
                                 value = isSelected,
@@ -464,6 +473,9 @@ private fun ProgressPhotosContent(
                                 description = null,
                                 missingText = missingText,
                                 modifier = Modifier.fillMaxSize(),
+                                onMissingChanged = { missing ->
+                                    missingIds = if (missing) missingIds + photo.id else missingIds - photo.id
+                                },
                             )
                             if (selecting) {
                                 SelectionBadge(
@@ -573,6 +585,7 @@ private fun AddProgressPhotosSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = Space.screen, vertical = Space.s)
                 .padding(bottom = Space.m),
             verticalArrangement = Arrangement.spacedBy(Space.m),
@@ -647,10 +660,24 @@ private fun AddProgressPhotosSheet(
 private fun ProgressPhotosNotice.format(resources: Resources): String = when (this) {
     is ProgressPhotosNotice.PartialFailure ->
         resources.getQuantityString(R.plurals.progress_photos_add_failed, count, count)
-    ProgressPhotosNotice.QuotaExceeded ->
-        resources.getString(R.string.progress_photos_quota_exceeded)
-    ProgressPhotosNotice.NoSpace ->
-        resources.getString(R.string.progress_photos_no_space)
+    is ProgressPhotosNotice.QuotaExceeded -> {
+        val cause = resources.getString(R.string.progress_photos_quota_exceeded)
+        if (failedCount > 0) {
+            val countText = resources.getQuantityString(R.plurals.progress_photos_add_failed, failedCount, failedCount)
+            resources.getString(R.string.progress_photos_quota_batch, cause, countText)
+        } else {
+            cause
+        }
+    }
+    is ProgressPhotosNotice.NoSpace -> {
+        val cause = resources.getString(R.string.progress_photos_no_space)
+        if (failedCount > 0) {
+            val countText = resources.getQuantityString(R.plurals.progress_photos_add_failed, failedCount, failedCount)
+            resources.getString(R.string.progress_photos_no_space_batch, cause, countText)
+        } else {
+            cause
+        }
+    }
 }
 
 /** Foto de progresso aberta: data, zoom e menu para mudar data ou apagar. */
@@ -679,6 +706,7 @@ fun ProgressPhotoScreen(
     }
 
     val today = container.logicalDay.today()
+    val resources = LocalResources.current
     var menuOpen by remember { mutableStateOf(false) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.organizerColors
@@ -703,7 +731,7 @@ fun ProgressPhotoScreen(
                 onClick = onBack,
             )
             Text(
-                text = photo?.let { formatPhotoDay(it.day, today) }.orEmpty(),
+                text = photo?.let { resources.formatPhotoDay(it.day, today) }.orEmpty(),
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.ink,
                 modifier = Modifier.weight(1f).semantics { heading() },

@@ -831,6 +831,7 @@
     <string name="progress_photos_compare">Comparar</string>
     <string name="progress_photos_selection_count">%1$d de 2</string>
     <string name="progress_photos_cell_cd">Foto de %1$s, %2$d de %3$d</string>
+    <string name="progress_photos_cell_missing_cd">%1$s, %2$s</string>
     <string name="progress_photos_day_year">%1$d de %2$s de %3$d</string>
     <string name="progress_photos_day">%1$d de %2$s</string>
     <string name="progress_photos_storage_footer">%1$d MB de 1 GB usados por fotos e vídeos do treino</string>
@@ -840,6 +841,8 @@
     </plurals>
     <string name="progress_photos_quota_exceeded">As mídias do treino chegaram a 1 GB. Apague vídeos ou fotos para adicionar outras.</string>
     <string name="progress_photos_no_space">O celular está sem espaço</string>
+    <string name="progress_photos_quota_batch">%1$s %2$s</string>
+    <string name="progress_photos_no_space_batch">%1$s. %2$s</string>
     <string name="progress_photos_camera_absent">Nenhum app de câmera encontrado</string>
     <string name="progress_photo_move_day">Mudar data</string>
     <string name="progress_photo_delete">Apagar</string>
