@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.training.builder
 
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -289,7 +290,10 @@ fun WorkoutBuilderContent(
 
 /** Região viva sem texto na tela: só o leitor de tela ouve, e o aviso se apaga depois. */
 @Composable
-private fun MoveAnnouncement(announcement: String?, onShown: () -> Unit) {
+private fun MoveAnnouncement(announcement: MovedBlock?, onShown: () -> Unit) {
+    val message = announcement?.let {
+        stringResource(R.string.workout_move_announcement, it.name, it.position, it.count)
+    }
     val currentOnShown by rememberUpdatedState(onShown)
     LaunchedEffect(announcement) {
         if (announcement != null) {
@@ -303,7 +307,7 @@ private fun MoveAnnouncement(announcement: String?, onShown: () -> Unit) {
             .size(1.dp)
             .semantics {
                 liveRegion = LiveRegionMode.Polite
-                if (announcement != null) contentDescription = announcement
+                if (message != null) contentDescription = message
             },
     )
 }
@@ -470,7 +474,7 @@ private fun WorkoutBlockItemRow(
                 color = colors.ink,
             )
             Text(
-                text = targetSummary(item.target, item.exercise.type, showRest),
+                text = targetSummary(LocalResources.current, item.target, item.exercise.type, showRest),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.soft,
             )

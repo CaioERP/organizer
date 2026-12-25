@@ -64,25 +64,26 @@ class WorkoutBuilderViewModelTest {
 
     @Test
     fun targetSummary_allShapes() {
+        val resources = ApplicationProvider.getApplicationContext<Context>().resources
         assertEquals(
             "3 séries de 8 a 10, descanso 1min30",
-            targetSummary(WorkoutTarget(3, 0, 8, 10, null, 90), ExerciseType.LOAD_REPS),
+            targetSummary(resources, WorkoutTarget(3, 0, 8, 10, null, 90), ExerciseType.LOAD_REPS),
         )
         assertEquals(
             "3 séries de 10, descanso 1min30",
-            targetSummary(WorkoutTarget(3, 0, 10, 10, null, 90), ExerciseType.BODYWEIGHT),
+            targetSummary(resources, WorkoutTarget(3, 0, 10, 10, null, 90), ExerciseType.BODYWEIGHT),
         )
         assertEquals(
             "1 série de 20min, descanso 1min30",
-            targetSummary(WorkoutTarget(1, 0, null, null, 1_200, 90), ExerciseType.CARDIO),
+            targetSummary(resources, WorkoutTarget(1, 0, null, null, 1_200, 90), ExerciseType.CARDIO),
         )
         assertEquals(
             "2 de aquecimento, 3 séries de 8 a 10, descanso 1min30",
-            targetSummary(WorkoutTarget(3, 2, 8, 10, null, 90), ExerciseType.LOAD_REPS),
+            targetSummary(resources, WorkoutTarget(3, 2, 8, 10, null, 90), ExerciseType.LOAD_REPS),
         )
         assertEquals(
             "3 séries de 8 a 10, sem descanso",
-            targetSummary(WorkoutTarget(3, 0, 8, 10, null, 0), ExerciseType.LOAD_REPS),
+            targetSummary(resources, WorkoutTarget(3, 0, 8, 10, null, 0), ExerciseType.LOAD_REPS),
         )
     }
 
@@ -171,7 +172,7 @@ class WorkoutBuilderViewModelTest {
         vm.moveBlock(loaded.blocks[0].single().id, +1)
 
         val announced = withTimeout(5_000) { vm.state.first { it.announcement != null } }
-        assertEquals("Supino reto, posição 2 de 2", announced.announcement)
+        assertEquals(MovedBlock("Supino reto", 2, 2), announced.announcement)
         job.cancel()
     }
 
@@ -188,7 +189,7 @@ class WorkoutBuilderViewModelTest {
         vm.moveBlock(id, +1)
         kotlinx.coroutines.delay(1_000)
 
-        assertEquals("Supino reto, posição 3 de 3", vm.state.value.announcement)
+        assertEquals(MovedBlock("Supino reto", 3, 3), vm.state.value.announcement)
         job.cancel()
     }
 

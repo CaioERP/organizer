@@ -677,6 +677,16 @@
     <string name="workout_item_save">Salvar</string>
     <string name="workout_templates_title">Modelos de treino</string>
     <string name="workout_use_template">Usar este modelo</string>
+    <string name="workout_copy_suffix">" (cópia)"</string>
+    <string name="workout_summary_warmup">%1$d de aquecimento</string>
+    <plurals name="workout_summary_sets">
+        <item quantity="one">%1$d série de %2$s</item>
+        <item quantity="other">%1$d séries de %2$s</item>
+    </plurals>
+    <string name="workout_summary_reps_range">%1$d a %2$d</string>
+    <string name="workout_summary_rest">descanso %1$s</string>
+    <string name="workout_summary_no_rest">sem descanso</string>
+    <string name="workout_move_announcement">%1$s, posição %2$d de %3$d</string>
 
     <!-- Plano 16: aba Treino -->
     <string name="training_title">Treino</string>
@@ -690,4 +700,17 @@
     <string name="training_menu_duplicate">Duplicar</string>
     <string name="training_menu_delete">Apagar</string>
     <string name="training_deleted_message">Treino apagado. O histórico continua guardado.</string>
+    <string name="training_meta_no_exercises">sem exercícios</string>
+    <plurals name="training_meta_exercises">
+        <item quantity="one">%1$d exercício</item>
+        <item quantity="other">%1$d exercícios</item>
+    </plurals>
+    <string name="training_meta_never_done">ainda não feito</string>
+    <string name="training_meta_done_today">último hoje</string>
+    <string name="training_meta_done_yesterday">último ontem</string>
+    <plurals name="training_meta_done_days_ago">
+        <item quantity="one">último há %1$d dia</item>
+        <item quantity="other">último há %1$d dias</item>
+    </plurals>
+    <string name="training_meta_join">%1$s, %2$s</string>
 </resources>

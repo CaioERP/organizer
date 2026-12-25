@@ -1,5 +1,7 @@
 package com.personalorganizer.feature.training.builder
 
+import com.personalorganizer.R
+import android.content.res.Resources
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -22,32 +24,32 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Resumo do alvo de um exercício no treino montado (vírgula, sem ponto médio). */
-fun targetSummary(target: WorkoutTarget, type: ExerciseType, showRest: Boolean = true): String {
+fun targetSummary(res: Resources, target: WorkoutTarget, type: ExerciseType, showRest: Boolean = true): String {
     val parts = mutableListOf<String>()
     if (target.warmupSets > 0) {
-        parts += "${target.warmupSets} de aquecimento"
+        parts += res.getString(R.string.workout_summary_warmup, target.warmupSets)
     }
-    val seriesWord = if (target.sets == 1) "série" else "séries"
-    parts += when (type) {
+    val amount = when (type) {
         ExerciseType.LOAD_REPS, ExerciseType.BODYWEIGHT -> {
             val min = target.repsMin ?: 0
             val max = target.repsMax ?: min
-            if (min == max) {
-                "${target.sets} $seriesWord de $min"
-            } else {
-                "${target.sets} $seriesWord de $min a $max"
-            }
+            if (min == max) "$min" else res.getString(R.string.workout_summary_reps_range, min, max)
         }
-        ExerciseType.TIME, ExerciseType.CARDIO -> {
-            val duration = formatDuration(target.seconds ?: 0)
-            "${target.sets} $seriesWord de $duration"
-        }
+        ExerciseType.TIME, ExerciseType.CARDIO -> formatDuration(target.seconds ?: 0)
     }
+    parts += res.getQuantityString(R.plurals.workout_summary_sets, target.sets, target.sets, amount)
     if (showRest) {
-        parts += if (target.restSeconds == 0) "sem descanso" else "descanso ${formatDuration(target.restSeconds)}"
+        parts += if (target.restSeconds == 0) {
+            res.getString(R.string.workout_summary_no_rest)
+        } else {
+            res.getString(R.string.workout_summary_rest, formatDuration(target.restSeconds))
+        }
     }
     return parts.joinToString(", ")
 }
+
+/** Para onde um bloco foi parar; a tela monta a frase do aviso. [position] começa em 1. */
+data class MovedBlock(val name: String, val position: Int, val count: Int)
 
 data class WorkoutBuilderUiState(
     val loaded: Boolean = false,
@@ -55,7 +57,7 @@ data class WorkoutBuilderUiState(
     val workoutId: Long = 0L,
     val name: String = "",
     val blocks: List<List<WorkoutItem>> = emptyList(),
-    val announcement: String? = null,
+    val announcement: MovedBlock? = null,
 )
 
 class WorkoutBuilderViewModel(
@@ -65,7 +67,7 @@ class WorkoutBuilderViewModel(
 ) : ViewModel() {
     private val queueScope = appScope ?: viewModelScope
     private val pendingQueue = PendingActionQueue(queueScope)
-    private val announcement = MutableStateFlow<String?>(null)
+    private val announcement = MutableStateFlow<MovedBlock?>(null)
     private val moveLock = Mutex()
 
     val state: StateFlow<WorkoutBuilderUiState> = combine(
@@ -119,7 +121,7 @@ class WorkoutBuilderViewModel(
                 workouts.moveBlock(itemId, delta)
                 val after = blockPosition(itemId) ?: return@withLock
                 if (after.index != before.index) {
-                    announcement.value = "${after.label}, posição ${after.index + 1} de ${after.count}"
+                    announcement.value = MovedBlock(after.label, after.index + 1, after.count)
                 }
             }
         }

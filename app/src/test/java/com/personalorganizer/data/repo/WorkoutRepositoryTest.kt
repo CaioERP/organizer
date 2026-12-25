@@ -204,6 +204,10 @@ class WorkoutRepositoryTest {
         val remaining = repo.observeWorkout(w).first()!!.items
         assertEquals(listOf("B", "C"), remaining.map { it.exercise.name })
         assertEquals(listOf(false, false), remaining.map { it.supersetWithNext })
+        db.query("SELECT position FROM workout_items WHERE workoutId = $w ORDER BY position", null).use { cursor ->
+            val positions = buildList { while (cursor.moveToNext()) add(cursor.getInt(0)) }
+            assertEquals(listOf(0, 1), positions)
+        }
     }
 
     @Test
@@ -217,7 +221,7 @@ class WorkoutRepositoryTest {
         repo.updateTarget(firstItems[0].id, WorkoutTarget(4, 1, 6, 8, null, 120))
         assertTrue(repo.joinWithNext(firstItems[0].id))
 
-        val copyId = assertNotNull(repo.duplicate(w1))
+        val copyId = assertNotNull(repo.duplicate(w1, " (cópia)"))
 
         assertEquals(listOf(w1, copyId, w2), repo.observeSummaries().first().map { it.id })
         val copy = repo.observeWorkout(copyId).first()!!
@@ -241,6 +245,16 @@ class WorkoutRepositoryTest {
             "INSERT INTO workout_sessions (workoutId, name, epochDay, startedAt, endedAt, lastActivityAt) " +
                 "VALUES ($w, 'Treino A', $day, 1, 2, 2)",
         )
+        val exercise = own("Supino")
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO workout_session_exercises (id, sessionId, exerciseId, position, name, muscle, type, " +
+                "restSeconds, supersetWithNext) " +
+                "SELECT 1, id, $exercise, 0, 'Supino', 'CHEST', 'LOAD_REPS', 90, 0 FROM workout_sessions",
+        )
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO workout_sets (sessionExerciseId, position, warmup, loadGrams, reps, confirmedAt) " +
+                "VALUES (1, 0, 0, 40000, 8, 2)",
+        )
 
         repo.delete(w)
 
@@ -249,6 +263,16 @@ class WorkoutRepositoryTest {
             assertTrue(cursor.moveToFirst())
             assertTrue(cursor.isNull(0))
             assertEquals("Treino A", cursor.getString(1))
+        }
+        db.query("SELECT name, exerciseId FROM workout_session_exercises", null).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Supino", cursor.getString(0))
+            assertEquals(exercise, cursor.getLong(1))
+        }
+        db.query("SELECT loadGrams, reps FROM workout_sets", null).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(40_000, cursor.getInt(0))
+            assertEquals(8, cursor.getInt(1))
         }
     }
 

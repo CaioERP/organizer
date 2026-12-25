@@ -293,7 +293,7 @@ class WorkoutBuilderScreenTest {
         val message = "Supino reto, posição 2 de 2"
         composeRule.setContent {
             Builder(
-                builderState(listOf(item(1, "Supino reto"))).copy(announcement = message),
+                builderState(listOf(item(1, "Supino reto"))).copy(announcement = MovedBlock("Supino reto", 2, 2)),
                 onAnnouncementShown = { shown++ },
             )
         }

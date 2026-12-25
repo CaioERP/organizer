@@ -354,6 +354,8 @@ class AppNavTest {
 
         composeRule.waitForText("Adicionar 1 exercício")
         composeRule.onNodeWithText("Adicionar 1 exercício").assertIsDisplayed()
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Supino com pausa"))
+        composeRule.onNodeWithText("Supino com pausa").assertIsDisplayed()
     }
 
     @Test
@@ -373,7 +375,8 @@ class AppNavTest {
         composeRule.onNodeWithText("Push").performClick()
         composeRule.waitForText("Adicionar exercícios")
 
-        // Em telas internas não há barra; verificamos que a navegação entre abas a partir da aba Treino mantém o estado.
+        // A montagem não tem barra de abas: não há como trocar de aba com ela na pilha.
+        composeRule.onNodeWithText("Dias").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Voltar").performClick()
         composeRule.waitForText("Push")
         composeRule.onNodeWithText("Dias").performClick()

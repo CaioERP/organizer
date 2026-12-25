@@ -130,7 +130,7 @@ class WorkoutRepository(
         }
     }
 
-    suspend fun duplicate(id: Long): Long? = db.withTransaction {
+    suspend fun duplicate(id: Long, copySuffix: String): Long? = db.withTransaction {
         val all = dao.getAllWorkouts()
         val index = all.indexOfFirst { it.id == id }
         if (index < 0) return@withTransaction null
@@ -138,7 +138,7 @@ class WorkoutRepository(
         val items = dao.getItems(id)
         val copyId = dao.insertWorkout(
             WorkoutEntity(
-                name = "${original.name} (cópia)",
+                name = original.name + copySuffix,
                 sortOrder = index + 1,
                 createdAt = clock.millis(),
             ),

@@ -4,11 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.data.db.AppDatabase
-import com.personalorganizer.data.repo.ExerciseDraft
 import com.personalorganizer.data.repo.ExerciseRepository
 import com.personalorganizer.data.repo.WorkoutRepository
-import com.personalorganizer.domain.workout.Equipment
-import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.MuscleGroup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

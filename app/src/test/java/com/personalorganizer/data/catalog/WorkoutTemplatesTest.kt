@@ -58,4 +58,27 @@ class WorkoutTemplatesTest {
         assertEquals(1, full.days.size)
         assertEquals(6, full.days.single().items.size)
     }
+
+    @Test
+    fun templates_prescribeTheseSetsAndReps() {
+        val prescriptions = WorkoutTemplates.all.flatMap { it.days }.map { day ->
+            day.items.joinToString { item ->
+                "${item.exerciseKey} ${item.sets}x" + (item.seconds?.let { "${it}s" } ?: "${item.repsMin}-${item.repsMax}")
+            }
+        }
+
+        assertEquals(
+            listOf(
+                "supino_reto 4x8-10, supino_inclinado_halteres 3x8-12, crossover 3x10-15, triceps_pulley 3x10-12, " +
+                    "triceps_testa 3x10-12",
+                "puxada_frente 4x8-10, remada_curvada 3x8-12, remada_baixa 3x10-12, rosca_direta 3x8-12, " +
+                    "rosca_martelo 3x10-12",
+                "agachamento 4x8-10, leg_press 3x10-12, mesa_flexora 3x10-12, panturrilha_pe 4x12-15, " +
+                    "desenvolvimento_halteres 3x8-12, elevacao_lateral 3x12-15",
+                "agachamento 3x8-10, supino_reto 3x8-10, remada_curvada 3x8-10, desenvolvimento_halteres 3x10-12, " +
+                    "mesa_flexora 3x10-12, prancha 3x30s",
+            ),
+            prescriptions,
+        )
+    }
 }

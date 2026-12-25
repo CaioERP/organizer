@@ -1,5 +1,7 @@
 package com.personalorganizer.feature.training
 
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.BorderStroke
@@ -72,6 +74,7 @@ fun TrainingScreen(
     onOpenTemplates: () -> Unit,
     onOpenExercises: () -> Unit,
 ) {
+    val copySuffix = stringResource(R.string.workout_copy_suffix)
     val vm: TrainingViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -103,7 +106,7 @@ fun TrainingScreen(
         onOpenExercises = onOpenExercises,
         onCreateWorkout = { name -> vm.create(name, onOpenWorkout) },
         onRenameWorkout = vm::rename,
-        onDuplicateWorkout = vm::duplicate,
+        onDuplicateWorkout = { vm.duplicate(it, copySuffix) },
         onMoveWorkout = vm::moveWorkout,
         onDeleteWorkout = { id ->
             vm.deleteWorkout(id, undoWindow())
@@ -125,6 +128,7 @@ fun TrainingContent(
     onMoveWorkout: (Long, Int) -> Unit,
     onDeleteWorkout: (Long) -> Unit,
 ) {
+    val resources = LocalResources.current
     val colors = MaterialTheme.organizerColors
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var renamingId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -193,7 +197,7 @@ fun TrainingContent(
                     itemsIndexed(state.workouts, key = { _, w -> w.id }) { index, summary ->
                         WorkoutCard(
                             summary = summary,
-                            metadata = workoutMetadata(summary, state.today),
+                            metadata = workoutMetadata(resources, summary, state.today),
                             canMoveUp = index > 0,
                             canMoveDown = index < state.workouts.lastIndex,
                             onOpen = { onOpenWorkout(summary.id) },
@@ -240,7 +244,7 @@ fun TrainingContent(
                             title = stringResource(R.string.exercises_title),
                             onClick = onOpenExercises,
                             trailing = {
-                                androidx.compose.material3.Icon(
+                                Icon(
                                     imageVector = OrganizerIcons.ChevronRight,
                                     contentDescription = null,
                                     tint = colors.soft,

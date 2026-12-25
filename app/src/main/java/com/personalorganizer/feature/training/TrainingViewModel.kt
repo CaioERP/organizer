@@ -1,5 +1,7 @@
 package com.personalorganizer.feature.training
 
+import com.personalorganizer.R
+import android.content.res.Resources
 import com.personalorganizer.domain.workout.suggestedWorkoutId
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,25 +20,26 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 /** Metadados com vírgula, sem ponto médio. */
-fun workoutMetadata(summary: WorkoutSummary, today: LocalDate): String {
-    val countPart = when (summary.exerciseCount) {
-        0 -> "sem exercícios"
-        1 -> "1 exercício"
-        else -> "${summary.exerciseCount} exercícios"
+fun workoutMetadata(res: Resources, summary: WorkoutSummary, today: LocalDate): String {
+    val count = summary.exerciseCount
+    val countPart = if (count == 0) {
+        res.getString(R.string.training_meta_no_exercises)
+    } else {
+        res.getQuantityString(R.plurals.training_meta_exercises, count, count)
     }
     val last = summary.lastDoneDay
-    if (last == null && summary.exerciseCount == 0) return countPart
+    if (last == null && count == 0) return countPart
     val lastPart = if (last == null) {
-        "ainda não feito"
+        res.getString(R.string.training_meta_never_done)
     } else {
         val days = ChronoUnit.DAYS.between(last, today)
         when {
-            days <= 0L -> "último hoje"
-            days == 1L -> "último ontem"
-            else -> "último há $days dias"
+            days <= 0L -> res.getString(R.string.training_meta_done_today)
+            days == 1L -> res.getString(R.string.training_meta_done_yesterday)
+            else -> res.getQuantityString(R.plurals.training_meta_done_days_ago, days.toInt(), days.toInt())
         }
     }
-    return "$countPart, $lastPart"
+    return res.getString(R.string.training_meta_join, countPart, lastPart)
 }
 
 data class TrainingUiState(
@@ -92,8 +95,8 @@ class TrainingViewModel(
         viewModelScope.launch { workouts.rename(id, trimmed) }
     }
 
-    fun duplicate(id: Long) {
-        viewModelScope.launch { workouts.duplicate(id) }
+    fun duplicate(id: Long, copySuffix: String) {
+        viewModelScope.launch { workouts.duplicate(id, copySuffix) }
     }
 
     fun moveWorkout(id: Long, delta: Int) {

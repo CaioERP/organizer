@@ -52,7 +52,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -142,29 +141,30 @@ class TrainingScreenTest {
 
     @Test
     fun metadata_allShapes() {
+        val resources = ApplicationProvider.getApplicationContext<Context>().resources
         assertEquals(
             "6 exercícios, último há 6 dias",
-            workoutMetadata(WorkoutSummary(1, "A", 6, today.minusDays(6), false), today),
+            workoutMetadata(resources, WorkoutSummary(1, "A", 6, today.minusDays(6), false), today),
         )
         assertEquals(
             "3 exercícios, último hoje",
-            workoutMetadata(WorkoutSummary(1, "A", 3, today, false), today),
+            workoutMetadata(resources, WorkoutSummary(1, "A", 3, today, false), today),
         )
         assertEquals(
             "3 exercícios, último ontem",
-            workoutMetadata(WorkoutSummary(1, "A", 3, today.minusDays(1), false), today),
+            workoutMetadata(resources, WorkoutSummary(1, "A", 3, today.minusDays(1), false), today),
         )
         assertEquals(
             "4 exercícios, ainda não feito",
-            workoutMetadata(WorkoutSummary(1, "A", 4, null, false), today),
+            workoutMetadata(resources, WorkoutSummary(1, "A", 4, null, false), today),
         )
         assertEquals(
             "1 exercício, ainda não feito",
-            workoutMetadata(WorkoutSummary(1, "A", 1, null, false), today),
+            workoutMetadata(resources, WorkoutSummary(1, "A", 1, null, false), today),
         )
         assertEquals(
             "sem exercícios",
-            workoutMetadata(WorkoutSummary(1, "A", 0, null, false), today),
+            workoutMetadata(resources, WorkoutSummary(1, "A", 0, null, false), today),
         )
     }
 
