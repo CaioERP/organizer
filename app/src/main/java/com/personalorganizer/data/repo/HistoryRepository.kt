@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.LocalDate
@@ -76,11 +77,20 @@ class HistoryRepository(private val db: AppDatabase, private val logicalDay: Log
 
     /** Do mais recente ao mais antigo. */
     fun observeEntries(): Flow<List<HistoryEntry>> = dao.observeSessions()
-        .map { rows ->
-            rows.map {
-                HistoryEntry(it.id, it.name, LocalDate.ofEpochDay(it.epochDay), it.startedAt, checkNotNull(it.endedAt))
-            }
-        }
+        .map { rows -> rows.map { it.toHistoryEntry() } }
+        .distinctUntilChanged()
+
+    /** Dias lógicos com pelo menos um treino encerrado no intervalo [from]..[to]. */
+    fun observeDaysWithWorkout(from: LocalDate, to: LocalDate): Flow<Set<LocalDate>> {
+        if (from.isAfter(to)) return flowOf(emptySet())
+        return dao.observeDaysWithWorkout(from.toEpochDay(), to.toEpochDay())
+            .map { days -> days.mapTo(HashSet(days.size), LocalDate::ofEpochDay) }
+            .distinctUntilChanged()
+    }
+
+    /** Treinos encerrados do dia lógico [day], por horário de início. */
+    fun observeOn(day: LocalDate): Flow<List<HistoryEntry>> = dao.observeSessionsOn(day.toEpochDay())
+        .map { rows -> rows.map { it.toHistoryEntry() } }
         .distinctUntilChanged()
 
     /** Null se o exercício nunca foi feito. As séries vêm da mais antiga para a mais nova, com os aquecimentos. */
@@ -302,3 +312,6 @@ private fun DoneSetRow.toSetOnDay() = SetOnDay(
 )
 
 private fun WorkoutSetEntity.values() = SetValues(loadGrams, reps, seconds, distanceMeters)
+
+private fun WorkoutSessionEntity.toHistoryEntry() =
+    HistoryEntry(id, name, LocalDate.ofEpochDay(epochDay), startedAt, checkNotNull(endedAt))

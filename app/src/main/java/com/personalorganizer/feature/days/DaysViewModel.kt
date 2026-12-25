@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.days
 
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.time.LogicalDay
@@ -18,13 +19,18 @@ import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** Resumo do dia selecionado: humor, hábitos respondidos e até 3 títulos de itens. */
+data class DaySummaryItem(
+    val title: String,
+    val icon: ImageVector,
+)
+
+/** Resumo do dia selecionado: humor, hábitos respondidos e até 3 itens do dia. */
 data class DaySummary(
     val date: LocalDate,
     val moodLevel: Int?,
     val answered: Int,
     val total: Int,
-    val items: List<String>,
+    val items: List<DaySummaryItem>,
 )
 
 data class DaysUiState(

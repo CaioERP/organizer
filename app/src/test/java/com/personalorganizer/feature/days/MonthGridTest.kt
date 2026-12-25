@@ -1,15 +1,21 @@
 package com.personalorganizer.feature.days
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.personalorganizer.data.repo.CalendarDay
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.ui.theme.OrganizerTheme
@@ -18,10 +24,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class MonthGridTest {
@@ -235,5 +243,110 @@ class MonthGridTest {
         listOf("domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado").forEach { name ->
             composeRule.onNodeWithContentDescription(name).assertExists()
         }
+    }
+
+    @Test
+    fun description_withWorkoutOnly_isNotNoRecord() {
+        var desc = ""
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                desc = calendarDayDescription(
+                    date = LocalDate.of(2026, 12, 10),
+                    day = CalendarDay(
+                        date = LocalDate.of(2026, 12, 10),
+                        moodLevel = null,
+                        checkInDone = false,
+                        allHabitsDone = false,
+                        paused = false,
+                        hasMarkers = false,
+                        isFuture = false,
+                        hasWorkout = true,
+                    ),
+                    isToday = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals("10 de dezembro, treino feito", desc)
+    }
+
+    @Test
+    fun description_withEverything_keepsOrder() {
+        var desc = ""
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                desc = calendarDayDescription(
+                    date = LocalDate.of(2026, 12, 20),
+                    day = CalendarDay(
+                        date = LocalDate.of(2026, 12, 20),
+                        moodLevel = 4,
+                        checkInDone = true,
+                        allHabitsDone = true,
+                        paused = true,
+                        hasMarkers = true,
+                        isFuture = false,
+                        hasWorkout = true,
+                    ),
+                    isToday = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "20 de dezembro, hoje, humor Bem, todos os hábitos, pausa, tem lembrete ou data, treino feito",
+            desc,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun cell_threeIndicatorsAt360dp_doNotOverlapNumber() {
+        val month = YearMonth.of(2026, 12)
+        val today = LocalDate.of(2026, 12, 28)
+        val days = (1..month.lengthOfMonth()).map { d ->
+            val date = month.atDay(d)
+            CalendarDay(
+                date = date,
+                moodLevel = null,
+                checkInDone = false,
+                allHabitsDone = date == today,
+                paused = false,
+                hasMarkers = date == today,
+                isFuture = date.isAfter(today),
+                hasWorkout = date == today,
+            )
+        }
+        composeRule.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, 2f)) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    MonthGrid(
+                        month = month,
+                        days = days,
+                        today = today,
+                        onDayClick = {},
+                    )
+                }
+            }
+        }
+
+        val cellBounds = composeRule.onNodeWithTag("day_cell_28", useUnmergedTree = true).getBoundsInRoot()
+        val numberBounds = composeRule.onNodeWithTag("day_number_28", useUnmergedTree = true).getBoundsInRoot()
+        val indicatorsBounds = composeRule.onNodeWithTag("day_indicators_28", useUnmergedTree = true).getBoundsInRoot()
+
+        assertTrue(
+            indicatorsBounds.left >= cellBounds.left && indicatorsBounds.right <= cellBounds.right,
+            "Indicators exceed cell horizontally: indicators=$indicatorsBounds, cell=$cellBounds",
+        )
+        assertTrue(
+            indicatorsBounds.bottom <= cellBounds.bottom,
+            "Indicators clipped below cell: indicators=$indicatorsBounds, cell=$cellBounds",
+        )
+        val separatedVertically = numberBounds.bottom <= indicatorsBounds.top
+        val separatedHorizontally = numberBounds.right <= indicatorsBounds.left
+        assertTrue(
+            separatedVertically || separatedHorizontally,
+            "Number and indicators overlap at 360dp/2x: number=$numberBounds, indicators=$indicatorsBounds",
+        )
     }
 }

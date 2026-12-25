@@ -125,7 +125,16 @@ open class AppContainer(
     val dayMarkerSources: MutableList<DayMarkerSource> = mutableListOf(
         brainReminderMarkerSource(brainReminders),
     )
-    val dayOverview: DayOverviewRepository = DayOverviewRepository(db, logicalDay, categories) { dayMarkerSources }
+    val workoutDaySources: MutableList<DayMarkerSource> = mutableListOf(
+        DayMarkerSource(history::observeDaysWithWorkout),
+    )
+    val dayOverview: DayOverviewRepository = DayOverviewRepository(
+        db = db,
+        logicalDay = logicalDay,
+        categories = categories,
+        markerSources = { dayMarkerSources },
+        workoutSources = { workoutDaySources },
+    )
     val onThisDayCounters: MutableList<OnThisDayCounter> = mutableListOf(
         brainOnThisDayCounter(db),
     )

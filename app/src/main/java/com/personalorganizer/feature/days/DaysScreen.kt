@@ -143,6 +143,7 @@ fun DaysContent(
             LegendDot(label = stringResource(R.string.days_legend_all_habits))
             LegendPause(label = stringResource(R.string.days_legend_pause))
             LegendMarker(label = stringResource(R.string.days_legend_marker))
+            LegendWorkout(label = stringResource(R.string.days_legend_workout))
         }
 
         state.summary?.let { summary ->
@@ -241,6 +242,24 @@ private fun LegendMarker(label: String) {
                 close()
             }
             drawPath(diamond, color = fillColor)
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun LegendWorkout(label: String) {
+    val fillColor = MaterialTheme.colorScheme.onBackground
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        Canvas(modifier = Modifier.size(width = 11.dp, height = 8.dp)) {
+            drawMiniDumbbell(fillColor)
         }
         Text(
             text = label,

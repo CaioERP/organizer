@@ -2,6 +2,12 @@ package com.personalorganizer.domain.workout
 
 import java.math.BigDecimal
 
+private const val MILLIS_PER_MINUTE = 60_000L
+
+/** Minutos arredondados, no mínimo 1; um relógio atrasado também dá 1. */
+fun workoutMinutes(startedAt: Long, endedAt: Long): Int =
+    maxOf(1L, (endedAt - startedAt + MILLIS_PER_MINUTE / 2).floorDiv(MILLIS_PER_MINUTE)).toInt()
+
 fun defaultLoadStepGrams(equipment: Equipment?): Int =
     if (equipment == Equipment.DUMBBELL) DUMBBELL_LOAD_STEP_GRAMS else DEFAULT_LOAD_STEP_GRAMS
 

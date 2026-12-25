@@ -542,4 +542,39 @@ class HistoryRepositoryTest {
             recordsOf(savedExercise),
         )
     }
+
+    @Test
+    fun observeDaysWithWorkout_filtersByLogicalDayAndFinishedOnly() = runBlocking {
+        val e = own("Supino")
+        at(20, 10)
+        val dec20 = done(e to listOf(load(40_000)))
+        at(24, 2) // 02h -> dia lógico 23
+        done(e to listOf(load(40_000)))
+        at(24, 10)
+        val running = startId()
+        sessions.addExercises(running, listOf(e))
+
+        val days = repo.observeDaysWithWorkout(date(21), date(31)).first()
+        assertEquals(setOf(date(23)), days)
+
+        val allDec = repo.observeDaysWithWorkout(date(1), date(31)).first()
+        assertEquals(setOf(date(20), date(23)), allDec)
+
+        repo.delete(dec20)
+        assertEquals(setOf(date(23)), repo.observeDaysWithWorkout(date(1), date(31)).first())
+    }
+
+    @Test
+    fun observeOn_returnsFinishedWorkoutsSortedByStart() = runBlocking {
+        val e = own("Supino")
+        at(23, 19, 30)
+        val second = done(e to listOf(load(40_000)))
+        at(23, 8, 15)
+        val first = done(e to listOf(load(40_000)))
+        at(23, 21, 0)
+        startId() // em andamento não entra
+
+        val entries = repo.observeOn(date(23)).first()
+        assertEquals(listOf(first, second), entries.map { it.id })
+    }
 }

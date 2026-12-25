@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -47,6 +48,7 @@ import com.personalorganizer.feature.training.builder.WorkoutBuilderScreen
 import com.personalorganizer.feature.training.exercises.ExerciseEditorScreen
 import com.personalorganizer.feature.training.exercises.ExerciseListScreen
 import com.personalorganizer.feature.training.exercises.ExercisePick
+import com.personalorganizer.feature.training.history.WorkoutDaySection
 import com.personalorganizer.ui.lock.LockScreen
 import com.personalorganizer.ui.nav.AppNav
 import com.personalorganizer.ui.theme.OrganizerTheme
@@ -729,6 +731,101 @@ class ReadmeScreenshots {
             composeRule.onAllNodesWithText("Bi-set").fetchSemanticsNodes().isNotEmpty()
         }
         capture("29-montar-treino-fonte-grande")
+    }
+
+    private fun seedDayWorkouts() = runBlocking {
+        val ids = container.workouts.createFromTemplate(WorkoutTemplates.all.single { it.key == "abc" })
+        fun insertDone(workoutId: Long?, name: String, day: LocalDate, hour: Int, minute: Int, durationMin: Long) {
+            val start = ZonedDateTime.of(day, LocalTime.of(hour, minute), sp).toInstant().toEpochMilli()
+            val end = start + durationMin * 60_000L
+            val wId = workoutId?.toString() ?: "NULL"
+            db.openHelper.writableDatabase.execSQL(
+                "INSERT INTO workout_sessions (workoutId, name, epochDay, startedAt, endedAt, lastActivityAt) " +
+                    "VALUES ($wId, '$name', ${day.toEpochDay()}, $start, $end, $end)",
+            )
+        }
+        insertDone(ids[0], "Treino A: peito e tríceps", today.minusDays(6), 18, 30, 52)
+        insertDone(ids[1], "Treino B: costas e bíceps", today.minusDays(4), 19, 0, 48)
+        insertDone(ids[2], "Treino C: pernas e ombros", today.minusDays(2), 18, 15, 55)
+        insertDone(ids[0], "Treino A: peito e tríceps", today, 18, 40, 52)
+        insertDone(null, "Treino avulso", today, 7, 15, 25)
+    }
+
+    @Test
+    fun capture49_diasComTreino() {
+        seedDayWorkouts()
+        show(ThemeMode.LIGHT) {
+            DaysScreen(container = container, onOpenDay = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Treino feito").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("20 de dezembro, hoje, humor Bem, tem lembrete ou data, treino feito")
+            .performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Abrir o dia").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("49-dias-com-treino")
+    }
+
+    @Test
+    fun capture50_diasComTreinoEscuro() {
+        seedDayWorkouts()
+        show(ThemeMode.DARK) {
+            DaysScreen(container = container, onOpenDay = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Treino feito").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("20 de dezembro, hoje, humor Bem, tem lembrete ou data, treino feito")
+            .performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Abrir o dia").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("50-dias-com-treino-escuro")
+    }
+
+    @Test
+    fun capture51_paginaDoDiaComTreino() {
+        seedDayWorkouts()
+        show(ThemeMode.LIGHT) {
+            val vm: DayPageViewModel = viewModel(
+                factory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                        return DayPageViewModel(
+                            day = today,
+                            logicalDay = container.logicalDay,
+                            checkIns = container.checkIns,
+                            categories = container.categories,
+                        ) as T
+                    }
+                },
+            )
+            DayPageScreen(
+                viewModel = vm,
+                onEditCheckIn = {},
+                onNavigateDay = {},
+                extraSections = { sectionDay ->
+                    WorkoutDaySection(day = sectionDay, container = container, onOpenSession = {})
+                    BrainDaySections(
+                        day = sectionDay,
+                        container = container,
+                        onOpenNote = {},
+                        onOpenLink = {},
+                        onOpenPhoto = {},
+                        onAddNote = {},
+                        onAddLink = {},
+                        onEditLink = {},
+                        onAddReminder = {},
+                    )
+                },
+            )
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Treinos").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("51-pagina-do-dia-com-treino")
     }
 
     private companion object {

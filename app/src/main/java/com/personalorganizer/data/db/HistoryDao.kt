@@ -44,6 +44,12 @@ interface HistoryDao {
     @Query("SELECT * FROM workout_sessions WHERE endedAt IS NOT NULL ORDER BY epochDay DESC, startedAt DESC, id DESC")
     fun observeSessions(): Flow<List<WorkoutSessionEntity>>
 
+    @Query("SELECT DISTINCT epochDay FROM workout_sessions WHERE endedAt IS NOT NULL AND epochDay BETWEEN :fromDay AND :toDay")
+    fun observeDaysWithWorkout(fromDay: Long, toDay: Long): Flow<List<Long>>
+
+    @Query("SELECT * FROM workout_sessions WHERE endedAt IS NOT NULL AND epochDay = :epochDay ORDER BY startedAt ASC, id ASC")
+    fun observeSessionsOn(epochDay: Long): Flow<List<WorkoutSessionEntity>>
+
     @Query(DONE_SETS + OLDEST_FIRST)
     fun observeSets(): Flow<List<DoneSetRow>>
 

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import com.personalorganizer.R
+import com.personalorganizer.domain.workout.workoutMinutes
 import com.personalorganizer.feature.today.monthPtBr
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -37,7 +38,7 @@ internal fun formatHistoryRowSupporting(day: LocalDate, startedAt: Long, endedAt
 /** "52 min", "1 h", "1 h 15 min". */
 @Composable
 internal fun formatWorkoutDuration(startedAt: Long, endedAt: Long): String {
-    val totalMinutes = ((endedAt - startedAt).coerceAtLeast(0L) / 60_000L).toInt()
+    val totalMinutes = workoutMinutes(startedAt, endedAt)
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
     return when {
