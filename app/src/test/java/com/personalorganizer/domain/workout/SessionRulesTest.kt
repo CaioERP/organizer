@@ -22,6 +22,7 @@ class SessionRulesTest {
         values = SetValues(loadGrams = load, reps = reps),
         stopwatchStartedAt = null,
         confirmedAt = if (done) id else null,
+        round = 0,
     )
 
     private fun exercise(
@@ -29,6 +30,7 @@ class SessionRulesTest {
         sets: List<SessionSet>,
         superset: Boolean = false,
         rest: Int = 90,
+        firstRound: Int = 0,
         lastTime: List<SetValues>? = null,
         best: ExerciseBest? = null,
         type: ExerciseType = ExerciseType.LOAD_REPS,
@@ -46,10 +48,17 @@ class SessionRulesTest {
         targetSeconds = null,
         restSeconds = rest,
         supersetWithNext = superset,
-        sets = sets,
+        sets = numbered(sets, firstRound),
         lastTime = lastTime?.let { LastTime(day, it) },
         best = best,
     )
+
+    /** As rodadas como o repositório as numera: por tipo, a partir de [firstRound] nas séries de trabalho. */
+    private fun numbered(sets: List<SessionSet>, firstRound: Int): List<SessionSet> {
+        val (warmups, work) = sets.partition { it.warmup }
+        return warmups.mapIndexed { index, set -> set.copy(round = index) } +
+            work.mapIndexed { index, set -> set.copy(round = firstRound + index) }
+    }
 
     private fun session(vararg exercises: SessionExercise, lastActivityAt: Long = 0) = WorkoutSession(
         id = 1,
@@ -65,6 +74,23 @@ class SessionRulesTest {
     private fun values(load: Int, reps: Int) = SetValues(loadGrams = load, reps = reps)
 
     private fun best(load: Int = 40_000, reps: Int = 10) = ExerciseBest(load, reps, 0, 0)
+
+    @Test
+    fun superset_pairsByRound_notByIndex_withDifferentWarmups() {
+        val a = exercise(
+            1,
+            listOf(set(1, warmup = true, done = true), set(2, warmup = true), set(3, done = true), set(4), set(5)),
+            superset = true,
+        )
+        val c = exercise(2, listOf(set(6, done = true), set(7)), firstRound = 1)
+        val s = session(a, c)
+
+        // A série 6 é a segunda rodada: a parceira é a 4, ainda pendente.
+        assertNull(restAfter(s, 6))
+        assertEquals(4L, nextSetId(s, 6))
+        // Do aquecimento pendente para as séries, a rodada 1 vem antes da 2.
+        assertEquals(4L, nextSetId(s, 2))
+    }
 
     @Test
     fun next_alternatesSuperset() {
@@ -183,7 +209,7 @@ class SessionRulesTest {
 
     @Test
     fun record_cardio_distanceComesFirst() {
-        val cardio = SessionSet(11, false, SetValues(seconds = 700, distanceMeters = 3_000), null, 11)
+        val cardio = SessionSet(11, false, SetValues(seconds = 700, distanceMeters = 3_000), null, 11, 0)
         val e = exercise(1, listOf(cardio), best = ExerciseBest(0, 0, 600, 2_000), type = ExerciseType.CARDIO)
         assertEquals(mapOf(11L to RecordKind.DISTANCE), recordsOf(e))
     }

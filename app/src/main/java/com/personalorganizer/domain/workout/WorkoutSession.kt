@@ -16,6 +16,12 @@ data class SessionSet(
     val values: SetValues,
     val stopwatchStartedAt: Long?,
     val confirmedAt: Long?,
+    /**
+     * Número da série dentro do seu tipo, a partir de 0; no bi-set, séries de mesma rodada são pares. Nas de
+     * trabalho de um exercício que entrou por troca, começa depois das rodadas já feitas no antigo. No
+     * aquecimento é só a ordem entre os aquecimentos.
+     */
+    val round: Int,
 )
 
 /** A última vez em que o exercício foi feito, só com as séries de trabalho. */

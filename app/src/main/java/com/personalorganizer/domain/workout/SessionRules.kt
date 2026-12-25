@@ -122,22 +122,20 @@ fun isStale(session: WorkoutSession, nowMillis: Long): Boolean =
 private fun blocksOfSession(session: WorkoutSession): List<List<SessionExercise>> =
     groupBlocks(session.exercises) { it.supersetWithNext }
 
-/** A série de mesmo número, e do mesmo tipo (aquecimento ou trabalho), no outro exercício do bi-set. */
+/** A série da mesma rodada, e do mesmo tipo (aquecimento ou trabalho), no outro exercício do bi-set. */
 private fun partnerSet(block: List<SessionExercise>, setId: Long): SessionSet? {
     if (block.size < 2) return null
     val own = block.first { exercise -> exercise.sets.any { it.id == setId } }
     val partner = block.first { it !== own }
-    val warmup = own.sets.first { it.id == setId }.warmup
-    val round = own.sets.filter { it.warmup == warmup }.indexOfFirst { it.id == setId }
-    return partner.sets.filter { it.warmup == warmup }.getOrNull(round)
+    val set = own.sets.first { it.id == setId }
+    return partner.sets.firstOrNull { it.warmup == set.warmup && it.round == set.round }
 }
 
 /** As séries do bloco na ordem em que são feitas: aquecimentos e depois as de trabalho, alternando o par. */
 private fun inTurnOrder(block: List<SessionExercise>): List<SessionSet> =
     listOf(true, false).flatMap { warmup ->
-        val perExercise = block.map { exercise -> exercise.sets.filter { it.warmup == warmup } }
-        val rounds = perExercise.maxOfOrNull { it.size } ?: 0
-        (0 until rounds).flatMap { round -> perExercise.mapNotNull { it.getOrNull(round) } }
+        // A ordenação é estável: na mesma rodada, o primeiro exercício do par vem antes.
+        block.flatMap { exercise -> exercise.sets.filter { it.warmup == warmup } }.sortedBy { it.round }
     }
 
 private fun firstPending(sets: List<SessionSet>): Long? = sets.firstOrNull { it.confirmedAt == null }?.id

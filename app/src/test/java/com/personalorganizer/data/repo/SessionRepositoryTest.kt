@@ -523,6 +523,107 @@ class SessionRepositoryTest {
     }
 
     @Test
+    fun swap_midSuperset_onlyTheConfirmationThatClosesTheRoundRests() = runBlocking {
+        val a = own("A")
+        val b = own("B")
+        val c = own("C")
+        val w = workout(a, b)
+        workouts.joinWithNext(workouts.observeWorkout(w).first()!!.items[0].id)
+        val id = startId(w)
+        confirmWithLoad(setId(id, 0, 0))
+        confirmWithLoad(setId(id, 1, 0))
+
+        repo.swap(exercise(id, 1).id, c)
+        // B (sozinho), A, C
+        val (a2, a3) = exercise(id, 1).sets.drop(1).map { it.id }
+        val (c1, c2) = exercise(id, 2).sets.map { it.id }
+
+        val first = confirmWithLoad(c1)
+        assertNull(first.restSeconds)
+        assertEquals(a2, first.nextSetId)
+        assertEquals(90, confirmWithLoad(a2).restSeconds)
+        assertNull(confirmWithLoad(c2).restSeconds)
+        assertEquals(90, confirmWithLoad(a3).restSeconds)
+    }
+
+    @Test
+    fun confirm_withRunningStopwatch_recordsElapsedTime() = runBlocking {
+        val id = startId(workout(own("Corrida", ExerciseType.CARDIO), own("Prancha", ExerciseType.TIME)))
+        val run = setId(id, 0, 0)
+        repo.startStopwatch(run)
+        advance(754)
+
+        assertIs<ConfirmResult.Confirmed>(repo.confirm(run))
+
+        val confirmed = exercise(id).sets[0]
+        assertEquals(754, confirmed.values.seconds)
+        assertNull(confirmed.stopwatchStartedAt)
+
+        // Menos de um segundo vale 1; mais de 24 h vale 24 h.
+        val (quick, forgotten) = exercise(id, 1).sets.map { it.id }
+        repo.startStopwatch(quick)
+        repo.confirm(quick)
+        repo.startStopwatch(forgotten)
+        advance(100_000)
+        repo.confirm(forgotten)
+
+        assertEquals(listOf(1, 86_400), exercise(id, 1).sets.take(2).map { it.values.seconds })
+    }
+
+    @Test
+    fun confirmAll_recordsRunningStopwatch() = runBlocking {
+        val id = startId(workout(own("Corrida", ExerciseType.CARDIO)))
+        repo.startStopwatch(setId(id, 0, 0))
+        advance(300)
+
+        assertEquals(0, repo.confirmAll(id))
+
+        val set = exercise(id).sets[0]
+        assertEquals(300, set.values.seconds)
+        assertNotNull(set.confirmedAt)
+        assertNull(set.stopwatchStartedAt)
+    }
+
+    private suspend fun confirmWithLoad(setId: Long): ConfirmResult.Confirmed {
+        repo.updateValues(setId, reps(40_000, 8))
+        return assertIs<ConfirmResult.Confirmed>(repo.confirm(setId))
+    }
+
+    @Test
+    fun swap_midSuperset_roundsSurviveAddAndRemove_andASecondSwap() = runBlocking {
+        val a = own("A")
+        val b = own("B")
+        val c = own("C")
+        val d = own("D")
+        val w = workout(a, b)
+        workouts.joinWithNext(workouts.observeWorkout(w).first()!!.items[0].id)
+        val id = startId(w)
+        repeat(2) { repo.addSet(exercise(id, 0).id, warmup = true) }
+        confirmWithLoad(setId(id, 0, 2))
+        confirmWithLoad(setId(id, 1, 0))
+
+        repo.swap(exercise(id, 1).id, c)
+        suspend fun workRounds() = exercise(id, 2).sets.filterNot { it.warmup }.map { it.round }
+        assertEquals(listOf(1, 2), workRounds())
+        assertEquals(listOf(0, 1, 2), exercise(id, 1).sets.filterNot { it.warmup }.map { it.round })
+
+        val cId = exercise(id, 2).id
+        repo.addSet(cId, warmup = true)
+        assertEquals(listOf(0, 1, 2), exercise(id, 2).sets.map { it.round })
+        assertEquals(listOf(1, 2), workRounds())
+        repo.removeSet(exercise(id, 2).sets[1].id)
+        assertEquals(listOf(1), workRounds())
+        repo.addSet(cId, warmup = false)
+        assertEquals(listOf(1, 2), workRounds())
+        repo.removeSet(exercise(id, 2).sets[0].id)
+        assertEquals(listOf(1, 2), workRounds())
+
+        repo.swap(cId, d)
+        assertEquals(d, exercise(id, 2).exerciseId)
+        assertEquals(listOf(1, 2), workRounds())
+    }
+
+    @Test
     fun stopwatch_survivesReopen() = runBlocking {
         openFile()
         val id = startId(workout(own("Corrida", ExerciseType.CARDIO)))

@@ -96,8 +96,9 @@ class SessionRepository(
     }
 
     suspend fun confirm(setId: Long): ConfirmResult = write {
-        val (set, exercise, session) = openSet(setId) ?: return@write ConfirmResult.Unchanged
-        if (set.confirmedAt != null) return@write ConfirmResult.Unchanged
+        val (stored, exercise, session) = openSet(setId) ?: return@write ConfirmResult.Unchanged
+        if (stored.confirmedAt != null) return@write ConfirmResult.Unchanged
+        val set = withStopwatchTime(stored)
         missingValue(exercise.type, set.values())?.let { return@write ConfirmResult.Missing(it) }
 
         markConfirmed(set)
@@ -121,14 +122,16 @@ class SessionRepository(
             ?: sameKind.lastOrNull()?.values()
             ?: prefill(last, sameKind.size, exercise.type, exercise.targetRepsMin, exercise.targetSeconds)
         val index = if (warmup) sameKind.size else sets.size
-        dao.updateSets(sets.drop(index).mapIndexed { offset, set -> set.copy(position = index + offset + 1) })
-        dao.insertSets(listOf(newSet(exercise.id, index, warmup, values)))
+        val first = sets.firstPosition()
+        dao.updateSets(sets.drop(index).mapIndexed { offset, set -> set.copy(position = first + index + offset + 1) })
+        dao.insertSets(listOf(newSet(exercise.id, first + index, warmup, values)))
         true
     }
 
     suspend fun removeSet(setId: Long) = editSet(setId) { set, exercise ->
+        val first = dao.getSetsOfExercise(exercise.id).firstPosition()
         dao.deleteSets(listOf(set))
-        reindexSets(dao.getSetsOfExercise(exercise.id))
+        reindexSets(dao.getSetsOfExercise(exercise.id), first)
         true
     }
 
@@ -163,6 +166,9 @@ class SessionRepository(
             val new = exercises.get(newExerciseId) ?: return@editExercise false
             val sets = dao.getSetsOfExercise(old.id)
             val (confirmed, pending) = sets.partition { it.confirmedAt != null }
+            val first = sets.firstPosition()
+            // As séries novas começam na rodada seguinte à última já feita, para o bi-set continuar casado.
+            val newFirst = first + confirmed.count { !it.warmup }
             // O alvo só continua valendo para um exercício do mesmo tipo; o descanso e o par continuam sempre.
             val sameType = new.type == old.type
             val default = defaultTarget(new.type, old.restSeconds)
@@ -196,7 +202,7 @@ class SessionRepository(
                 }
                 dao.updateExercises(reordered.mapIndexed { position, row -> row.copy(position = position) })
                 dao.deleteSets(pending)
-                reindexSets(confirmed)
+                reindexSets(confirmed, first)
                 insertedId
             }
 
@@ -212,7 +218,7 @@ class SessionRepository(
                     replacement.targetRepsMin,
                     replacement.targetSeconds,
                 )
-                newSet(newId, position, warmup, values)
+                newSet(newId, newFirst + position, warmup, values)
             }
             dao.insertSets(replacementSets)
             true
@@ -232,7 +238,7 @@ class SessionRepository(
     /** Preenche o tempo, sem confirmar. Mais de 24 h é cortado em 24 h. */
     suspend fun stopStopwatch(setId: Long) = editSet(setId) { set, _ ->
         val startedAt = set.stopwatchStartedAt ?: return@editSet false
-        val elapsed = ((logicalDay.nowMillis() - startedAt) / 1_000).coerceIn(0, MAX_STOPWATCH_SECONDS).toInt()
+        val elapsed = elapsedSeconds(startedAt)
         val seconds = if (elapsed > 0) elapsed else set.seconds
         dao.updateSets(listOf(set.copy(seconds = seconds, stopwatchStartedAt = null)))
         true
@@ -246,8 +252,9 @@ class SessionRepository(
         var confirmed = false
         // Relê cada série porque confirmar uma preenche a carga das seguintes.
         for (id in dao.getSets(sessionId).map { it.id }) {
-            val set = dao.getSet(id) ?: continue
-            if (set.confirmedAt != null) continue
+            val stored = dao.getSet(id) ?: continue
+            if (stored.confirmedAt != null) continue
+            val set = withStopwatchTime(stored)
             if (missingValue(types.getValue(set.sessionExerciseId), set.values()) != null) {
                 skipped++
                 continue
@@ -270,7 +277,8 @@ class SessionRepository(
 
         dao.deleteSets(pending)
         val kept = confirmed.groupBy { it.sessionExerciseId }
-        kept.values.forEach { reindexSets(it) }
+        // Encerrado não há mais rodadas a casar: as posições voltam a começar em 0.
+        kept.values.forEach { reindexSets(it, first = 0) }
         removeExercises(id, dao.getExercises(id).map { it.id }.filterNot { it in kept }.toSet())
         val now = logicalDay.nowMillis()
         dao.updateSession(session.copy(endedAt = endedAt ?: now, lastActivityAt = now))
@@ -338,6 +346,15 @@ class SessionRepository(
         dao.updateSession(session.copy(lastActivityAt = logicalDay.nowMillis()))
     }
 
+    private fun elapsedSeconds(startedAt: Long): Int =
+        ((logicalDay.nowMillis() - startedAt) / 1_000).coerceIn(0, MAX_STOPWATCH_SECONDS).toInt()
+
+    /** Confirmar com o cronômetro rodando anota o tempo medido, de pelo menos 1 s. */
+    private fun withStopwatchTime(set: WorkoutSetEntity): WorkoutSetEntity {
+        val startedAt = set.stopwatchStartedAt ?: return set
+        return set.copy(seconds = elapsedSeconds(startedAt).coerceAtLeast(1), stopwatchStartedAt = null)
+    }
+
     /** Confirma e passa a carga para as séries de trabalho seguintes que ainda estão sem. */
     private suspend fun markConfirmed(set: WorkoutSetEntity) {
         dao.updateSets(listOf(set.copy(confirmedAt = logicalDay.nowMillis(), stopwatchStartedAt = null)))
@@ -391,8 +408,8 @@ class SessionRepository(
         dao.updateExercises(kept.mapIndexed { position, row -> row.copy(position = position) })
     }
 
-    private suspend fun reindexSets(sets: List<WorkoutSetEntity>) {
-        dao.updateSets(sets.mapIndexed { position, set -> set.copy(position = position) })
+    private suspend fun reindexSets(sets: List<WorkoutSetEntity>, first: Int) {
+        dao.updateSets(sets.mapIndexed { index, set -> set.copy(position = first + index) })
     }
 
     private suspend fun historyOf(session: WorkoutSessionEntity, exerciseIds: List<Long>): List<HistorySetRow> =
@@ -430,9 +447,7 @@ class SessionRepository(
                     targetSeconds = row.targetSeconds,
                     restSeconds = row.restSeconds,
                     supersetWithNext = row.supersetWithNext,
-                    sets = sets[row.id].orEmpty().map { set ->
-                        SessionSet(set.id, set.warmup, set.values(), set.stopwatchStartedAt, set.confirmedAt)
-                    },
+                    sets = sessionSets(sets[row.id].orEmpty()),
                     lastTime = lastTimeOf(past),
                     best = bestOf(past),
                 )
@@ -440,6 +455,20 @@ class SessionRepository(
         )
     }
 }
+
+/**
+ * As posições são seguidas, com os aquecimentos primeiro, e começam acima de 0 no exercício que entrou por
+ * troca: a posição menos os aquecimentos é a rodada da série de trabalho.
+ */
+private fun sessionSets(sets: List<WorkoutSetEntity>): List<SessionSet> {
+    val warmups = sets.count { it.warmup }
+    return sets.mapIndexed { index, set ->
+        val round = if (set.warmup) index else set.position - warmups
+        SessionSet(set.id, set.warmup, set.values(), set.stopwatchStartedAt, set.confirmedAt, round)
+    }
+}
+
+private fun List<WorkoutSetEntity>.firstPosition(): Int = minOfOrNull { it.position } ?: 0
 
 /** As séries do treino mais recente que teve série de trabalho do exercício. */
 private fun lastSession(history: List<HistorySetRow>): List<HistorySetRow> {
