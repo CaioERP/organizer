@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mesmo traço de OrganizerIcons.Dumbbell; o widget aplica a cor com ColorFilter.tint. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M2.5 12 H21.5 M6.5 7.5 V16.5 M17.5 7.5 V16.5 M4 9.5 V14.5 M20 9.5 V14.5"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.75"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

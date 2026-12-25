@@ -2,11 +2,24 @@ package com.personalorganizer.screenshots
 
 import com.personalorganizer.testing.CloseAfterUiRule
 import android.content.Context
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
+import androidx.glance.appwidget.GlanceRemoteViews
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -52,6 +65,10 @@ import com.personalorganizer.feature.training.history.WorkoutDaySection
 import com.personalorganizer.ui.lock.LockScreen
 import com.personalorganizer.ui.nav.AppNav
 import com.personalorganizer.ui.theme.OrganizerTheme
+import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.widget.WidgetTheme
+import com.personalorganizer.widget.WorkoutWidgetContent
+import com.personalorganizer.widget.WorkoutWidgetModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -826,6 +843,59 @@ class ReadmeScreenshots {
             composeRule.onAllNodesWithText("Treinos").fetchSemanticsNodes().isNotEmpty()
         }
         capture("51-pagina-do-dia-com-treino")
+    }
+
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    private fun captureWorkoutWidget(name: String, mode: ThemeMode) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val remoteViews = runBlocking {
+            GlanceRemoteViews().compose(
+                context = context,
+                size = DpSize(320.dp, 84.dp),
+            ) {
+                WidgetTheme(mode = mode) {
+                    WorkoutWidgetContent(
+                        model = WorkoutWidgetModel.Suggested(
+                            name = "Treino B: costas e bíceps",
+                            exerciseCount = 6,
+                            lastDoneDay = today.minusDays(6),
+                        ),
+                        today = today,
+                        startTime = null,
+                    )
+                }
+            }.remoteViews
+        }
+        show(mode) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(Space.l),
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        FrameLayout(ctx).apply {
+                            addView(remoteViews.apply(ctx, this))
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(84.dp),
+                )
+            }
+        }
+        capture(name)
+    }
+
+    @Test
+    fun capture52_widgetTreino() {
+        captureWorkoutWidget("52-widget-treino", ThemeMode.LIGHT)
+    }
+
+    @Test
+    fun capture53_widgetTreinoEscuro() {
+        captureWorkoutWidget("53-widget-treino-escuro", ThemeMode.DARK)
     }
 
     private companion object {

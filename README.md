@@ -31,7 +31,7 @@ Aplicativo Android 100% offline que combina check-in diário de hábitos por cat
 - **Notificações do Cérebro**: alarmes no horário definido para lembretes com hora marcada e resumo diário para lembretes sem horário e datas importantes dentro do aviso prévio.
 
 ### Widgets
-- Widgets para a tela inicial com **Jetpack Glance**: resumo/atalho do check-in do dia, hábito Sim/Não, contador numérico com incrementos rápidos e captura rápida.
+- Widgets para a tela inicial com **Jetpack Glance**: resumo/atalho do check-in do dia, hábito Sim/Não, contador numérico com incrementos rápidos, captura rápida e começar ou continuar o treino.
 
 ### Atualização automática pelo GitHub Releases
 - Verificação diária opcional de novas versões publicadas no GitHub Releases, com banner de atualização disponível e instalação direta do APK assinado com a mesma chave (com suporte opcional a token para repositórios privados).

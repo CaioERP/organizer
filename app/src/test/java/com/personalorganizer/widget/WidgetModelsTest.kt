@@ -10,6 +10,8 @@ import com.personalorganizer.domain.model.Frequency
 import com.personalorganizer.domain.model.GoalDirection
 import com.personalorganizer.domain.streak.Streak
 import com.personalorganizer.domain.streak.StreakUnit
+import com.personalorganizer.domain.workout.WorkoutSession
+import com.personalorganizer.domain.workout.WorkoutSummary
 import org.junit.Test
 import java.time.LocalDate
 import kotlin.test.assertEquals
@@ -227,5 +229,94 @@ class WidgetModelsTest {
             YesNoWidgetModel.NeedsOnboarding,
             WidgetModels.yesNo(onboardingDone = false, category = yesNoCategory(), answer = null),
         )
+    }
+
+    private fun sampleSession(name: String = "Treino A", startedAt: Long = 1_000L, endedAt: Long? = null) =
+        WorkoutSession(
+            id = 10L,
+            workoutId = 1L,
+            name = name,
+            day = today,
+            startedAt = startedAt,
+            endedAt = endedAt,
+            lastActivityAt = startedAt,
+            exercises = emptyList(),
+        )
+
+    private fun sampleSummary(
+        id: Long,
+        name: String,
+        exerciseCount: Int = 5,
+        lastDoneDay: LocalDate? = today.minusDays(3),
+        suggested: Boolean = false,
+    ) = WorkoutSummary(
+        id = id,
+        name = name,
+        exerciseCount = exerciseCount,
+        lastDoneDay = lastDoneDay,
+        suggested = suggested,
+    )
+
+    @Test
+    fun running_winsOverSuggestion() {
+        val running = sampleSession(name = "Treino B", startedAt = 12_345L)
+        val summaries = listOf(sampleSummary(1L, "Treino A", suggested = true))
+
+        val model = workoutWidgetModel(onboardingDone = true, running = running, summaries = summaries)
+
+        assertEquals(WorkoutWidgetModel.Running("Treino B", 12_345L), model)
+    }
+
+    @Test
+    fun suggested_usesFlaggedWorkout() {
+        val summaries = listOf(
+            sampleSummary(1L, "Treino A", exerciseCount = 4, lastDoneDay = today.minusDays(1), suggested = false),
+            sampleSummary(2L, "Treino B", exerciseCount = 6, lastDoneDay = today.minusDays(6), suggested = true),
+        )
+
+        val model = workoutWidgetModel(onboardingDone = true, running = null, summaries = summaries)
+
+        assertEquals(
+            WorkoutWidgetModel.Suggested("Treino B", exerciseCount = 6, lastDoneDay = today.minusDays(6)),
+            model,
+        )
+    }
+
+    @Test
+    fun neverDone_hasNoLastDay() {
+        val summaries = listOf(sampleSummary(1L, "Treino A", exerciseCount = 4, lastDoneDay = null, suggested = true))
+
+        val model = workoutWidgetModel(onboardingDone = true, running = null, summaries = summaries)
+
+        assertEquals(WorkoutWidgetModel.Suggested("Treino A", exerciseCount = 4, lastDoneDay = null), model)
+    }
+
+    @Test
+    fun noWorkouts_isEmpty() {
+        val model = workoutWidgetModel(onboardingDone = true, running = null, summaries = emptyList())
+        assertEquals(WorkoutWidgetModel.Empty, model)
+    }
+
+    @Test
+    fun onlyWorkoutsWithoutExercises_isEmpty() {
+        val summaries = listOf(
+            sampleSummary(1L, "Vazio 1", exerciseCount = 0, suggested = true),
+            sampleSummary(2L, "Vazio 2", exerciseCount = 0, suggested = false),
+        )
+
+        val model = workoutWidgetModel(onboardingDone = true, running = null, summaries = summaries)
+
+        assertEquals(WorkoutWidgetModel.Empty, model)
+    }
+
+    @Test
+    fun needsOnboarding_first() {
+        val model = workoutWidgetModel(
+            onboardingDone = false,
+            running = sampleSession(),
+            summaries = listOf(sampleSummary(1L, "Treino A", suggested = true)),
+        )
+
+        assertEquals(WorkoutWidgetModel.NeedsOnboarding, model)
     }
 }

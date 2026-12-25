@@ -1,0 +1,174 @@
+package com.personalorganizer.widget
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
+import androidx.glance.LocalSize
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import com.personalorganizer.App
+import com.personalorganizer.R
+import com.personalorganizer.feature.training.history.formatClockHHmm
+import com.personalorganizer.feature.training.lastDoneText
+import com.personalorganizer.ui.nav.AppDeepLink
+import com.personalorganizer.ui.theme.Space
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+
+private val SMALL_WIDTH_THRESHOLD = 300.dp
+
+class WorkoutWidget : GlanceAppWidget() {
+    override val sizeMode: SizeMode = SizeMode.Responsive(
+        setOf(
+            DpSize(250.dp, 64.dp),
+            DpSize(320.dp, 84.dp),
+        ),
+    )
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val container = (context.applicationContext as App).container
+        val (model, today, startTime, themeMode) = withContext(Dispatchers.IO) {
+            val todayDate = container.logicalDay.today()
+            val settings = container.settings.settings.first()
+            val activeId = container.sessions.observeActiveId().first()
+            val running = activeId?.let { container.sessions.observeSession(it).first() }
+            val summaries = container.workouts.observeSummaries().first()
+            val widgetModel = workoutWidgetModel(settings.onboardingDone, running, summaries)
+            val started = (widgetModel as? WorkoutWidgetModel.Running)?.let {
+                container.logicalDay.timeOf(Instant.ofEpochMilli(it.startedAt))
+            }
+            Quad(widgetModel, todayDate, started, settings.theme)
+        }
+
+        provideContent {
+            WidgetTheme(mode = themeMode) {
+                WorkoutWidgetContent(
+                    model = model,
+                    today = today,
+                    startTime = startTime,
+                )
+            }
+        }
+    }
+}
+
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+@Composable
+fun WorkoutWidgetContent(
+    model: WorkoutWidgetModel,
+    today: LocalDate,
+    startTime: LocalTime?,
+    context: Context = LocalContext.current,
+) {
+    if (model == WorkoutWidgetModel.NeedsOnboarding) {
+        NeedsOnboardingWidgetContent(context)
+        return
+    }
+
+    val colors = WidgetColors.current
+    val small = LocalSize.current.width < SMALL_WIDTH_THRESHOLD
+    val (subtitle, title, actionLabel) = when (model) {
+        WorkoutWidgetModel.NeedsOnboarding -> Triple("", "", "")
+        is WorkoutWidgetModel.Running -> {
+            val sub = if (small) {
+                context.getString(R.string.widget_workout_running_short)
+            } else {
+                val time = startTime?.let(::formatClockHHmm).orEmpty()
+                context.getString(R.string.widget_workout_running_full, time)
+            }
+            Triple(sub, model.name, context.getString(R.string.widget_workout_continue))
+        }
+        is WorkoutWidgetModel.Suggested -> {
+            val sub = if (small) {
+                context.getString(R.string.widget_workout_next_short)
+            } else {
+                val last = lastDoneText(context.resources, model.lastDoneDay, today)
+                context.getString(R.string.widget_workout_next_full, last)
+            }
+            Triple(sub, model.name, context.getString(R.string.widget_workout_start))
+        }
+        WorkoutWidgetModel.Empty -> Triple(
+            context.getString(R.string.widget_workout_empty_title),
+            context.getString(R.string.widget_workout_empty_subtitle),
+            context.getString(R.string.widget_workout_open),
+        )
+    }
+
+    val workoutIntent = AppDeepLink.toIntent(context, AppDeepLink.Workout())
+
+    Row(
+        modifier = widgetContainerModifier().clickable(actionStartActivity(workoutIntent)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            provider = ImageProvider(R.drawable.ic_widget_workout),
+            contentDescription = null,
+            modifier = GlanceModifier.size(20.dp),
+            colorFilter = ColorFilter.tint(colors.action),
+        )
+        Spacer(modifier = GlanceModifier.width(10.dp))
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            Text(
+                text = subtitle,
+                style = TextStyle(color = colors.soft, fontSize = 12.sp),
+                maxLines = 1,
+            )
+            Text(
+                text = title,
+                style = TextStyle(
+                    color = colors.ink,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                maxLines = 1,
+            )
+        }
+        Spacer(modifier = GlanceModifier.width(12.dp))
+        Box(
+            modifier = GlanceModifier
+                .background(colors.action)
+                .cornerRadius(WidgetInnerRadius)
+                .padding(horizontal = Space.m, vertical = Space.s),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = actionLabel,
+                style = TextStyle(
+                    color = colors.onAction,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                maxLines = 1,
+            )
+        }
+    }
+}

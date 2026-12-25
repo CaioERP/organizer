@@ -1,9 +1,9 @@
 package com.personalorganizer.feature.training.history
 
 import android.content.Context
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -13,13 +13,14 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.WorkoutSessionEntity
 import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.testing.CloseAfterUiRule
+import com.personalorganizer.testing.waitForText
 import com.personalorganizer.ui.theme.OrganizerTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -35,11 +36,14 @@ import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
 class WorkoutDaySectionTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val cleanup = CloseAfterUiRule()
+
+    @get:Rule(order = 1)
     val tempFolder = TemporaryFolder()
 
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule(order = 2)
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val sp = ZoneId.of("America/Sao_Paulo")
     private val today = LocalDate.of(2026, 12, 19)
@@ -57,20 +61,17 @@ class WorkoutDaySectionTest {
             scope = scope,
             produceFile = { File(tempFolder.newFolder(), "workout_day_test.preferences_pb") },
         )
-        container = AppContainer(
-            context = context,
-            clock = clock,
-            zone = { sp },
-            db = db,
-            dataStore = dataStore,
-            appScope = scope,
+        cleanup.onClose { scope.cancel() }
+        container = cleanup.register(
+            AppContainer(
+                context = context,
+                clock = clock,
+                zone = { sp },
+                db = db,
+                dataStore = dataStore,
+                appScope = scope,
+            ),
         )
-    }
-
-    @After
-    fun tearDown() {
-        db.close()
-        scope.cancel()
     }
 
     private suspend fun insertSession(
@@ -112,9 +113,7 @@ class WorkoutDaySectionTest {
             }
         }
 
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText("Treinos").fetchSemanticsNodes().isNotEmpty()
-        }
+        composeRule.waitForText("Treinos")
         composeRule.onNodeWithText("Treinos").assertIsDisplayed()
         composeRule.onNodeWithText("2").assertIsDisplayed()
         composeRule.onNodeWithText("Treino A").assertIsDisplayed()
