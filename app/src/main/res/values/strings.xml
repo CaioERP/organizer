@@ -730,4 +730,6 @@
     <string name="rest_timer_skip">Pular</string>
     <string name="rest_timer_stop">Parar</string>
     <string name="rest_timer_next_set">Hora da próxima série</string>
+
+    <string name="line_chart_value_date">%1$s, %2$s</string>
 </resources>
