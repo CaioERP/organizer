@@ -91,7 +91,6 @@ internal fun CardioSetEditor(
 ) {
     val colors = MaterialTheme.organizerColors
     val reduceMotion = rememberReduceMotion()
-    val fontScale = LocalDensity.current.fontScale
 
     Column(
         modifier = modifier
@@ -254,6 +253,7 @@ internal fun CardioTimeFields(
     onMinutesChange: (String) -> Unit,
     onSecondsChange: (String) -> Unit,
     onBlur: () -> Unit,
+    enabled: Boolean = true,
 ) {
     val fontScale = LocalDensity.current.fontScale
     val minutesField = @Composable { fieldMod: Modifier ->
@@ -273,6 +273,7 @@ internal fun CardioTimeFields(
             onBlur = onBlur,
             placeholder = if (minutes.isNotEmpty()) "00" else null,
             modifier = fieldMod,
+            enabled = enabled,
         )
     }
     val secondsField = @Composable { fieldMod: Modifier ->
@@ -292,6 +293,7 @@ internal fun CardioTimeFields(
             onBlur = onBlur,
             placeholder = if (minutes.isNotEmpty()) "00" else null,
             modifier = fieldMod,
+            enabled = enabled,
         )
     }
     if (fontScale >= 1.5f) {
@@ -317,6 +319,7 @@ internal fun CardioDistanceField(
     onFocusHandled: () -> Unit,
     onDistanceChange: (String) -> Unit,
     onBlur: () -> Unit,
+    enabled: Boolean = true,
 ) {
     CardioField(
         text = distance,
@@ -337,6 +340,7 @@ internal fun CardioDistanceField(
         onChange = onDistanceChange,
         onBlur = onBlur,
         modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
     )
 }
 
@@ -359,6 +363,7 @@ private fun CardioField(
     errorMessage: String? = null,
     placeholder: String? = null,
     transform: ((String) -> String)? = null,
+    enabled: Boolean = true,
 ) {
     val focusManager = LocalFocusManager.current
     val requester = remember { FocusRequester() }
@@ -394,6 +399,7 @@ private fun CardioField(
             value = if (filtered == new.text) new else TextFieldValue(filtered, TextRange(filtered.length))
             if (changed) onChange(filtered)
         },
+        enabled = enabled,
         label = { Text(label) },
         placeholder = placeholder?.let { hint -> { Text(hint, color = MaterialTheme.organizerColors.soft) } },
         textStyle = MaterialTheme.typography.titleLarge.merge(OrganizerTextStyles.numeric),

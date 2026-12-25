@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -45,12 +46,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -99,6 +103,7 @@ fun SessionEditorScreen(
     pickedExerciseIds: List<Long> = emptyList(),
     onConsumePickedExercises: () -> Unit = {},
     saveDraft: (suspend (SessionDraft) -> SaveDraftResult)? = null,
+    loadDraft: (suspend (Long) -> SessionDraft?)? = null,
 ) {
     val vm: SessionEditorViewModel = viewModel(
         key = "session_editor_$sessionId",
@@ -115,6 +120,7 @@ fun SessionEditorScreen(
                 logicalDay = container.logicalDay,
                 savedStateHandle = extras.createSavedStateHandle(),
                 saveDraft = saveDraft ?: container.history::save,
+                loadDraft = loadDraft ?: container.history::draftOf,
             ) as T
         },
     )
@@ -145,8 +151,15 @@ fun SessionEditorScreen(
 
     LaunchedEffect(pickedExerciseIds) {
         if (pickedExerciseIds.isNotEmpty()) {
-            vm.addExercises(pickedExerciseIds)
-            onConsumePickedExercises()
+            // Os ids só saem da fila depois que o exercício entrou no rascunho.
+            vm.addExercises(pickedExerciseIds) { onConsumePickedExercises() }
+        }
+    }
+
+    LaunchedEffect(state.addFailed) {
+        if (state.addFailed) {
+            Toast.makeText(context, R.string.history_add_failed, Toast.LENGTH_SHORT).show()
+            vm.addFailureHandled()
         }
     }
 
@@ -180,6 +193,8 @@ fun SessionEditorScreen(
         onRemoveExercise = vm::removeExercise,
         onAddExercises = onAddExercises,
         onSave = { vm.save(::closeOnce) },
+        onRetryLoad = vm::retryLoad,
+        onFocusHandled = vm::focusHandled,
     )
 }
 
@@ -205,9 +220,13 @@ internal fun SessionEditorContent(
     onRemoveExercise: (String) -> Unit,
     onAddExercises: () -> Unit,
     onSave: () -> Unit,
+    onRetryLoad: () -> Unit = {},
+    onFocusHandled: () -> Unit = {},
 ) {
     val colors = MaterialTheme.organizerColors
     val focusManager = LocalFocusManager.current
+    val listState = rememberLazyListState()
+    val editable = !state.saving
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var showStartPicker by rememberSaveable { mutableStateOf(false) }
     var showEndPicker by rememberSaveable { mutableStateOf(false) }
@@ -222,7 +241,23 @@ internal fun SessionEditorContent(
         }
     }
 
-    BackHandler(enabled = state.loaded && !state.saving, onBack = ::attemptBack)
+    // Sempre ligado com o treino aberto: durante o salvamento o Voltar é engolido em vez de fechar a tela.
+    BackHandler(enabled = state.loaded, onBack = ::attemptBack)
+
+    // A linha do erro pode estar fora da tela: leva a lista até ela; o campo pega o foco ao entrar.
+    LaunchedEffect(state.focus) {
+        val target = state.focus ?: return@LaunchedEffect
+        val index = when (target) {
+            EditorFocus.Date, EditorFocus.Start, EditorFocus.End -> 0
+            is EditorFocus.SetField -> state.exercises
+                .indexOfFirst { ex -> ex.sets.any { it.key == target.setKey } }
+                .takeIf { it >= 0 }
+                ?.let { it + 1 }
+        } ?: return@LaunchedEffect
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+            listState.scrollToItem(index)
+        }
+    }
 
     Scaffold(
         modifier = Modifier.imePadding(),
@@ -288,9 +323,14 @@ internal fun SessionEditorContent(
         },
     ) { innerPadding ->
         if (!state.loaded) {
-            Box(modifier = Modifier.fillMaxSize().padding(innerPadding))
+            if (state.loadFailed) {
+                LoadFailed(onRetry = onRetryLoad, modifier = Modifier.fillMaxSize().padding(innerPadding))
+            } else {
+                Box(modifier = Modifier.fillMaxSize().padding(innerPadding))
+            }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
@@ -312,6 +352,10 @@ internal fun SessionEditorContent(
                         endsNextDay = state.endsNextDay,
                         futureDayError = state.futureDayError,
                         futureStartError = state.futureStartError,
+                        futureEndError = state.futureEndError,
+                        focus = state.focus,
+                        onFocusHandled = onFocusHandled,
+                        enabled = editable,
                         onOpenDate = { showDatePicker = true },
                         onOpenStart = { showStartPicker = true },
                         onOpenEnd = { showEndPicker = true },
@@ -323,6 +367,9 @@ internal fun SessionEditorContent(
                         exerciseIndex = exerciseIndex,
                         exercise = exercise,
                         setErrors = state.setErrors,
+                        focus = state.focus as? EditorFocus.SetField,
+                        onFocusHandled = onFocusHandled,
+                        enabled = editable,
                         onLoadChange = onLoadChange,
                         onRepsChange = onRepsChange,
                         onStepLoad = onStepLoad,
@@ -342,6 +389,7 @@ internal fun SessionEditorContent(
                 item(key = "add_exercise") {
                     OrganizerOutlinedButton(
                         onClick = onAddExercises,
+                        enabled = editable,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     ) {
                         Text(stringResource(R.string.session_add_exercise))
@@ -424,6 +472,10 @@ private fun DateTimeCard(
     endsNextDay: Boolean,
     futureDayError: Boolean,
     futureStartError: Boolean,
+    futureEndError: Boolean,
+    focus: EditorFocus?,
+    onFocusHandled: () -> Unit,
+    enabled: Boolean,
     onOpenDate: () -> Unit,
     onOpenStart: () -> Unit,
     onOpenEnd: () -> Unit,
@@ -448,6 +500,9 @@ private fun DateTimeCard(
                 value = dayLabel,
                 onClick = onOpenDate,
                 errorText = if (futureDayError) stringResource(R.string.history_error_future_day) else null,
+                enabled = enabled,
+                focus = focus == EditorFocus.Date,
+                onFocused = onFocusHandled,
             )
             HorizontalDivider(color = colors.line)
             PickerRow(
@@ -455,13 +510,20 @@ private fun DateTimeCard(
                 value = formatClockHHmm(start),
                 onClick = onOpenStart,
                 errorText = if (futureStartError) stringResource(R.string.history_error_future_start) else null,
+                enabled = enabled,
+                focus = focus == EditorFocus.Start,
+                onFocused = onFocusHandled,
             )
             HorizontalDivider(color = colors.line)
             PickerRow(
                 label = stringResource(R.string.history_end_time),
                 value = formatClockHHmm(end),
                 onClick = onOpenEnd,
+                errorText = if (futureEndError) stringResource(R.string.history_error_future_start) else null,
                 supportingText = if (endsNextDay) stringResource(R.string.history_ends_next_day) else null,
+                enabled = enabled,
+                focus = focus == EditorFocus.End,
+                onFocused = onFocusHandled,
             )
         }
     }
@@ -475,13 +537,25 @@ private fun PickerRow(
     onClick: () -> Unit,
     errorText: String? = null,
     supportingText: String? = null,
+    enabled: Boolean = true,
+    focus: Boolean = false,
+    onFocused: () -> Unit = {},
 ) {
     val colors = MaterialTheme.organizerColors
     val stacked = LocalDensity.current.fontScale >= 1.5f
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(focus) {
+        if (focus) {
+            requester.requestFocus()
+            onFocused()
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
+            .focusRequester(requester)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { if (errorText != null) error(errorText) }
             .padding(horizontal = Space.l, vertical = Space.s),
     ) {
         if (stacked) {
@@ -569,6 +643,9 @@ private fun EditorExerciseCard(
     exerciseIndex: Int,
     exercise: EditorExerciseDraft,
     setErrors: Map<String, FieldErrorKind>,
+    focus: EditorFocus.SetField?,
+    onFocusHandled: () -> Unit,
+    enabled: Boolean,
     onLoadChange: (String, String) -> Unit,
     onRepsChange: (String, String) -> Unit,
     onStepLoad: (String, Boolean) -> Unit,
@@ -610,10 +687,12 @@ private fun EditorExerciseCard(
                         icon = OrganizerIcons.More,
                         contentDescription = stringResource(R.string.workout_item_menu_cd, exercise.name),
                         onClick = { menuOpen = true },
+                        enabled = enabled,
                     )
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.session_menu_add_warmup)) },
+                            enabled = enabled,
                             onClick = {
                                 menuOpen = false
                                 onAddWarmup()
@@ -621,6 +700,7 @@ private fun EditorExerciseCard(
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.history_remove_exercise), color = colors.alert) },
+                            enabled = enabled,
                             onClick = {
                                 menuOpen = false
                                 onRemoveExercise()
@@ -646,8 +726,12 @@ private fun EditorExerciseCard(
                         setIndex = setIndex,
                         type = exercise.type,
                         title = title,
+                        exerciseName = exercise.name,
                         set = set,
                         error = error,
+                        focus = focus?.takeIf { it.setKey == set.key }?.kind,
+                        onFocusHandled = onFocusHandled,
+                        enabled = enabled,
                         onLoadChange = { onLoadChange(set.key, it) },
                         onRepsChange = { onRepsChange(set.key, it) },
                         onStepLoad = { onStepLoad(set.key, it) },
@@ -664,6 +748,7 @@ private fun EditorExerciseCard(
 
             TextButton(
                 onClick = onAddSet,
+                enabled = enabled,
                 modifier = Modifier.padding(horizontal = Space.s, vertical = Space.xs).heightIn(min = 48.dp),
             ) {
                 Text(stringResource(R.string.session_add_set))
@@ -678,8 +763,12 @@ private fun EditorSetBlock(
     setIndex: Int,
     type: ExerciseType,
     title: String,
+    exerciseName: String,
     set: EditorSetDraft,
     error: FieldErrorKind?,
+    focus: FieldErrorKind?,
+    onFocusHandled: () -> Unit,
+    enabled: Boolean,
     onLoadChange: (String) -> Unit,
     onRepsChange: (String) -> Unit,
     onStepLoad: (Boolean) -> Unit,
@@ -702,6 +791,9 @@ private fun EditorSetBlock(
             title = title,
             record = null,
             onRemove = onRemove,
+            removeDescription = stringResource(R.string.history_remove_set_cd, title, exerciseName),
+            titleAsHeading = true,
+            enabled = enabled,
         )
 
         when (type) {
@@ -709,7 +801,12 @@ private fun EditorSetBlock(
                 if (set.loadText != null) {
                     ValueRow(
                         label = stringResource(R.string.session_load),
-                        spokenName = stringResource(R.string.session_load_spoken),
+                        spokenName = stringResource(
+                            R.string.history_field_spoken,
+                            stringResource(R.string.session_load_spoken),
+                            exerciseName,
+                            title,
+                        ),
                         text = set.loadText,
                         unit = stringResource(R.string.session_kg),
                         description = loadFieldDescription(set.loadText),
@@ -720,16 +817,22 @@ private fun EditorSetBlock(
                         keyboardType = KeyboardType.Decimal,
                         allowed = { it.isDigit() || it == ',' || it == '.' },
                         testTag = "editor-load-$exerciseIndex-$setIndex",
-                        focus = false,
-                        onFocused = {},
+                        focus = focus == FieldErrorKind.MISSING_LOAD || focus == FieldErrorKind.LOAD_RANGE,
+                        onFocused = onFocusHandled,
                         onChange = onLoadChange,
                         onStep = onStepLoad,
                         onBlur = {},
+                        enabled = enabled,
                     )
                 }
                 ValueRow(
                     label = stringResource(R.string.session_reps),
-                    spokenName = stringResource(R.string.session_reps_spoken),
+                    spokenName = stringResource(
+                        R.string.history_field_spoken,
+                        stringResource(R.string.session_reps_spoken),
+                        exerciseName,
+                        title,
+                    ),
                     text = set.repsText,
                     unit = null,
                     description = repsFieldDescription(set.repsText),
@@ -738,15 +841,17 @@ private fun EditorSetBlock(
                     keyboardType = KeyboardType.Number,
                     allowed = Char::isDigit,
                     testTag = "editor-reps-$exerciseIndex-$setIndex",
-                    focus = false,
-                    onFocused = {},
+                    focus = focus == FieldErrorKind.MISSING_REPS,
+                    onFocused = onFocusHandled,
                     onChange = onRepsChange,
                     onStep = onStepReps,
                     onBlur = {},
+                    enabled = enabled,
                 )
                 if (set.loadText == null) {
                     TextButton(
                         onClick = onShowLoad,
+                        enabled = enabled,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.session_add_load))
@@ -757,6 +862,13 @@ private fun EditorSetBlock(
                 TimedTargetRow(
                     seconds = (set.targetSeconds ?: 30).coerceAtLeast(1),
                     onStep = onStepTime,
+                    spokenNameOverride = stringResource(
+                        R.string.history_field_spoken,
+                        stringResource(R.string.session_time_spoken),
+                        exerciseName,
+                        title,
+                    ),
+                    enabled = enabled,
                 )
             }
             ExerciseType.CARDIO -> {
@@ -764,22 +876,24 @@ private fun EditorSetBlock(
                     minutes = set.minutesText,
                     seconds = set.secondsText,
                     error = error,
-                    focus = null,
+                    focus = focus,
                     minutesTag = "editor-cardio-minutes-$exerciseIndex-$setIndex",
                     secondsTag = "editor-cardio-seconds-$exerciseIndex-$setIndex",
-                    onFocusHandled = {},
+                    onFocusHandled = onFocusHandled,
                     onMinutesChange = onMinutesChange,
                     onSecondsChange = onSecondsChange,
                     onBlur = {},
+                    enabled = enabled,
                 )
                 CardioDistanceField(
                     distance = set.distanceText,
                     error = error,
-                    focus = null,
+                    focus = focus,
                     testTag = "editor-cardio-distance-$exerciseIndex-$setIndex",
-                    onFocusHandled = {},
+                    onFocusHandled = onFocusHandled,
                     onDistanceChange = onDistanceChange,
                     onBlur = {},
+                    enabled = enabled,
                 )
             }
         }
@@ -793,6 +907,26 @@ private fun EditorSetBlock(
                     .padding(horizontal = Space.s)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
+        }
+    }
+}
+
+@Composable
+private fun LoadFailed(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(horizontal = Space.screen),
+        verticalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.history_load_failed),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.organizerColors.alert,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.session_retry))
         }
     }
 }

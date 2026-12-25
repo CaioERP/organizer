@@ -224,14 +224,18 @@ private fun IdleContent(
 internal fun TimedTargetRow(
     seconds: Int,
     onStep: (up: Boolean) -> Unit,
+    spokenNameOverride: String? = null,
+    enabled: Boolean = true,
 ) {
-    TargetRow(seconds = seconds, onStep = onStep)
+    TargetRow(seconds = seconds, onStep = onStep, spokenNameOverride = spokenNameOverride, enabled = enabled)
 }
 
 @Composable
 private fun TargetRow(
     seconds: Int,
     onStep: (up: Boolean) -> Unit,
+    spokenNameOverride: String? = null,
+    enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.organizerColors
     val fontScale = LocalDensity.current.fontScale
@@ -241,7 +245,7 @@ private fun TargetRow(
         MaterialTheme.typography.displayMedium
     }.merge(OrganizerTextStyles.numeric).copy(color = colors.ink, textAlign = TextAlign.Center)
     val label = stringResource(R.string.session_time_label)
-    val spokenName = stringResource(R.string.session_time_spoken)
+    val spokenName = spokenNameOverride ?: stringResource(R.string.session_time_spoken)
     var announce by remember { mutableStateOf(false) }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -260,7 +264,7 @@ private fun TargetRow(
                         announce = true
                         onStep(false)
                     },
-                    enabled = seconds > MIN_TIME_SECONDS,
+                    enabled = enabled && seconds > MIN_TIME_SECONDS,
                 )
                 Box(
                     modifier = Modifier
@@ -285,7 +289,7 @@ private fun TargetRow(
                         announce = true
                         onStep(true)
                     },
-                    enabled = seconds < MAX_TIME_SECONDS,
+                    enabled = enabled && seconds < MAX_TIME_SECONDS,
                 )
             }
         }

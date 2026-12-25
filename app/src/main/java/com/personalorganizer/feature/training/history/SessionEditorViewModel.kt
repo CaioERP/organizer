@@ -13,6 +13,7 @@ import com.personalorganizer.data.repo.SaveDraftResult
 import com.personalorganizer.data.repo.SessionDraft
 import com.personalorganizer.data.repo.SessionRepository
 import com.personalorganizer.domain.workout.DEFAULT_LOAD_STEP_GRAMS
+import com.personalorganizer.data.repo.Exercise
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.SetValues
 import com.personalorganizer.domain.workout.formatKg
@@ -65,6 +66,14 @@ data class EditorExerciseDraft(
     val sets: List<EditorSetDraft>,
 )
 
+/** Onde a tela leva a pessoa quando "Salvar" recusa: o primeiro erro, no campo ou no seletor. */
+sealed interface EditorFocus {
+    data object Date : EditorFocus
+    data object Start : EditorFocus
+    data object End : EditorFocus
+    data class SetField(val setKey: String, val kind: FieldErrorKind) : EditorFocus
+}
+
 data class SessionEditorUiState(
     val loaded: Boolean = false,
     val closed: Boolean = false,
@@ -83,6 +92,10 @@ data class SessionEditorUiState(
     val noSetsError: Boolean = false,
     val futureDayError: Boolean = false,
     val futureStartError: Boolean = false,
+    val futureEndError: Boolean = false,
+    val loadFailed: Boolean = false,
+    val addFailed: Boolean = false,
+    val focus: EditorFocus? = null,
 )
 
 @Serializable
@@ -135,6 +148,8 @@ class SessionEditorViewModel(
     private val logicalDay: LogicalDay,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     private val saveDraft: suspend (SessionDraft) -> SaveDraftResult = history::save,
+    private val loadDraft: suspend (Long) -> SessionDraft? = history::draftOf,
+    private val loadExercise: suspend (Long) -> Exercise? = exercises::get,
 ) : ViewModel() {
     private val handleKey = "session_editor_state_$sessionId"
     private var persisted: PersistedEditorState? = null
@@ -151,53 +166,81 @@ class SessionEditorViewModel(
         if (restored != null && applyJson(restored)) {
             // Restored synchronously from SavedStateHandle.
         } else {
-            loadJob = viewModelScope.launch {
-                val draft = history.draftOf(sessionId)
-                if (draft == null) {
-                    mutableState.update { it.copy(loaded = true, closed = true) }
-                    return@launch
-                }
-                val session = sessions.observeSession(sessionId).first()
-                val stepByExercise = mutableMapOf<Long, Int>()
-                for (ex in draft.exercises) {
-                    if (ex.exerciseId !in stepByExercise) {
-                        stepByExercise[ex.exerciseId] =
-                            exercises.get(ex.exerciseId)?.loadStepGrams ?: DEFAULT_LOAD_STEP_GRAMS
-                    }
-                }
-                var counter = 0
-                val persistedExercises = draft.exercises.map { ex ->
-                    val exKey = "ex_${counter++}"
-                    val step = stepByExercise[ex.exerciseId] ?: DEFAULT_LOAD_STEP_GRAMS
-                    PersistedExercise(
-                        key = exKey,
-                        id = ex.id,
-                        exerciseId = ex.exerciseId,
-                        name = ex.name,
-                        type = ex.type,
-                        loadStepGrams = step,
-                        sets = ex.sets.map { set ->
-                            toPersistedSet("set_${counter++}", ex.type, set)
-                        },
-                    )
-                }
-                val initial = PersistedDraft(
-                    epochDay = draft.day.toEpochDay(),
-                    startNanoOfDay = draft.start.toNanoOfDay(),
-                    endNanoOfDay = draft.end.toNanoOfDay(),
-                    exercises = persistedExercises,
-                )
-                val initialState = PersistedEditorState(
-                    workoutName = session?.name.orEmpty(),
-                    initial = initial,
-                    current = initial,
-                    nextKey = counter,
-                )
-                if (persisted == null) {
-                    commitPersisted(initialState)
-                }
+            startLoad()
+        }
+    }
+
+    private fun startLoad() {
+        loadJob = viewModelScope.launch {
+            try {
+                loadFromDatabase()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                mutableState.update { it.copy(loadFailed = true) }
             }
         }
+    }
+
+    private suspend fun loadFromDatabase() {
+        val draft = loadDraft(sessionId)
+        if (draft == null) {
+            mutableState.update { it.copy(loaded = true, gone = true, closed = true) }
+            return
+        }
+        val session = sessions.observeSession(sessionId).first()
+        val stepByExercise = mutableMapOf<Long, Int>()
+        for (ex in draft.exercises) {
+            if (ex.exerciseId !in stepByExercise) {
+                stepByExercise[ex.exerciseId] =
+                    loadExercise(ex.exerciseId)?.loadStepGrams ?: DEFAULT_LOAD_STEP_GRAMS
+            }
+        }
+        var counter = 0
+        val persistedExercises = draft.exercises.map { ex ->
+            val exKey = "ex_${counter++}"
+            val step = stepByExercise[ex.exerciseId] ?: DEFAULT_LOAD_STEP_GRAMS
+            PersistedExercise(
+                key = exKey,
+                id = ex.id,
+                exerciseId = ex.exerciseId,
+                name = ex.name,
+                type = ex.type,
+                loadStepGrams = step,
+                sets = ex.sets.map { set ->
+                    toPersistedSet("set_${counter++}", ex.type, set)
+                },
+            )
+        }
+        val initial = PersistedDraft(
+            epochDay = draft.day.toEpochDay(),
+            startNanoOfDay = draft.start.toNanoOfDay(),
+            endNanoOfDay = draft.end.toNanoOfDay(),
+            exercises = persistedExercises,
+        )
+        val initialState = PersistedEditorState(
+            workoutName = session?.name.orEmpty(),
+            initial = initial,
+            current = initial,
+            nextKey = counter,
+        )
+        if (persisted == null) {
+            commitPersisted(initialState)
+        }
+    }
+
+    fun retryLoad() {
+        if (persisted != null || !mutableState.value.loadFailed) return
+        mutableState.update { it.copy(loadFailed = false) }
+        startLoad()
+    }
+
+    fun focusHandled() {
+        mutableState.update { it.copy(focus = null) }
+    }
+
+    fun addFailureHandled() {
+        mutableState.update { it.copy(addFailed = false) }
     }
 
     fun restoreFromJson(json: String) {
@@ -210,17 +253,21 @@ class SessionEditorViewModel(
     fun setDay(day: LocalDate) = mutateDraft { current, nextKey ->
         current.copy(epochDay = day.toEpochDay()) to nextKey
     }.also {
-        mutableState.update { it.copy(futureDayError = false, futureStartError = false) }
+        mutableState.update {
+            it.copy(futureDayError = false, futureStartError = false, futureEndError = false)
+        }
     }
 
     fun setStart(start: LocalTime) = mutateDraft { current, nextKey ->
         current.copy(startNanoOfDay = start.toNanoOfDay()) to nextKey
     }.also {
-        mutableState.update { it.copy(futureStartError = false) }
+        mutableState.update { it.copy(futureStartError = false, futureEndError = false) }
     }
 
     fun setEnd(end: LocalTime) = mutateDraft { current, nextKey ->
         current.copy(endNanoOfDay = end.toNanoOfDay()) to nextKey
+    }.also {
+        mutableState.update { it.copy(futureEndError = false) }
     }
 
     fun typeLoad(setKey: String, text: String) = updateSet(setKey) { _, set ->
@@ -320,12 +367,23 @@ class SessionEditorViewModel(
         mutableState.update { it.copy(setErrors = it.setErrors - removedSetKeys) }
     }
 
-    fun addExercises(exerciseIds: List<Long>) {
+    fun addExercises(exerciseIds: List<Long>, onAdded: () -> Unit = {}) {
         if (exerciseIds.isEmpty()) return
         viewModelScope.launch {
-            loadJob?.join()
-            val loadedExercises = exerciseIds.mapNotNull { exercises.get(it) }
-            if (loadedExercises.isEmpty()) return@launch
+            val loadedExercises = try {
+                loadJob?.join()
+                if (persisted == null) throw IllegalStateException("editor not loaded")
+                exerciseIds.mapNotNull { loadExercise(it) }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                mutableState.update { it.copy(addFailed = true) }
+                return@launch
+            }
+            if (loadedExercises.isEmpty()) {
+                onAdded()
+                return@launch
+            }
             mutateDraft { current, nextKey ->
                 var keyCounter = nextKey
                 val added = loadedExercises.map { ex ->
@@ -342,6 +400,7 @@ class SessionEditorViewModel(
                 current.copy(exercises = current.exercises + added) to keyCounter
             }
             mutableState.update { it.copy(noSetsError = false) }
+            onAdded()
         }
     }
 
@@ -359,16 +418,27 @@ class SessionEditorViewModel(
         val futureDay = day > today
         val startInstant = logicalDay.instantOf(day, start.truncatedTo(ChronoUnit.MINUTES))
         val futureStart = !futureDay && startInstant.toEpochMilli() > logicalDay.nowMillis()
+        val futureEnd = !futureDay && !futureStart && endChanged(active) &&
+            endInstantOf(day, start, end).toEpochMilli() > logicalDay.nowMillis()
 
         val errors = validateSets(draft)
         val noSets = draft.exercises.sumOf { it.sets.size } == 0
 
-        if (futureDay || futureStart || errors.isNotEmpty() || noSets) {
+        if (futureDay || futureStart || futureEnd || errors.isNotEmpty() || noSets) {
+            val focus = when {
+                futureDay -> EditorFocus.Date
+                futureStart -> EditorFocus.Start
+                futureEnd -> EditorFocus.End
+                errors.isNotEmpty() -> errors.entries.first().let { EditorFocus.SetField(it.key, it.value) }
+                else -> null
+            }
             mutableState.update {
                 it.copy(
                     today = today,
                     futureDayError = futureDay,
                     futureStartError = futureStart,
+                    futureEndError = futureEnd,
+                    focus = focus,
                     setErrors = errors,
                     noSetsError = noSets,
                     saveFailed = false,
@@ -386,6 +456,8 @@ class SessionEditorViewModel(
                 noSetsError = false,
                 futureDayError = false,
                 futureStartError = false,
+                futureEndError = false,
+                focus = null,
             )
         }
 
@@ -420,6 +492,23 @@ class SessionEditorViewModel(
                 mutableState.update { it.copy(saving = false, saveFailed = true) }
             }
         }
+    }
+
+    private fun endChanged(state: PersistedEditorState): Boolean {
+        val initial = state.initial
+        val current = state.current
+        return initial.epochDay != current.epochDay ||
+            initial.startNanoOfDay != current.startNanoOfDay ||
+            initial.endNanoOfDay != current.endNanoOfDay
+    }
+
+    private fun endInstantOf(day: LocalDate, start: LocalTime, end: LocalTime): java.time.Instant {
+        val startMinute = start.truncatedTo(ChronoUnit.MINUTES)
+        val endMinute = end.truncatedTo(ChronoUnit.MINUTES)
+        val startInstant = logicalDay.instantOf(day, startMinute)
+        val plusDays = if (endMinute < startMinute) 1L else 0L
+        val endInstant = logicalDay.sameDayAt(startInstant, endMinute, plusDays)
+        return if (endInstant < startInstant) startInstant else endInstant
     }
 
     private fun validateSets(draft: PersistedDraft): Map<String, FieldErrorKind> {
@@ -497,6 +586,7 @@ class SessionEditorViewModel(
     }
 
     private fun mutateDraft(transform: (PersistedDraft, Int) -> Pair<PersistedDraft, Int>) {
+        if (mutableState.value.saving) return
         val existing = persisted ?: return
         val (nextDraft, nextKey) = transform(existing.current, existing.nextKey)
         commitPersisted(existing.copy(current = nextDraft, nextKey = nextKey))

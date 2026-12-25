@@ -1,6 +1,11 @@
 package com.personalorganizer.feature.training.history
 
 import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -11,7 +16,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -76,7 +81,7 @@ class HistoryScreenTest {
     val tempFolder = TemporaryFolder()
 
     @get:Rule(order = 2)
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val sp = ZoneId.of("America/Sao_Paulo")
     private val today = LocalDate.of(2026, 12, 24)
@@ -345,25 +350,49 @@ class HistoryScreenTest {
 
     @Test
     fun delete_leavingScreen_writes() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
-        try {
-            runBlocking {
-                val bench = own("Supino")
-                val id = doneWorkout("Treino A", instant(2026, 12, 24, 19, 10), instant(2026, 12, 24, 20, 2), bench, SetValues(loadGrams = 40_000, reps = 10))
-                val logicalDay = LogicalDay(clock) { sp }
-                val vm = HistoryViewModel(container.history, logicalDay, appScope = container.appScope)
-                val job = launch { vm.state.collect {} }
-                withTimeout(5_000) { vm.state.first { it.loaded && it.groups.size == 1 } }
-
-                vm.deleteSession(id, windowMs = Long.MAX_VALUE)
-                vm.flushPending()
-
-                withTimeout(5_000) { while (container.history.observeEntries().first().isNotEmpty()) kotlinx.coroutines.yield() }
-                assertTrue(container.history.observeEntries().first().isEmpty())
-                job.cancel()
+        val id = runBlocking {
+            val bench = own("Supino")
+            doneWorkout("Treino A", instant(2026, 12, 24, 19, 10), instant(2026, 12, 24, 20, 2), bench, SetValues(loadGrams = 40_000, reps = 10))
+        }
+        var show by mutableStateOf(true)
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                if (show) {
+                    HistoryScreen(container = container, onBack = {}, onOpenSession = {}, deletedSessionId = id)
+                }
             }
-        } finally {
-            Dispatchers.resetMain()
+        }
+        composeRule.waitForText("Treino apagado")
+        assertTrue(runBlocking { container.history.observeEntries().first() }.isNotEmpty())
+
+        // A tela sai de verdade (a composição é descartada); nenhum ON_STOP acontece aqui.
+        composeRule.runOnUiThread { show = false }
+        composeRule.waitForIdle()
+
+        composeRule.waitUntilIdle(timeoutMillis = 3_000) {
+            runBlocking { container.history.observeEntries().first() }.isEmpty()
+        }
+    }
+
+    @Test
+    fun delete_activityStopped_writes() {
+        val id = runBlocking {
+            val bench = own("Supino")
+            doneWorkout("Treino A", instant(2026, 12, 24, 19, 10), instant(2026, 12, 24, 20, 2), bench, SetValues(loadGrams = 40_000, reps = 10))
+        }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                HistoryScreen(container = container, onBack = {}, onOpenSession = {}, deletedSessionId = id)
+            }
+        }
+        composeRule.waitForText("Treino apagado")
+        assertTrue(runBlocking { container.history.observeEntries().first() }.isNotEmpty())
+
+        // O app vai para o fundo com a tela ainda composta: só o ON_STOP pode gravar.
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+
+        composeRule.waitUntilIdle(timeoutMillis = 3_000) {
+            runBlocking { container.history.observeEntries().first() }.isEmpty()
         }
     }
 

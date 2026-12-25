@@ -1,9 +1,12 @@
 package com.personalorganizer.feature.training.history
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import com.personalorganizer.R
 import com.personalorganizer.feature.today.monthPtBr
 import java.math.BigDecimal
 import java.text.NumberFormat
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
@@ -15,24 +18,32 @@ private val DayMonthFormatter = DateTimeFormatter.ofPattern("dd/MM", PtBr)
 private val TimeHHmmFormatter = DateTimeFormatter.ofPattern("HH:mm", PtBr)
 
 /** "dezembro"; se o ano for outro, "novembro de 2025". */
+@Composable
 internal fun formatHistoryMonthHeader(month: YearMonth, today: LocalDate): String {
     val name = monthPtBr(month.month)
-    return if (month.year == today.year) name else "$name de ${month.year}"
+    return if (month.year == today.year) name else stringResource(R.string.history_month_year, name, month.year)
 }
 
 /** "qui., 24/12, 52 min". */
+@Composable
 internal fun formatHistoryRowSupporting(day: LocalDate, startedAt: Long, endedAt: Long): String =
-    "${shortWeekdayPtBr(day.dayOfWeek)}, ${DayMonthFormatter.format(day)}, ${formatWorkoutDuration(startedAt, endedAt)}"
+    stringResource(
+        R.string.history_row_supporting,
+        stringArrayResource(R.array.history_weekdays_short)[day.dayOfWeek.ordinal],
+        DayMonthFormatter.format(day),
+        formatWorkoutDuration(startedAt, endedAt),
+    )
 
 /** "52 min", "1 h", "1 h 15 min". */
+@Composable
 internal fun formatWorkoutDuration(startedAt: Long, endedAt: Long): String {
     val totalMinutes = ((endedAt - startedAt).coerceAtLeast(0L) / 60_000L).toInt()
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
     return when {
-        hours == 0 -> "$totalMinutes min"
-        minutes == 0 -> "$hours h"
-        else -> "$hours h $minutes min"
+        hours == 0 -> stringResource(R.string.history_duration_minutes, totalMinutes)
+        minutes == 0 -> stringResource(R.string.history_duration_hours, hours)
+        else -> stringResource(R.string.history_duration_hours_minutes, hours, minutes)
     }
 }
 
@@ -47,14 +58,4 @@ internal fun formatVolumeKg(volumeGrams: Long): String {
         isGroupingUsed = true
     }
     return "${formatter.format(kg)} kg"
-}
-
-private fun shortWeekdayPtBr(dayOfWeek: DayOfWeek): String = when (dayOfWeek) {
-    DayOfWeek.MONDAY -> "seg."
-    DayOfWeek.TUESDAY -> "ter."
-    DayOfWeek.WEDNESDAY -> "qua."
-    DayOfWeek.THURSDAY -> "qui."
-    DayOfWeek.FRIDAY -> "sex."
-    DayOfWeek.SATURDAY -> "sáb."
-    DayOfWeek.SUNDAY -> "dom."
 }

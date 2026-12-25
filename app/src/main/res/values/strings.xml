@@ -937,4 +937,18 @@
     <string name="history_discard_action">Descartar</string>
     <string name="history_keep_editing">Continuar editando</string>
     <string name="history_session_gone">Este treino não existe mais</string>
+    <string name="history_row_supporting">%1$s, %2$s, %3$s</string>
+    <string-array name="history_weekdays_short">
+        <item>seg.</item>
+        <item>ter.</item>
+        <item>qua.</item>
+        <item>qui.</item>
+        <item>sex.</item>
+        <item>sáb.</item>
+        <item>dom.</item>
+    </string-array>
+    <string name="history_load_failed">Não foi possível abrir este treino.</string>
+    <string name="history_add_failed">Não foi possível adicionar o exercício. Tente de novo.</string>
+    <string name="history_remove_set_cd">Remover %1$s, %2$s</string>
+    <string name="history_field_spoken">%1$s de %2$s, %3$s</string>
 </resources>

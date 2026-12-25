@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.repo.Exercise
 import com.personalorganizer.data.repo.ExerciseDraft
 import com.personalorganizer.data.repo.ExerciseRepository
 import com.personalorganizer.data.repo.HistoryRepository
@@ -36,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
@@ -120,20 +122,30 @@ class SessionEditorViewModelTest {
         return sessionId
     }
 
+    private fun newVm(
+        sessionId: Long,
+        savedStateHandle: SavedStateHandle = SavedStateHandle(),
+        saveDraft: suspend (SessionDraft) -> SaveDraftResult = history::save,
+        loadDraft: suspend (Long) -> SessionDraft? = history::draftOf,
+        loadExercise: suspend (Long) -> Exercise? = exercises::get,
+    ) = SessionEditorViewModel(
+        sessionId = sessionId,
+        history = history,
+        sessions = sessions,
+        exercises = exercises,
+        logicalDay = logicalDay,
+        savedStateHandle = savedStateHandle,
+        saveDraft = saveDraft,
+        loadDraft = loadDraft,
+        loadExercise = loadExercise,
+    )
+
     private suspend fun openVm(
         sessionId: Long,
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
         saveDraft: suspend (SessionDraft) -> SaveDraftResult = history::save,
     ): SessionEditorViewModel {
-        val vm = SessionEditorViewModel(
-            sessionId = sessionId,
-            history = history,
-            sessions = sessions,
-            exercises = exercises,
-            logicalDay = logicalDay,
-            savedStateHandle = savedStateHandle,
-            saveDraft = saveDraft,
-        )
+        val vm = newVm(sessionId, savedStateHandle, saveDraft)
         withTimeout(5_000) { vm.state.first { it.loaded } }
         return vm
     }
@@ -208,7 +220,7 @@ class SessionEditorViewModelTest {
     }
 
     @Test
-    fun editor_gone_closesWithNotice() = runBlocking {
+    fun editor_gone_marksStateGoneAndClosed() = runBlocking {
         val bench = own("Supino")
         val id = finishedSession(bench, SetValues(loadGrams = 40_000, reps = 10))
         val vm = openVm(id)
@@ -310,5 +322,194 @@ class SessionEditorViewModelTest {
         assertEquals("14", restoredSet.repsText)
         assertTrue(restoredVm.state.value.dirty)
         assertTrue(restoredVm.state.value.endsNextDay)
+    }
+
+    @Test
+    fun editor_openFailure_showsErrorAndRetries() = runBlocking {
+        val bench = own("Supino")
+        val id = finishedSession(bench, SetValues(loadGrams = 40_000, reps = 10))
+        var fail = true
+        val vm = newVm(id, loadDraft = { sessionId ->
+            if (fail) throw IllegalStateException("disk error")
+            history.draftOf(sessionId)
+        })
+
+        val failed = withTimeout(5_000) { vm.state.first { it.loadFailed } }
+        assertFalse(failed.loaded)
+        assertFalse(failed.closed)
+
+        fail = false
+        vm.retryLoad()
+        val ok = withTimeout(5_000) { vm.state.first { it.loaded } }
+        assertFalse(ok.loadFailed)
+        assertEquals("Supino", ok.exercises.first().name)
+    }
+
+    @Test
+    fun editor_goneAtOpen_closesWithNotice() = runBlocking {
+        val bench = own("Supino")
+        val id = finishedSession(bench, SetValues(loadGrams = 40_000, reps = 10))
+        history.delete(id)
+
+        val vm = newVm(id)
+        val state = withTimeout(5_000) { vm.state.first { it.closed } }
+
+        assertTrue(state.gone)
+    }
+
+    @Test
+    fun editor_addExercises_readFailure_keepsPickedIdsAndWarns() = runBlocking {
+        val bench = own("Supino")
+        val squat = own("Agachamento", muscle = MuscleGroup.QUADS)
+        val id = finishedSession(bench, SetValues(loadGrams = 40_000, reps = 10))
+        var fail = false
+        val vm = newVm(id, loadExercise = { exerciseId ->
+            if (fail) throw IllegalStateException("disk error")
+            exercises.get(exerciseId)
+        })
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        fail = true
+        var consumed = 0
+
+        vm.addExercises(listOf(squat)) { consumed++ }
+        val failed = withTimeout(5_000) { vm.state.first { it.addFailed } }
+
+        assertEquals(0, consumed)
+        assertEquals(1, failed.exercises.size)
+        vm.addFailureHandled()
+        assertFalse(vm.state.value.addFailed)
+
+        fail = false
+        vm.addExercises(listOf(squat)) { consumed++ }
+        withTimeout(5_000) { vm.state.first { it.exercises.size == 2 } }
+        assertEquals(1, consumed)
+        assertEquals("Agachamento", vm.state.value.exercises.last().name)
+    }
+
+    @Test
+    fun editor_addExercises_afterFailedOpen_doesNotConsume() = runBlocking {
+        val bench = own("Supino")
+        val squat = own("Agachamento", muscle = MuscleGroup.QUADS)
+        val id = finishedSession(bench, SetValues(loadGrams = 40_000, reps = 10))
+        val vm = newVm(id, loadDraft = { throw IllegalStateException("disk error") })
+        withTimeout(5_000) { vm.state.first { it.loadFailed } }
+        var consumed = 0
+
+        vm.addExercises(listOf(squat)) { consumed++ }
+        withTimeout(5_000) { vm.state.first { it.addFailed } }
+
+        assertEquals(0, consumed)
+    }
+
+    @Test
+    fun editor_whileSaving_ignoresEdits() = runBlocking {
+        val bench = own("Supino")
+        val id = finishedSession(bench, SetValues(loadGrams = 40_000, reps = 10))
+        val gate = CompletableDeferred<Unit>()
+        var received: SessionDraft? = null
+        val vm = openVm(id) { draft ->
+            received = draft
+            gate.await()
+            history.save(draft)
+        }
+        val exercise = vm.state.value.exercises.first()
+        val setKey = exercise.sets.first().key
+        vm.typeLoad(setKey, "45")
+        vm.save {}
+        assertTrue(vm.state.value.saving)
+
+        vm.typeLoad(setKey, "99")
+        vm.addSet(exercise.key)
+        vm.removeSet(setKey)
+        vm.removeExercise(exercise.key)
+
+        val during = vm.state.value
+        assertEquals(1, during.exercises.size)
+        assertEquals(1, during.exercises.first().sets.size)
+        assertEquals("45", during.exercises.first().sets.first().loadText)
+        gate.complete(Unit)
+        withTimeout(5_000) { vm.state.first { it.closed } }
+        assertEquals(45_000, received?.exercises?.first()?.sets?.first()?.values?.loadGrams)
+    }
+
+    @Test
+    fun editor_todayFutureEnd_rejectedWhenTimesChanged() = runBlocking {
+        val bench = own("Supino")
+        val id = finishedSession(bench, SetValues(loadGrams = 40_000, reps = 10))
+        var calls = 0
+        val vm = openVm(id) { draft ->
+            calls++
+            history.save(draft)
+        }
+        vm.setEnd(LocalTime.of(22, 30))
+
+        vm.save {}
+
+        assertEquals(0, calls)
+        assertTrue(vm.state.value.futureEndError)
+        assertFalse(vm.state.value.futureStartError)
+        assertEquals(EditorFocus.End, vm.state.value.focus)
+
+        vm.setEnd(LocalTime.of(20, 30))
+        assertFalse(vm.state.value.futureEndError)
+        vm.save {}
+        withTimeout(5_000) { vm.state.first { it.closed } }
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun editor_unchangedFutureEnd_isNotRejected() = runBlocking {
+        val bench = own("Supino")
+        val id = finishedSession(bench, SetValues(loadGrams = 40_000, reps = 10))
+        now = LocalDateTime.of(2026, 12, 24, 19, 30).atZone(sp).toInstant()
+        var calls = 0
+        val vm = openVm(id) { draft ->
+            calls++
+            history.save(draft)
+        }
+        val setKey = vm.state.value.exercises.first().sets.first().key
+        vm.typeLoad(setKey, "45")
+
+        vm.save {}
+        withTimeout(5_000) { vm.state.first { it.closed } }
+
+        assertEquals(1, calls)
+        assertFalse(vm.state.value.futureEndError)
+    }
+
+    @Test
+    fun editor_saveRefused_focusesFirstErrorEachTime() = runBlocking {
+        val bench = own("Supino")
+        val id = finishedSession(bench, SetValues(loadGrams = 40_000, reps = 10))
+        val vm = openVm(id)
+        val exercise = vm.state.value.exercises.first()
+        val first = exercise.sets.first().key
+        vm.addSet(exercise.key)
+        val second = vm.state.value.exercises.first().sets.last().key
+        vm.typeLoad(second, "")
+        vm.typeReps(first, "")
+
+        vm.save {}
+        assertEquals(EditorFocus.SetField(first, FieldErrorKind.MISSING_REPS), vm.state.value.focus)
+
+        vm.focusHandled()
+        assertEquals(null, vm.state.value.focus)
+        vm.save {}
+        assertEquals(EditorFocus.SetField(first, FieldErrorKind.MISSING_REPS), vm.state.value.focus)
+
+        vm.focusHandled()
+        vm.typeReps(first, "10")
+        vm.save {}
+        assertEquals(EditorFocus.SetField(second, FieldErrorKind.MISSING_LOAD), vm.state.value.focus)
+
+        vm.focusHandled()
+        vm.setStart(LocalTime.of(22, 0))
+        vm.save {}
+        assertEquals(EditorFocus.Start, vm.state.value.focus)
+
+        vm.focusHandled()
+        vm.setDay(LocalDate.of(2026, 12, 25))
+        vm.save {}
+        assertEquals(EditorFocus.Date, vm.state.value.focus)
     }
 }

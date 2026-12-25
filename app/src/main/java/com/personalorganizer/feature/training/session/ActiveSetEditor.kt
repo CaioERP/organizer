@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -171,6 +172,10 @@ internal fun SetEditorHeader(
     title: String,
     record: RecordKind?,
     onRemove: () -> Unit,
+    /** Só o editor do histórico diz a qual exercício e série o botão pertence; o treino em andamento mantém o texto fixo. */
+    removeDescription: String? = null,
+    titleAsHeading: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.organizerColors
     Row(
@@ -183,13 +188,19 @@ internal fun SetEditorHeader(
             horizontalArrangement = Arrangement.spacedBy(Space.s),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.ink,
+                modifier = if (titleAsHeading) Modifier.semantics { heading() } else Modifier,
+            )
             if (record != null) RecordBadge()
         }
         OrganizerIconButton(
             icon = OrganizerIcons.Delete,
-            contentDescription = stringResource(R.string.session_remove_set),
+            contentDescription = removeDescription ?: stringResource(R.string.session_remove_set),
             onClick = onRemove,
+            enabled = enabled,
             size = 56.dp,
             tint = colors.soft,
         )
@@ -238,6 +249,7 @@ internal fun ValueRow(
     onChange: (String) -> Unit,
     onStep: (up: Boolean) -> Unit,
     onBlur: () -> Unit,
+    enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.organizerColors
     val fontScale = LocalDensity.current.fontScale
@@ -266,6 +278,7 @@ internal fun ValueRow(
                     icon = OrganizerIcons.Minus,
                     description = stringResource(R.string.stepper_decrease, spokenName),
                     onClick = { step(false) },
+                    enabled = enabled,
                 )
                 FlowRow(
                     modifier = Modifier.weight(1f).padding(horizontal = Space.xs),
@@ -289,6 +302,7 @@ internal fun ValueRow(
                             onChange(it)
                         },
                         onBlur = onBlur,
+                        enabled = enabled,
                     )
                     if (unit != null) {
                         Text(text = unit, style = MaterialTheme.typography.titleLarge, color = colors.ink)
@@ -298,6 +312,7 @@ internal fun ValueRow(
                     icon = OrganizerIcons.Add,
                     description = stringResource(R.string.stepper_increase, spokenName),
                     onClick = { step(true) },
+                    enabled = enabled,
                 )
             }
         }
@@ -321,6 +336,7 @@ private fun NumberField(
     onFocused: () -> Unit,
     onChange: (String) -> Unit,
     onBlur: () -> Unit,
+    enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.organizerColors
     val focusManager = LocalFocusManager.current
@@ -355,6 +371,7 @@ private fun NumberField(
             if (changed) onChange(filtered)
         },
         textStyle = style,
+        enabled = enabled,
         singleLine = true,
         cursorBrush = SolidColor(colors.action),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),

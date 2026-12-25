@@ -512,11 +512,7 @@ class SessionViewModel(
                 is ConfirmResult.Missing -> {
                     lastOpenChangeAt = null
                     val type = state.value.session?.find(setId)?.first?.type
-                    val kind = if (type == ExerciseType.CARDIO && result.what == MissingValue.TIME) {
-                        FieldErrorKind.MISSING_CARDIO
-                    } else {
-                        result.what.errorKind
-                    }
+                    val kind = missingErrorKind(type ?: ExerciseType.LOAD_REPS, result.what)
                     val error = FieldError(setId, kind)
                     mutableState.update { it.copy(chosenSetId = setId, error = error, focus = error) }
                 }
@@ -680,10 +676,3 @@ class SessionViewModel(
         }
     }
 }
-
-private val MissingValue.errorKind: FieldErrorKind
-    get() = when (this) {
-        MissingValue.LOAD -> FieldErrorKind.MISSING_LOAD
-        MissingValue.REPS -> FieldErrorKind.MISSING_REPS
-        MissingValue.TIME -> FieldErrorKind.MISSING_TIME
-    }
