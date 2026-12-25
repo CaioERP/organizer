@@ -1,7 +1,11 @@
 package com.personalorganizer.feature.training.exercises
 
-import androidx.compose.runtime.LaunchedEffect
+import android.content.ActivityNotFoundException
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,12 +47,18 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.domain.workout.Equipment
+import com.personalorganizer.domain.workout.ExerciseMediaKind
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.MuscleGroup
 import com.personalorganizer.domain.workout.formatDuration
@@ -57,9 +68,11 @@ import com.personalorganizer.ui.common.NumberStepper
 import com.personalorganizer.ui.common.OrganizerIconButton
 import com.personalorganizer.ui.common.OrganizerOutlinedButton
 import com.personalorganizer.ui.common.ScreenTitle
+import com.personalorganizer.ui.common.newCameraFile
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.organizerColors
+import java.io.File
 
 @Composable
 fun ExerciseEditorScreen(
@@ -67,20 +80,66 @@ fun ExerciseEditorScreen(
     prefillName: String?,
     container: AppContainer,
     onClose: () -> Unit,
+    cameraUriForFile: (File) -> Uri = { file ->
+        FileProvider.getUriForFile(
+            container.appContext,
+            "${container.appContext.packageName}.fileprovider",
+            file,
+        )
+    },
 ) {
     val vm: ExerciseEditorViewModel = viewModel(
         key = "exercise_editor_${id ?: "new"}_${prefillName.orEmpty()}",
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                ExerciseEditorViewModel(exerciseId = id, prefillName = prefillName, repo = container.exercises) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
+                ExerciseEditorViewModel(
+                    exerciseId = id,
+                    prefillName = prefillName,
+                    repo = container.exercises,
+                    media = container.workoutMedia,
+                    contentResolver = container.appContext.contentResolver,
+                    savedStateHandle = extras.createSavedStateHandle(),
+                ) as T
         },
     )
     val state by vm.state.collectAsState()
+    val appContext = container.appContext
+
+    var showCaptureChoice by rememberSaveable { mutableStateOf(false) }
+    var showReplaceSheet by rememberSaveable { mutableStateOf(false) }
+
+    val pickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) vm.onMediaPicked(uri)
+    }
+    val photoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { success ->
+        vm.onCaptureResult(success)
+    }
+    val videoLauncher = rememberLauncherForActivityResult(
+        contract = CaptureShortVideo(),
+    ) { success ->
+        vm.onCaptureResult(success)
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        vm.refreshUsage()
+    }
+
+    val launchDevicePicker = {
+        if (!state.copying && !state.saving) {
+            pickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+            )
+        }
+    }
 
     ExerciseEditorContent(
         state = state,
-        onClose = onClose,
+        onClose = { vm.discardChanges(onClose) },
         onNameChange = vm::setName,
         onMuscleChange = vm::setMuscle,
         onTypeChange = vm::setType,
@@ -91,7 +150,81 @@ fun ExerciseEditorScreen(
         onSave = { vm.save(onClose) },
         onToggleHidden = { vm.toggleHidden(onClose) },
         onDelete = { vm.delete(onClose) },
+        resolveSavedFile = container.workoutMedia::exerciseFile,
+        onRecordOrPhoto = {
+            if (!state.copying && !state.saving) showCaptureChoice = true
+        },
+        onPickFromDevice = launchDevicePicker,
+        onUseLink = {
+            if (!state.copying && !state.saving) vm.openLinkDialog()
+        },
+        onChangeMedia = {
+            if (!state.copying && !state.saving) showReplaceSheet = true
+        },
+        onRemoveMedia = vm::removeMedia,
+        onCancelCopy = vm::cancelCopy,
     )
+
+    if (showCaptureChoice) {
+        CaptureChoiceSheet(
+            onCaptureVideo = {
+                if (!showCaptureChoice) return@CaptureChoiceSheet
+                showCaptureChoice = false
+                val videoFile = newCameraFile(appContext.cacheDir, extension = "mp4")
+                val uri = cameraUriForFile(videoFile)
+                vm.prepareCapture(ExerciseMediaKind.VIDEO, videoFile, uri)
+                try {
+                    videoLauncher.launch(uri)
+                } catch (_: ActivityNotFoundException) {
+                    vm.onCameraAbsent(videoFile)
+                }
+            },
+            onCapturePhoto = {
+                if (!showCaptureChoice) return@CaptureChoiceSheet
+                showCaptureChoice = false
+                val photoFile = newCameraFile(appContext.cacheDir)
+                val uri = cameraUriForFile(photoFile)
+                vm.prepareCapture(ExerciseMediaKind.PHOTO, photoFile, uri)
+                try {
+                    photoLauncher.launch(uri)
+                } catch (_: ActivityNotFoundException) {
+                    vm.onCameraAbsent(photoFile)
+                }
+            },
+            onDismiss = { showCaptureChoice = false },
+        )
+    }
+
+    if (showReplaceSheet) {
+        ReplaceMediaSourceSheet(
+            onRecordOrPhoto = {
+                if (!showReplaceSheet) return@ReplaceMediaSourceSheet
+                showReplaceSheet = false
+                showCaptureChoice = true
+            },
+            onPickFromDevice = {
+                if (!showReplaceSheet) return@ReplaceMediaSourceSheet
+                showReplaceSheet = false
+                launchDevicePicker()
+            },
+            onUseLink = {
+                if (!showReplaceSheet) return@ReplaceMediaSourceSheet
+                showReplaceSheet = false
+                vm.openLinkDialog()
+            },
+            onDismiss = { showReplaceSheet = false },
+        )
+    }
+
+    if (state.linkDialogOpen) {
+        ExerciseLinkDialog(
+            text = state.linkInputText,
+            errorRes = state.linkErrorRes,
+            onTextChange = vm::setLinkInputText,
+            onConfirm = vm::confirmLink,
+            onDismiss = vm::dismissLinkDialog,
+        )
+    }
 }
 
 @Composable
@@ -108,6 +241,13 @@ fun ExerciseEditorContent(
     onSave: () -> Unit,
     onToggleHidden: () -> Unit,
     onDelete: () -> Unit,
+    resolveSavedFile: (String) -> File = { File(it) },
+    onRecordOrPhoto: () -> Unit = {},
+    onPickFromDevice: () -> Unit = {},
+    onUseLink: () -> Unit = {},
+    onChangeMedia: () -> Unit = {},
+    onRemoveMedia: () -> Unit = {},
+    onCancelCopy: () -> Unit = {},
 ) {
     val colors = MaterialTheme.organizerColors
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
@@ -116,7 +256,7 @@ fun ExerciseEditorContent(
     val attemptClose = {
         if (state.dirty) showDiscardConfirm = true else onClose()
     }
-    BackHandler(enabled = state.dirty, onBack = attemptClose)
+    BackHandler(enabled = state.dirty || state.copying, onBack = attemptClose)
     LaunchedEffect(state.notFound) {
         if (state.notFound) onClose()
     }
@@ -151,7 +291,7 @@ fun ExerciseEditorContent(
             Surface(color = MaterialTheme.colorScheme.background) {
                 Button(
                     onClick = onSave,
-                    enabled = state.loaded && !state.saving,
+                    enabled = state.loaded && !state.saving && !state.copying,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -260,6 +400,20 @@ fun ExerciseEditorContent(
                     canIncrease = state.defaultRestSeconds < MAX_REST_SECONDS,
                 )
 
+                ExerciseMediaSection(
+                    mediaDraft = state.mediaDraft,
+                    copying = state.copying,
+                    usedBytes = state.usedBytes,
+                    mediaErrorRes = state.mediaErrorRes,
+                    resolveSavedFile = resolveSavedFile,
+                    onRecordOrPhoto = onRecordOrPhoto,
+                    onPickFromDevice = onPickFromDevice,
+                    onUseLink = onUseLink,
+                    onChangeMedia = onChangeMedia,
+                    onRemoveMedia = onRemoveMedia,
+                    onCancelCopy = onCancelCopy,
+                )
+
                 if (!state.isNew) {
                     if (state.isReady) {
                         OrganizerOutlinedButton(
@@ -298,6 +452,10 @@ fun ExerciseEditorContent(
             if (state.hasHistory) {
                 append(" ")
                 append(stringResource(R.string.exercise_delete_history_kept))
+            }
+            if (state.hasSavedMediaFile) {
+                append(" ")
+                append(stringResource(R.string.exercise_delete_media_deleted))
             }
         }
         AlertDialog(

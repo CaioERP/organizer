@@ -656,10 +656,35 @@
     <string name="exercise_delete_title">Apagar exercício?</string>
     <string name="exercise_delete_body">Ele sai dos treinos montados.</string>
     <string name="exercise_delete_history_kept">O histórico continua guardado.</string>
+    <string name="exercise_delete_media_deleted">O vídeo ou a foto dele também são apagados.</string>
     <string name="exercise_discard_title">Descartar alterações?</string>
     <string name="exercise_discard_body">O que você mudou não foi salvo.</string>
     <string name="exercise_discard_action">Descartar</string>
     <string name="exercise_keep_editing">Continuar editando</string>
+    <string name="exercise_media_title">Vídeo, foto ou link</string>
+    <string name="exercise_media_record_or_photo">Gravar ou fotografar</string>
+    <string name="exercise_media_pick_device">Escolher do aparelho</string>
+    <string name="exercise_media_use_link">Usar link</string>
+    <string name="exercise_media_capture_video">Vídeo de até 30 s</string>
+    <string name="exercise_media_capture_photo">Foto</string>
+    <string name="exercise_media_change">Trocar</string>
+    <string name="exercise_media_choose_another">Escolher outro</string>
+    <string name="exercise_media_remove">Remover</string>
+    <string name="exercise_media_copying">Copiando mídia…</string>
+    <string name="exercise_media_storage_footer">%1$d MB de 1 GB</string>
+    <string name="exercise_media_link_label">Link</string>
+    <string name="exercise_media_link_confirm">Confirmar</string>
+    <string name="exercise_media_missing_video">Este vídeo não está neste aparelho</string>
+    <string name="exercise_media_error_video_too_large">Este vídeo passa de 50 MB. Corte o vídeo e tente de novo.</string>
+    <string name="exercise_media_error_unreadable">Não foi possível abrir este arquivo</string>
+    <string name="exercise_media_error_invalid_link">Use um link que comece com http ou https</string>
+    <string name="exercise_media_error_lost_draft">O arquivo se perdeu. Escolha de novo.</string>
+    <string name="exercise_media_preview_video_cd">Vídeo do exercício</string>
+    <string name="exercise_media_preview_photo_cd">Foto do exercício</string>
+    <string name="exercise_media_preview_link_cd">Link do exercício: %1$s</string>
+    <string name="exercise_row_media_video">com vídeo</string>
+    <string name="exercise_row_media_photo">com foto</string>
+    <string name="exercise_row_media_link">com link</string>
 
     <!-- Plano 16: montagem de treino e modelos -->
     <string name="workout_new_title">Novo treino</string>

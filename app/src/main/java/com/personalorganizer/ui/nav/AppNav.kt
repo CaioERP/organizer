@@ -610,7 +610,11 @@ fun AppNav(
                                 id = route.id,
                                 prefillName = route.prefillName,
                                 container = container,
-                                onClose = { navController.popBackStack() },
+                                onClose = {
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.popBackStack()
+                                    }
+                                },
                             )
                         }
                         screen<WorkoutBuilderRoute> { entry ->
