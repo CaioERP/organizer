@@ -34,6 +34,7 @@ import com.personalorganizer.data.repo.ListRepository
 import com.personalorganizer.data.repo.NoteRepository
 import com.personalorganizer.data.repo.OnThisDayCounter
 import com.personalorganizer.data.repo.OnThisDayRepository
+import com.personalorganizer.data.repo.SessionRepository
 import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.repo.TaskRepository
@@ -86,6 +87,7 @@ open class AppContainer(
     val debts: DebtRepository = DebtRepository(db, logicalDay)
     val exercises: ExerciseRepository = ExerciseRepository(db, clock)
     val workouts: WorkoutRepository = WorkoutRepository(db, clock, exercises)
+    val sessions: SessionRepository = SessionRepository(db, logicalDay, exercises)
     val dayMarkerSources: MutableList<DayMarkerSource> = mutableListOf(
         brainReminderMarkerSource(brainReminders),
     )
