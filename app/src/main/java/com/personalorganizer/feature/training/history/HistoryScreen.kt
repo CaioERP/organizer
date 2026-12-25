@@ -56,6 +56,7 @@ import com.personalorganizer.ui.common.OrganizerIconButton
 import com.personalorganizer.ui.common.ScreenTitle
 import com.personalorganizer.ui.common.deleteDocumentSafely
 import com.personalorganizer.ui.common.openForExport
+import com.personalorganizer.ui.common.queryDocumentSize
 import com.personalorganizer.ui.common.rememberUndoAnnouncer
 import com.personalorganizer.ui.common.rememberUndoWindow
 import com.personalorganizer.ui.icons.OrganizerIcons
@@ -98,7 +99,8 @@ fun HistoryScreen(
                 muscleLabel = { resources.getString(it.labelRes) },
                 typeLabel = { resources.getString(it.labelRes) },
                 open = { openForExport { mode -> appContext.contentResolver.openOutputStream(uri, mode) } },
-                onFailureCleanup = { deleteDocumentSafely(appContext.contentResolver, uri) },
+                documentSize = { queryDocumentSize(appContext.contentResolver, uri) },
+                deleteDocument = { deleteDocumentSafely(appContext.contentResolver, uri) },
             )
         }
     }

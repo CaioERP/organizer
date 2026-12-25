@@ -96,16 +96,19 @@ class HistoryViewModel(
         muscleLabel: (MuscleGroup) -> String,
         typeLabel: (ExerciseType) -> String,
         open: () -> OutputStream?,
-        onFailureCleanup: () -> Unit = {},
+        documentSize: () -> Long? = { null },
+        deleteDocument: () -> Unit = {},
     ) {
         if (exporting.value) return
         exporting.value = true
         exportMessage.value = null
         viewModelScope.launch {
+            var opened = false
             val outcome = try {
                 withContext(io) {
                     val rows = history.exportRows(muscleLabel, typeLabel)
                     val out = open() ?: throw IOException("sem destino")
+                    opened = true
                     out.use { stream -> writeWorkoutCsv(rows.asSequence(), stream) }
                 }
                 HistoryExportMessage.Done
@@ -113,7 +116,11 @@ class HistoryViewModel(
                 throw e
             } catch (_: Throwable) {
                 try {
-                    withContext(io) { onFailureCleanup() }
+                    withContext(io) {
+                        if (opened || documentSize() == 0L) {
+                            deleteDocument()
+                        }
+                    }
                 } catch (_: Throwable) {
                 }
                 HistoryExportMessage.Failed

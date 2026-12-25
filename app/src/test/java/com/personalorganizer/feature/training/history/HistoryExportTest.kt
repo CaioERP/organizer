@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -62,9 +63,11 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.OutputStream
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -366,7 +369,8 @@ class HistoryExportTest {
         composeRule.onNodeWithContentDescription("Exportar para planilha").performClick()
         composeRule.waitForText("Não foi possível exportar")
 
-        assertFalse(file.exists(), "Arquivo incompleto deveria ser apagado quando o provedor deixa")
+        // Documento recém-criado e vazio (0 bytes) é apagado mesmo quando falha na abertura.
+        assertFalse(file.exists(), "Documento vazio deveria ser apagado quando o provedor deixa")
         composeRule.onNodeWithContentDescription("Exportar para planilha").assertIsEnabled()
 
         // Depois de falhar, o botão continua liberado para tentar de novo com sucesso.
@@ -376,6 +380,165 @@ class HistoryExportTest {
         composeRule.onNodeWithContentDescription("Exportar para planilha").performClick()
         composeRule.waitForText("Histórico exportado")
         assertTrue(okFile.exists())
+    }
+
+    @Test
+    fun export_failureBeforeWrite_existingNonEmptyFile_keepsFileAndShowsMessage() {
+        runBlocking { finishWorkout(workoutName = "Treino A", exerciseId = own("Supino")) }
+        val previousBytes = "data;treino\r\n23/12/2026;Antigo\r\n".toByteArray(Charsets.UTF_8)
+        val (uri, file) = provider.prepareDocument("existente.csv", previousBytes)
+        provider.failOpen = true
+        registry.autoCompleteWith = { uri }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    HistoryScreen(container = container, onBack = {}, onOpenSession = {})
+                }
+            }
+        }
+
+        composeRule.waitForText("Treino A")
+        composeRule.onNodeWithContentDescription("Exportar para planilha").performClick()
+        composeRule.waitForText("Não foi possível exportar")
+
+        assertTrue(file.exists(), "Arquivo existente com conteúdo não pode ser apagado antes da gravação")
+        assertEquals(previousBytes.toList(), file.readBytes().toList())
+        assertTrue(provider.deleteAttemptedIds.isEmpty())
+        assertTrue(provider.queriedSizeOnBackgroundThread.all { it })
+        composeRule.onNodeWithContentDescription("Exportar para planilha").assertIsEnabled()
+    }
+
+    @Test
+    fun export_failureBeforeWrite_emptyFile_deletesFile() {
+        runBlocking { finishWorkout(workoutName = "Treino A", exerciseId = own("Supino")) }
+        val (uri, file) = provider.prepareDocument("vazio.csv")
+        provider.failOpen = true
+        registry.autoCompleteWith = { uri }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    HistoryScreen(container = container, onBack = {}, onOpenSession = {})
+                }
+            }
+        }
+
+        composeRule.waitForText("Treino A")
+        composeRule.onNodeWithContentDescription("Exportar para planilha").performClick()
+        composeRule.waitForText("Não foi possível exportar")
+
+        assertFalse(file.exists())
+        assertTrue(provider.queriedSizeOnBackgroundThread.all { it })
+    }
+
+    @Test
+    fun export_failureBeforeWrite_unknownSize_keepsFile() {
+        runBlocking { finishWorkout(workoutName = "Treino A", exerciseId = own("Supino")) }
+        val (uri, file) = provider.prepareDocument("desconhecido.csv")
+        provider.failOpen = true
+        provider.unknownSize = true
+        registry.autoCompleteWith = { uri }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    HistoryScreen(container = container, onBack = {}, onOpenSession = {})
+                }
+            }
+        }
+
+        composeRule.waitForText("Treino A")
+        composeRule.onNodeWithContentDescription("Exportar para planilha").performClick()
+        composeRule.waitForText("Não foi possível exportar")
+
+        assertTrue(file.exists(), "Tamanho desconhecido não pode ser apagado quando falha antes da escrita")
+        assertTrue(provider.deleteAttemptedIds.isEmpty())
+    }
+
+    @Test
+    fun export_dbFailure_existingNonEmptyFile_keepsFile() {
+        runBlocking { finishWorkout(workoutName = "Treino A", exerciseId = own("Supino")) }
+        val previousBytes = "conteudo anterior".toByteArray(Charsets.UTF_8)
+        val (uri, file) = provider.prepareDocument("db_erro.csv", previousBytes)
+        registry.autoCompleteWith = { uri }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    HistoryScreen(container = container, onBack = {}, onOpenSession = {})
+                }
+            }
+        }
+
+        composeRule.waitForText("Treino A")
+        // Faz a consulta ao banco em exportRows falhar mantendo observeSessions intacta na tela.
+        container.db.openHelper.writableDatabase.execSQL("DROP TABLE workout_sets")
+
+        composeRule.onNodeWithContentDescription("Exportar para planilha").performClick()
+        composeRule.waitForText("Não foi possível exportar")
+
+        assertTrue(provider.openedModes.isEmpty())
+        assertTrue(file.exists())
+        assertEquals(previousBytes.toList(), file.readBytes().toList())
+        assertTrue(provider.deleteAttemptedIds.isEmpty())
+    }
+
+    @Test
+    fun export_failureMidWrite_deletesIncompleteFile() {
+        runBlocking { finishWorkout(workoutName = "Treino A", exerciseId = own("Supino")) }
+        val (uri, file) = provider.prepareDocument("meio.csv", "conteudo anterior".toByteArray(Charsets.UTF_8))
+        // Mesmo com tamanho desconhecido na consulta, a abertura ocorreu e começou a escrever -> apaga.
+        provider.unknownSize = true
+        var bytesWritten = 0
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.contentResolver).registerOutputStream(
+            uri,
+            object : OutputStream() {
+                private val backing = file.outputStream()
+
+                override fun write(b: Int) {
+                    if (bytesWritten >= 10) throw IOException("mid-write failure")
+                    backing.write(b)
+                    bytesWritten++
+                }
+
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    val allowed = (10 - bytesWritten).coerceAtLeast(0)
+                    if (allowed > 0) {
+                        val toWrite = minOf(len, allowed)
+                        backing.write(b, off, toWrite)
+                        bytesWritten += toWrite
+                    }
+                    if (len > allowed) throw IOException("mid-write failure")
+                }
+
+                override fun flush() {
+                    backing.flush()
+                    if (bytesWritten > 0) throw IOException("mid-write flush failure")
+                }
+
+                override fun close() {
+                    backing.close()
+                }
+            },
+        )
+        registry.autoCompleteWith = { uri }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    HistoryScreen(container = container, onBack = {}, onOpenSession = {})
+                }
+            }
+        }
+
+        composeRule.waitForText("Treino A")
+        composeRule.onNodeWithContentDescription("Exportar para planilha").performClick()
+        composeRule.waitForText("Não foi possível exportar")
+
+        assertTrue(bytesWritten > 0)
+        assertFalse(file.exists(), "Arquivo incompleto aberto e gravado em parte deve ser apagado")
     }
 
     @Test
@@ -467,6 +630,7 @@ class HistoryExportTest {
         composeRule.waitForText("Não foi possível exportar")
 
         assertTrue(file.exists())
+        assertEquals(listOf("locked.csv"), provider.deleteAttemptedIds)
         composeRule.onNodeWithContentDescription("Exportar para planilha").assertIsEnabled()
     }
 
@@ -523,12 +687,15 @@ private class FakeExportDocumentsProvider : ContentProvider() {
     private lateinit var rootDir: File
     val openedModes = mutableListOf<String>()
     val openedOnBackgroundThread = mutableListOf<Boolean>()
+    val queriedSizeOnBackgroundThread = mutableListOf<Boolean>()
+    val deleteAttemptedIds = mutableListOf<String>()
     var failOpen = false
     var failDelete = false
+    var unknownSize = false
     var onOpenGate: (() -> Unit)? = null
 
-    fun prepareDocument(name: String): Pair<Uri, File> {
-        val file = File(rootDir, name).apply { writeBytes(ByteArray(0)) }
+    fun prepareDocument(name: String, initialContent: ByteArray = ByteArray(0)): Pair<Uri, File> {
+        val file = File(rootDir, name).apply { writeBytes(initialContent) }
         val uri = DocumentsContract.buildDocumentUri(AUTHORITY, name)
         return uri to file
     }
@@ -541,7 +708,15 @@ private class FakeExportDocumentsProvider : ContentProvider() {
         selection: String?,
         selectionArgs: Array<out String>?,
         sortOrder: String?,
-    ): Cursor = MatrixCursor(emptyArray())
+    ): Cursor {
+        queriedSizeOnBackgroundThread += Looper.myLooper() != Looper.getMainLooper()
+        if (unknownSize) {
+            return MatrixCursor(arrayOf(OpenableColumns.SIZE)).apply { addRow(arrayOf<Any?>(null)) }
+        }
+        val file = File(rootDir, DocumentsContract.getDocumentId(uri))
+        val size = if (file.exists()) file.length() else null
+        return MatrixCursor(arrayOf(OpenableColumns.SIZE)).apply { addRow(arrayOf<Any?>(size)) }
+    }
 
     override fun getType(uri: Uri): String = "text/csv"
 
@@ -575,11 +750,13 @@ private class FakeExportDocumentsProvider : ContentProvider() {
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         if (method == "android:deleteDocument") {
-            if (failDelete) throw SecurityException("delete denied")
             @Suppress("DEPRECATION")
             val uri = extras?.getParcelable<Uri>("uri")
                 ?: throw IllegalArgumentException("missing uri")
-            val file = File(rootDir, DocumentsContract.getDocumentId(uri))
+            val documentId = DocumentsContract.getDocumentId(uri)
+            deleteAttemptedIds += documentId
+            if (failDelete) throw SecurityException("delete denied")
+            val file = File(rootDir, documentId)
             if (!file.delete()) throw FileNotFoundException(uri.toString())
             return Bundle()
         }

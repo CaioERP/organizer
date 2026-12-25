@@ -3,6 +3,7 @@ package com.personalorganizer.ui.common
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import java.io.OutputStream
 
 /**
@@ -15,7 +16,24 @@ fun openForExport(open: (mode: String) -> OutputStream?): OutputStream? = try {
     open("w")
 }
 
-/** Apaga um documento recém-criado quando a gravação falha, se o provedor permitir. */
+/**
+ * Devolve o tamanho em bytes do documento segundo [OpenableColumns.SIZE], ou `null` quando desconhecido,
+ * ausente, negativo ou quando a consulta falha.
+ */
+fun queryDocumentSize(resolver: ContentResolver, uri: Uri): Long? = try {
+    resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+        val col = cursor.getColumnIndex(OpenableColumns.SIZE)
+        if (col >= 0 && cursor.moveToFirst() && !cursor.isNull(col)) {
+            cursor.getLong(col).takeIf { it >= 0L }
+        } else {
+            null
+        }
+    }
+} catch (_: Exception) {
+    null
+}
+
+/** Apaga um documento quando a gravação falha, se o provedor permitir. */
 fun deleteDocumentSafely(resolver: ContentResolver, uri: Uri) {
     try {
         DocumentsContract.deleteDocument(resolver, uri)
