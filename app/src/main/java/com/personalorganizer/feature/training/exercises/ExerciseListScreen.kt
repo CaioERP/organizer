@@ -42,7 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -91,10 +93,10 @@ fun ExerciseListScreen(
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
                 ExerciseListViewModel(
                     exercises = container.exercises,
-                    workouts = container.workouts,
                     sessions = container.sessions,
-                    pick = pick,
                     runner = container.workoutRunner,
+                    workouts = container.workouts,
+                    pick = pick,
                 ) as T
         },
     )
@@ -207,6 +209,17 @@ fun ExerciseListContent(
                         onClick = { onCreate(null) },
                     )
                 }
+            }
+
+            if (state.saveFailed) {
+                Text(
+                    text = stringResource(R.string.session_save_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.alert,
+                    modifier = Modifier
+                        .padding(start = Space.screen, end = Space.screen, bottom = Space.s)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
             }
 
             if (state.isSwap) {

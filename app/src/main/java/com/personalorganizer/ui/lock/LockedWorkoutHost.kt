@@ -11,11 +11,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -33,6 +35,10 @@ import com.personalorganizer.feature.training.exercises.ExercisePick
 import com.personalorganizer.feature.training.session.SessionScreen
 import com.personalorganizer.feature.training.session.WorkoutSummaryScreen
 import com.personalorganizer.ui.nav.RouteFrame
+import kotlinx.coroutines.delay
+
+private const val STALE_CHECK_MS = 60_000L
+private const val SESSION_STATE_KEY = "session"
 
 private sealed interface LockedRoute {
     data object Session : LockedRoute
@@ -128,7 +134,7 @@ fun LockedWorkoutHost(
     pass: WorkoutPass.Pass,
     container: AppContainer,
     onLeave: () -> Unit,
-    onDiscard: () -> Unit,
+    onDiscard: (sessionId: Long) -> Unit,
 ) {
     val parentOwner = checkNotNull(LocalViewModelStoreOwner.current)
     val hostOwner: LockedHostStoreOwner = viewModel(
@@ -145,6 +151,19 @@ fun LockedWorkoutHost(
             }
         }
     }
+
+    // O treino pode passar das 4 h com a tela aberta, inclusive na escolha de exercício: o passe é reavaliado aqui.
+    LaunchedEffect(pass) {
+        if (pass is WorkoutPass.Pass.Session) {
+            while (true) {
+                delay(STALE_CHECK_MS)
+                container.workoutPass.refresh()
+            }
+        }
+    }
+
+    // Ir à escolha de exercício e voltar mantém a posição da lista do treino.
+    val sessionStateHolder = rememberSaveableStateHolder()
 
     var route by rememberSaveable(pass, stateSaver = LockedRoute.Saver) {
         mutableStateOf(LockedRoute.Session)
@@ -163,7 +182,7 @@ fun LockedWorkoutHost(
                     WorkoutPass.Pass.Loading, WorkoutPass.Pass.None -> Unit
                     is WorkoutPass.Pass.Session -> {
                         when (val current = route) {
-                            LockedRoute.Session -> {
+                            LockedRoute.Session -> sessionStateHolder.SaveableStateProvider(SESSION_STATE_KEY) {
                                 BackHandler(onBack = onLeave)
                                 SessionScreen(
                                     sessionId = pass.id,
@@ -179,7 +198,7 @@ fun LockedWorkoutHost(
                                         route = LockedRoute.SwapExercise(sessionExerciseId, nextVisitId++)
                                     },
                                     openDiscard = false,
-                                    onDiscardRequest = onDiscard,
+                                    onDiscardRequest = { onDiscard(pass.id) },
                                     onFinishingChange = { active ->
                                         container.workoutPass.setFinishing(pass.id, active)
                                     },

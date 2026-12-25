@@ -9,6 +9,9 @@ import com.personalorganizer.data.repo.ExerciseRepository
 import com.personalorganizer.data.repo.SessionRepository
 import com.personalorganizer.data.repo.WorkoutRepository
 import com.personalorganizer.domain.workout.MuscleGroup
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +41,8 @@ data class ExerciseListUiState(
     val selectedIds: List<Long> = emptyList(),
     val currentExerciseId: Long? = null,
     val saving: Boolean = false,
+    /** A gravação de adicionar ou trocar falhou: a seleção fica e o botão volta a valer. */
+    val saveFailed: Boolean = false,
     val closed: Boolean = false,
 ) {
     val isPicker: Boolean get() = pick is ExercisePick.ForWorkout || pick is ExercisePick.ForSession || pick is ExercisePick.ForHistory
@@ -46,16 +51,17 @@ data class ExerciseListUiState(
 
 class ExerciseListViewModel(
     private val exercises: ExerciseRepository,
+    private val sessions: SessionRepository,
+    private val runner: WorkoutRunner,
     private val workouts: WorkoutRepository? = null,
-    private val sessions: SessionRepository? = null,
     private val pick: ExercisePick = ExercisePick.Library,
-    private val runner: WorkoutRunner? = null,
 ) : ViewModel() {
     private val query = MutableStateFlow("")
     private val selectedMuscle = MutableStateFlow<MuscleGroup?>(null)
     private val hiddenExpanded = MutableStateFlow(false)
     private val selectedIds = MutableStateFlow<List<Long>>(emptyList())
     private val saving = MutableStateFlow(false)
+    private val saveFailed = MutableStateFlow(false)
     private val swapReady = MutableStateFlow(pick !is ExercisePick.Swap)
     private val currentExerciseId = MutableStateFlow<Long?>(null)
     private val closed = MutableStateFlow(false)
@@ -65,7 +71,7 @@ class ExerciseListViewModel(
     init {
         if (pick is ExercisePick.Swap) {
             viewModelScope.launch {
-                val info = sessions?.swapInfo(pick.sessionExerciseId)
+                val info = sessions.swapInfo(pick.sessionExerciseId)
                 if (info == null) {
                     closed.value = true
                 } else {
@@ -86,6 +92,7 @@ class ExerciseListViewModel(
         val hiddenExpanded: Boolean,
         val selectedIds: List<Long>,
         val saving: Boolean,
+        val saveFailed: Boolean,
     )
 
     private data class SwapMeta(
@@ -94,8 +101,8 @@ class ExerciseListViewModel(
         val closed: Boolean,
     )
 
-    private val filters = combine(query, selectedMuscle, hiddenExpanded, selectedIds, saving) { q, m, he, sel, sav ->
-        Filters(q, m, he, sel, sav)
+    private val filters = combine(query, selectedMuscle, hiddenExpanded, selectedIds, combine(saving, saveFailed) { sav, fail -> sav to fail }) { q, m, he, sel, flags ->
+        Filters(q, m, he, sel, flags.first, flags.second)
     }
 
     private val swapMeta = combine(swapReady, currentExerciseId, closed, ::SwapMeta)
@@ -133,6 +140,7 @@ class ExerciseListViewModel(
             selectedIds = f.selectedIds,
             currentExerciseId = meta.currentExerciseId,
             saving = f.saving,
+            saveFailed = f.saveFailed,
             closed = meta.closed,
         )
     }.stateIn(
@@ -161,7 +169,17 @@ class ExerciseListViewModel(
     }
 
     fun showAgain(id: Long) {
-        viewModelScope.launch { exercises.setHidden(id, false) }
+        saveFailed.value = false
+        viewModelScope.launch {
+            try {
+                exercises.setHidden(id, false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // O banco falhou: a tela mostra o erro em vez de derrubar o app.
+                saveFailed.value = true
+            }
+        }
     }
 
     fun addSelected(onDone: () -> Unit) {
@@ -170,11 +188,11 @@ class ExerciseListViewModel(
         val action: (suspend () -> Unit) = when (pick) {
             is ExercisePick.ForWorkout -> {
                 val repo = workouts ?: return
-                { repo.addExercises(pick.workoutId, ids) }
+                // Sair da escolha limpa este ViewModel: a gravação já pedida não pode ser cancelada junto.
+                { withContext(NonCancellable) { repo.addExercises(pick.workoutId, ids) } }
             }
             is ExercisePick.ForSession -> {
-                val repo = sessions ?: return
-                { repo.addExercises(pick.sessionId, ids) }
+                { runner.addExercises(pick.sessionId, ids) }
             }
             ExercisePick.Library, ExercisePick.ForHistory, is ExercisePick.Swap -> return
         }
@@ -192,16 +210,9 @@ class ExerciseListViewModel(
 
     fun pickSingle(exerciseId: Long, onDone: () -> Unit) {
         if (pick !is ExercisePick.Swap) return
-        val repo = sessions ?: return
         if (exerciseId == currentExerciseId.value || adding) return
         commitAndLeave(
-            action = {
-                if (runner != null) {
-                    runner.swap(pick.sessionExerciseId, exerciseId)
-                } else {
-                    repo.swap(pick.sessionExerciseId, exerciseId)
-                }
-            },
+            action = { runner.swap(pick.sessionExerciseId, exerciseId) },
             onDone = onDone,
         )
     }
@@ -209,6 +220,7 @@ class ExerciseListViewModel(
     private fun commitAndLeave(action: suspend () -> Unit, onDone: () -> Unit) {
         adding = true
         saving.value = true
+        saveFailed.value = false
         viewModelScope.launch {
             // Só a falha solta a trava: depois de onDone(), a tela ainda aceita toques durante a saída.
             var done = false
@@ -216,6 +228,11 @@ class ExerciseListViewModel(
                 action()
                 done = true
                 onDone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // O banco falhou: a tela mostra o erro, mantém a seleção e deixa tentar de novo.
+                saveFailed.value = true
             } finally {
                 if (!done) {
                     adding = false

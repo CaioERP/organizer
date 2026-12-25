@@ -164,6 +164,25 @@ class LockAuthCoordinatorTest {
     }
 
     @Test
+    fun discardWorkoutKeepsTheWorkoutIdUntilConsumed_andCancelForgetsIt() = runTest {
+        val f = fixture()
+        val first = f.attach()
+        f.appLock.onEnabledLoaded(true)
+
+        assertTrue(f.coordinator.request(LockAuthCoordinator.Purpose.DiscardWorkout, sessionId = 42L))
+        f.coordinator.detach(first)
+        f.attach()
+        f.coordinator.onSuccess()
+        assertEquals(42L, f.coordinator.discardSessionId)
+        f.coordinator.consumeDiscardWorkout()
+        assertNull(f.coordinator.discardSessionId)
+
+        assertTrue(f.coordinator.request(LockAuthCoordinator.Purpose.DiscardWorkout, sessionId = 43L))
+        f.coordinator.onCancel()
+        assertNull(f.coordinator.discardSessionId)
+    }
+
+    @Test
     fun discardWorkoutCancelKeepsLockedWithoutPendingDiscard() = runTest {
         val f = fixture()
         f.attach()

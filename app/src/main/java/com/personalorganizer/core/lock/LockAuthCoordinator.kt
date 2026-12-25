@@ -37,6 +37,10 @@ class LockAuthCoordinator(
     private val _pendingDiscardWorkout = MutableStateFlow(false)
     val pendingDiscardWorkout: StateFlow<Boolean> = _pendingDiscardWorkout.asStateFlow()
 
+    /** O treino que a pessoa pediu para descartar; vale enquanto [pendingDiscardWorkout] estiver ligado. */
+    var discardSessionId: Long? = null
+        private set
+
     val inFlight: Boolean get() = pendingPurpose != null
 
     /** A Activity que consegue abrir o prompt. Chamado no `onCreate`. */
@@ -50,10 +54,11 @@ class LockAuthCoordinator(
     }
 
     /** Abre o prompt. false se já há um aberto ou se nenhuma Activity está pronta. */
-    fun request(purpose: Purpose): Boolean {
+    fun request(purpose: Purpose, sessionId: Long? = null): Boolean {
         if (pendingPurpose != null) return false
         val launch = launcher ?: return false
         pendingPurpose = purpose
+        if (purpose == Purpose.DiscardWorkout) discardSessionId = sessionId
         launch(purpose)
         return true
     }
@@ -73,9 +78,11 @@ class LockAuthCoordinator(
 
     fun consumeDiscardWorkout() {
         _pendingDiscardWorkout.value = false
+        discardSessionId = null
     }
 
     fun onCancel() {
+        if (pendingPurpose == Purpose.DiscardWorkout) discardSessionId = null
         pendingPurpose = null
     }
 }

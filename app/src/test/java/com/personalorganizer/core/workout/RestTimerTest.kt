@@ -45,6 +45,23 @@ class RestTimerTest {
     }
 
     @Test
+    fun start_whenTheFileCannotBeWritten_theTimerStillRunsToTheEnd() {
+        // Um diretório não vazio no lugar do arquivo: a troca do arquivo falha com IOException.
+        val blocker = java.io.File(folder.root, "rest_timer")
+        blocker.mkdirs()
+        java.io.File(blocker, "x").writeText("x")
+        val timer = timer()
+
+        timer.start(TimerKind.REST, sessionId = 3, setId = 9, seconds = 90)
+
+        val run = timer.run()
+        assertEquals(run, platform.backup)
+        elapsed += 90_000
+        assertTrue(timer.finishIfDue(run.token, fromBackup = true))
+        assertIs<TimerState.Ended>(timer.state.value)
+    }
+
+    @Test
     fun startAgain_replacesPreviousToken() {
         val timer = timer()
         timer.start(TimerKind.REST, 3, 9, 90)

@@ -57,10 +57,13 @@ class WorkoutRunner(
     }
 
     /** Grava o tempo cumprido até agora; menos de 1 s não grava nada. */
-    suspend fun stopTimedSet(setId: Long) = serial {
+    /** O relógio do cronômetro, para marcar o instante de um toque que pode ser gravado mais tarde. */
+    fun timerNow(): Long = timer.now()
+
+    suspend fun stopTimedSet(setId: Long, at: Long? = null) = serial {
         val run = timer.state.value.currentRun
         if (run == null || run.kind != TimerKind.SET || run.setId != setId) return@serial
-        val left = ((timer.remainingMs(run) + 999) / 1_000).toInt()
+        val left = ((timer.remainingMs(run, at ?: timer.now()) + 999) / 1_000).toInt()
         val done = run.totalSeconds - left
         if (done >= 1) record(run, done) else timer.clear()
     }
@@ -127,6 +130,11 @@ class WorkoutRunner(
     suspend fun removeExercise(sessionExerciseId: Long) = serial {
         sessions.removeExercise(sessionExerciseId)
         clearOrphanedTimedSet()
+    }
+
+    /** No escopo do app: sair da escolha de exercício antes do commit não cancela a gravação. */
+    suspend fun addExercises(sessionId: Long, exerciseIds: List<Long>) = serial {
+        sessions.addExercises(sessionId, exerciseIds)
     }
 
     suspend fun swap(sessionExerciseId: Long, newExerciseId: Long) = serial {

@@ -60,7 +60,11 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+
+/** O primeiro teste da classe paga a partida a frio do Robolectric: o prazo só pesa quando algo está errado. */
+private const val WAIT_MS = 20_000L
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h915dp-xxhdpi")
@@ -142,7 +146,7 @@ class MainActivityLockTest {
 
     private fun waitForText(text: String, substring: Boolean = false) {
         try {
-            composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.waitUntil(timeoutMillis = WAIT_MS) {
                 shadowOf(Looper.getMainLooper()).idle()
                 composeRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
             }
@@ -266,6 +270,7 @@ class MainActivityLockTest {
             composeRule.waitForIdle()
 
             assertEquals(LockAuthCoordinator.Purpose.DiscardWorkout, app.container.lockAuth.pendingPurpose)
+            assertNotNull(app.container.lockAuth.discardSessionId)
 
             // Cancelar mantém na sessão e limpa o pedido.
             scenario.onActivity { app.container.lockAuth.onCancel() }
@@ -283,7 +288,7 @@ class MainActivityLockTest {
             waitForText("Supino")
             scenario.onActivity { app.container.lockAuth.onSuccess() }
 
-            composeRule.waitUntil(5_000) { !app.container.appLock.locked.value }
+            composeRule.waitUntil(WAIT_MS) { !app.container.appLock.locked.value }
             waitForText("Nada foi confirmado. Descartar este treino?")
             assertFalse(app.container.appLock.locked.value)
         }
@@ -393,10 +398,10 @@ class MainActivityLockTest {
             waitForText("Nada foi confirmado. Descartar este treino?")
             composeRule.onNodeWithText("Descartar").performClick()
 
-            composeRule.waitUntil(5_000) { !app.container.appLock.locked.value }
+            composeRule.waitUntil(WAIT_MS) { !app.container.appLock.locked.value }
             waitForText("Nada foi confirmado. Descartar este treino?")
             composeRule.onNodeWithText("Descartar").performClick()
-            composeRule.waitUntil(5_000) {
+            composeRule.waitUntil(WAIT_MS) {
                 runBlocking { app.container.sessions.observeSession(id).first() == null }
             }
             waitForText("Treino avulso")
@@ -416,10 +421,10 @@ class MainActivityLockTest {
             composeRule.waitForIdle()
 
             scenario.onActivity { app.container.lockAuth.onSuccess() }
-            composeRule.waitUntil(5_000) { !app.container.appLock.locked.value }
+            composeRule.waitUntil(WAIT_MS) { !app.container.appLock.locked.value }
             waitForText("Nada foi confirmado. Descartar este treino?")
             composeRule.onNodeWithText("Descartar").performClick()
-            composeRule.waitUntil(5_000) {
+            composeRule.waitUntil(WAIT_MS) {
                 runBlocking { app.container.sessions.observeSession(id).first() == null }
             }
             waitForText("Treino avulso")
@@ -438,10 +443,10 @@ class MainActivityLockTest {
             waitForText("Nada foi confirmado. Descartar este treino?")
             composeRule.onNodeWithText("Descartar").performClick()
 
-            composeRule.waitUntil(5_000) { !app.container.appLock.locked.value }
+            composeRule.waitUntil(WAIT_MS) { !app.container.appLock.locked.value }
             waitForText("Nada foi confirmado. Descartar este treino?")
             composeRule.onNodeWithText("Descartar").performClick()
-            composeRule.waitUntil(5_000) {
+            composeRule.waitUntil(WAIT_MS) {
                 runBlocking { app.container.sessions.observeSession(id).first() == null }
             }
             waitForText("Treino avulso")
@@ -514,7 +519,7 @@ class MainActivityLockTest {
             // Muda a carga no host bloqueado e confirma a 2ª série.
             composeRule.onAllNodes(hasSetTextAction())[0].performTextReplacement("55")
             composeRule.onNodeWithText("Confirmar série").performClick()
-            composeRule.waitUntil(5_000) {
+            composeRule.waitUntil(WAIT_MS) {
                 runBlocking { app.container.sessions.observeSession(sessionId).first()?.exercises?.get(0)?.sets?.get(1)?.confirmedAt != null }
             }
 

@@ -899,6 +899,40 @@ class AppNavTest {
     }
 
     @Test
+    fun deepLink_discardForAnotherWorkout_doesNotOpenTheDiscardDialog() {
+        val activeId = runBlocking {
+            container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+            val bench = container.exercises.create(
+                com.personalorganizer.data.repo.ExerciseDraft(
+                    "Supino reto",
+                    com.personalorganizer.domain.workout.MuscleGroup.CHEST,
+                    com.personalorganizer.domain.workout.ExerciseType.LOAD_REPS,
+                    com.personalorganizer.domain.workout.Equipment.BARBELL,
+                    2_500,
+                    null,
+                ),
+            )
+            val workoutId = container.workouts.create("Push")
+            container.workouts.addExercises(workoutId, listOf(bench))
+            (container.workoutRunner.start(workoutId) as com.personalorganizer.domain.workout.StartResult.Started).id
+        }
+        var consumed = false
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(
+                    container = container,
+                    // O pedido nasceu num treino que já acabou: o ativo agora é outro.
+                    pendingDeepLink = AppDeepLink.Workout(discard = true, sessionId = activeId + 100),
+                    onConsumeDeepLink = { consumed = true },
+                )
+            }
+        }
+        composeRule.waitUntilIdle { consumed }
+        composeRule.waitForText("Supino reto")
+        composeRule.onNodeWithText("Descartar este treino?").assertDoesNotExist()
+    }
+
+    @Test
     fun deepLink_discard_opensTheDiscardDialogOfTheActiveWorkout() {
         runBlocking {
             container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))

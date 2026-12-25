@@ -8,6 +8,10 @@ private const val MILLIS_PER_MINUTE = 60_000L
 fun workoutMinutes(startedAt: Long, endedAt: Long): Int =
     maxOf(1L, (endedAt - startedAt + MILLIS_PER_MINUTE / 2).floorDiv(MILLIS_PER_MINUTE)).toInt()
 
+/** Quanto falta para [workoutMinutes] mudar, dado o tempo decorrido; o cronômetro do treino acorda nesse instante. */
+fun millisUntilNextWorkoutMinute(elapsedMillis: Long): Long =
+    MILLIS_PER_MINUTE - (elapsedMillis.coerceAtLeast(0L) + MILLIS_PER_MINUTE / 2) % MILLIS_PER_MINUTE
+
 fun defaultLoadStepGrams(equipment: Equipment?): Int =
     if (equipment == Equipment.DUMBBELL) DUMBBELL_LOAD_STEP_GRAMS else DEFAULT_LOAD_STEP_GRAMS
 

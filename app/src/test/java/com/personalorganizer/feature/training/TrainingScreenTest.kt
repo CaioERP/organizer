@@ -240,7 +240,7 @@ class TrainingScreenTest {
         try {
             runBlocking {
                 val id = workouts.create("Treino A")
-                val vm = TrainingViewModel(workouts, logicalDay)
+                val vm = TrainingViewModel(workouts, logicalDay, sessions, runner)
                 val job = launch { vm.state.collect {} }
                 withTimeout(5_000) { vm.state.first { it.loaded && it.workouts.size == 1 } }
 
@@ -263,7 +263,7 @@ class TrainingScreenTest {
         try {
             runBlocking {
                 val id = workouts.create("Treino A")
-                val vm = TrainingViewModel(workouts, logicalDay)
+                val vm = TrainingViewModel(workouts, logicalDay, sessions, runner)
                 val job = launch { vm.state.collect {} }
                 withTimeout(5_000) { vm.state.first { it.loaded && it.workouts.size == 1 } }
 
@@ -319,7 +319,7 @@ class TrainingScreenTest {
                     }
                 }
                 entered.await()
-                val vm = TrainingViewModel(workouts, logicalDay)
+                val vm = TrainingViewModel(workouts, logicalDay, sessions, runner)
                 var done = 0
                 vm.create("Treino Y") { done++ }
                 vm.create("Treino Y") { done++ }

@@ -6,8 +6,14 @@ import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.repo.ExerciseRepository
+import com.personalorganizer.core.workout.WorkoutRunner
+import com.personalorganizer.core.workout.testWorkoutRunner
+import com.personalorganizer.data.repo.SessionRepository
 import com.personalorganizer.data.repo.WorkoutRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -33,6 +39,10 @@ class TrainingViewModelTest {
     private val clock = Clock.fixed(LocalDateTime.of(2026, 12, 24, 12, 0).atZone(sp).toInstant(), sp)
     private lateinit var db: AppDatabase
     private lateinit var workouts: WorkoutRepository
+    private lateinit var sessions: SessionRepository
+    private lateinit var runner: WorkoutRunner
+    private lateinit var runnerScope: CoroutineScope
+    private val runnerDir = java.nio.file.Files.createTempDirectory("training_vm").toFile()
 
     @Before
     fun setUp() {
@@ -41,11 +51,17 @@ class TrainingViewModelTest {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        workouts = WorkoutRepository(db, clock, ExerciseRepository(db, clock))
+        val repoExercises = ExerciseRepository(db, clock)
+        workouts = WorkoutRepository(db, clock, repoExercises)
+        val logicalDay = LogicalDay(clock) { sp }
+        sessions = SessionRepository(db, logicalDay, repoExercises)
+        runnerScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        runner = testWorkoutRunner(db, sessions, logicalDay, runnerDir, runnerScope)
     }
 
     @After
     fun tearDown() {
+        runnerScope.cancel()
         db.close()
         Dispatchers.resetMain()
     }
@@ -59,7 +75,7 @@ class TrainingViewModelTest {
         val b = workouts.create("B")
         workouts.addExercises(a, listOf(exercise.id))
         workouts.addExercises(b, listOf(exercise.id))
-        val vm = TrainingViewModel(workouts, LogicalDay(clock) { sp })
+        val vm = TrainingViewModel(workouts, LogicalDay(clock) { sp }, sessions, runner)
         val job = launch { vm.state.collect {} }
         val loaded = withTimeout(5_000) { vm.state.first { it.loaded && it.workouts.size == 2 } }
         assertEquals(listOf(a), loaded.workouts.filter { it.suggested }.map { it.id })
@@ -77,7 +93,7 @@ class TrainingViewModelTest {
         db.openHelper.writableDatabase.execSQL(
             "CREATE TRIGGER fail_rename BEFORE UPDATE ON workouts BEGIN SELECT RAISE(ABORT, 'falha'); END",
         )
-        val vm = TrainingViewModel(workouts, LogicalDay(clock) { sp })
+        val vm = TrainingViewModel(workouts, LogicalDay(clock) { sp }, sessions, runner)
         val job = launch { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.loaded } }
 
@@ -94,7 +110,7 @@ class TrainingViewModelTest {
         db.openHelper.writableDatabase.execSQL(
             "CREATE TRIGGER fail_dup BEFORE INSERT ON workouts BEGIN SELECT RAISE(ABORT, 'falha'); END",
         )
-        val vm = TrainingViewModel(workouts, LogicalDay(clock) { sp })
+        val vm = TrainingViewModel(workouts, LogicalDay(clock) { sp }, sessions, runner)
         val job = launch { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.loaded } }
 
@@ -110,7 +126,7 @@ class TrainingViewModelTest {
         val a = workouts.create("A")
         val b = workouts.create("B")
         val c = workouts.create("C")
-        val vm = TrainingViewModel(workouts, LogicalDay(clock) { sp })
+        val vm = TrainingViewModel(workouts, LogicalDay(clock) { sp }, sessions, runner)
         val job = launch { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.loaded && it.workouts.size == 3 } }
         db.openHelper.writableDatabase.execSQL(

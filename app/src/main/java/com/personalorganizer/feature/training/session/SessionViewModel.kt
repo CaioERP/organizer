@@ -39,13 +39,13 @@ import kotlinx.coroutines.sync.withLock
 /** Um toque antes disto depois que a série aberta muda (confirmar, concluir edição ou removê-la) é o mesmo toque, não um sobre a série seguinte. */
 internal const val DOUBLE_TAP_MS = 500L
 
-private enum class WriteKind { VALUES, CONFIRMATION, TIMED, STOPWATCH, REMOVAL, ADDITION, SUGGESTION, NOTE, EXERCISE_REMOVAL, FINISH, DISCARD, STALE }
+private enum class WriteKind { VALUES, CONFIRMATION, TIMED, STOPWATCH, REMOVAL, ADDITION, WARMUP_ADDITION, SUGGESTION, NOTE, EXERCISE_REMOVAL, FINISH, DISCARD, STALE }
 
 private enum class FlushScope { NONE, SAME_EXERCISE, ALL }
 
 private val SET_KINDS = setOf(WriteKind.VALUES, WriteKind.CONFIRMATION, WriteKind.TIMED, WriteKind.STOPWATCH, WriteKind.REMOVAL)
 private val TERMINAL_KINDS = setOf(WriteKind.FINISH, WriteKind.DISCARD, WriteKind.STALE)
-private val EXERCISE_KINDS = setOf(WriteKind.ADDITION, WriteKind.SUGGESTION, WriteKind.EXERCISE_REMOVAL)
+private val EXERCISE_KINDS = setOf(WriteKind.ADDITION, WriteKind.WARMUP_ADDITION, WriteKind.SUGGESTION, WriteKind.EXERCISE_REMOVAL)
 
 /** O que um toque grava. [target] é a série, o exercício da sessão, ou o exercício da biblioteca em [WriteKind.NOTE]. */
 private data class WriteKey(val target: Long, val kind: WriteKind)
@@ -328,7 +328,12 @@ class SessionViewModel(
     fun startTimedSet(setId: Long) {
         if (justChangedOpenSet() || isTimedSetEnding(setId)) return
         lastOpenChangeAt = elapsedRealtime()
+        var firstTry = true
         write(WriteKey(setId, WriteKind.TIMED), FlushScope.ALL) {
+            val repeating = !firstTry
+            firstTry = false
+            // Repetir um "Começar" que falhou não pode trocar a contagem de outra série que já começou depois.
+            if (repeating && runner.timerState.value.currentRun?.takeIf { it.kind == TimerKind.SET } != null) return@write
             if (save(setId)) runner.startTimedSet(setId)
         }
     }
@@ -336,9 +341,11 @@ class SessionViewModel(
     fun stopTimedSet(setId: Long) {
         if (justChangedOpenSet()) return
         lastOpenChangeAt = elapsedRealtime()
+        // O tempo cumprido é o do toque, mesmo que a gravação só passe numa nova tentativa.
+        val tappedAt = runner.timerNow()
         write(WriteKey(setId, WriteKind.TIMED), FlushScope.ALL) {
             val open = state.value.openSetId
-            runner.stopTimedSet(setId)
+            runner.stopTimedSet(setId, tappedAt)
             val updated = reload()
             val done = updated?.find(setId)?.second?.confirmedAt != null
             if (done) {
@@ -433,6 +440,7 @@ class SessionViewModel(
         runner.clearTimedSetIfActive(setId)
         val key = setKey(setId)
         removalExerciseByKey[key] = exerciseId
+        undoableRemovalSetId = setId
         pendingRemovals.submit(key, windowMs) {
             removalExerciseByKey.remove(key)
             writes.withLock {
@@ -447,11 +455,28 @@ class SessionViewModel(
         return true
     }
 
-    fun undoRemoveSet(): Boolean = pendingRemovals.undo()
+    /** O set da remoção que aguarda o Desfazer; só a última pedida pode ser desfeita. */
+    @Volatile
+    private var undoableRemovalSetId: Long? = null
+
+    /** Desfazer devolve a série: uma remoção anterior que falhou não pode mais apagá-la no "Tentar de novo". */
+    fun undoRemoveSet(): Boolean {
+        val setId = undoableRemovalSetId
+        val undone = pendingRemovals.undo()
+        if (undone && setId != null) {
+            appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                writes.withLock {
+                    failed.remove(WriteKey(setId, WriteKind.REMOVAL))
+                    settle(WriteKey(setId, WriteKind.REMOVAL), emptySet())
+                }
+            }
+        }
+        return undone
+    }
 
     fun addSet(sessionExerciseId: Long, warmup: Boolean = false) {
         flushDraftsFor(sessionExerciseId)
-        write(WriteKey(sessionExerciseId, WriteKind.ADDITION), FlushScope.SAME_EXERCISE, flushExerciseId = sessionExerciseId) {
+        write(WriteKey(sessionExerciseId, if (warmup) WriteKind.WARMUP_ADDITION else WriteKind.ADDITION), FlushScope.SAME_EXERCISE, flushExerciseId = sessionExerciseId) {
             sessions.addSet(sessionExerciseId, warmup = warmup)
             reload()
         }
@@ -507,6 +532,17 @@ class SessionViewModel(
      */
     fun retry() {
         appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            // Uma remoção em espera sai antes de repetir gravações comuns (uma confirmação não pode calcular a próxima
+            // série com a removida). Só um fim ou descarte falho segue sem isso: a remoção continua com o Desfazer.
+            if (writes.withLock { failed.keys.any { it.kind !in TERMINAL_KINDS } }) {
+                try {
+                    pendingRemovals.flush()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    // A falha da remoção fica na lista de falhas; aqui só não pode derrubar o app.
+                }
+            }
             var again: (() -> Unit)? = null
             writes.withLock {
                 val pending = failed.map { it.key to it.value }
@@ -551,6 +587,16 @@ class SessionViewModel(
                 }
             }
         }
+    }
+
+    /** O que a pessoa escolheu no próprio aviso de treino parado; só isso o "Tentar de novo" dele repete. */
+    @Volatile
+    private var staleChoiceMade = false
+
+    /** O aviso de treino parado apareceu: um fim ou descarte que falhou antes dele não é o que se escolheu aqui. */
+    fun staleDialogShown() {
+        if (staleChoiceMade) return
+        cancelPendingFinish()
     }
 
     /** Quem desistiu de finalizar ou descartar não pode ver o "Tentar de novo" repetir isso depois. */
@@ -642,7 +688,8 @@ class SessionViewModel(
     }
 
     fun requestDiscard() {
-        val current = state.value.session
+        // O estado combinado chega depois do gravado: um "Nada foi confirmado" errado sairia dele.
+        val current = mutableState.value.session
         val nothingConfirmed = current?.exercises?.flatMap { it.sets }?.none { it.confirmedAt != null } ?: true
         mutableState.update { it.copy(finishPrompt = FinishPrompt.Discard(nothingConfirmed)) }
     }
@@ -669,6 +716,7 @@ class SessionViewModel(
 
     fun finishStale(endedAt: Long) {
         if (finishBlocked()) return
+        staleChoiceMade = true
         mutableState.update { it.copy(finishing = true) }
         flushAndRun(WriteKind.FINISH) {
             attempt(WriteKey(sessionId, WriteKind.FINISH)) { finishNow(endedAt = endedAt, skipped = 0) }
@@ -678,11 +726,13 @@ class SessionViewModel(
 
     fun continueStale() {
         if (finishBlocked()) return
+        staleChoiceMade = true
         mutableState.update { it.copy(finishing = true) }
         flushAndRun(WriteKind.STALE) {
             attempt(WriteKey(sessionId, WriteKind.STALE)) {
                 runner.touch(sessionId)
                 reload()
+                staleChoiceMade = false
                 mutableState.update { it.copy(staleDismissed = false) }
             }
             mutableState.update { it.copy(finishing = false) }
@@ -690,6 +740,7 @@ class SessionViewModel(
     }
 
     fun dismissStaleForVisit() {
+        staleChoiceMade = false
         mutableState.update { it.copy(staleDismissed = true) }
         cancelPendingFinish()
     }
@@ -926,7 +977,7 @@ class SessionViewModel(
             WriteKind.REMOVAL -> failed.keys.removeAll {
                 it.target == key.target && it.kind in SET_KINDS && it.kind != WriteKind.REMOVAL
             }
-            WriteKind.ADDITION, WriteKind.SUGGESTION, WriteKind.NOTE, WriteKind.FINISH, WriteKind.DISCARD, WriteKind.STALE -> Unit
+            WriteKind.ADDITION, WriteKind.WARMUP_ADDITION, WriteKind.SUGGESTION, WriteKind.NOTE, WriteKind.FINISH, WriteKind.DISCARD, WriteKind.STALE -> Unit
             WriteKind.EXERCISE_REMOVAL -> failed.keys.removeAll {
                 (it.target == key.target && it.kind in EXERCISE_KINDS) ||
                     (it.target in relatedSetIds && it.kind in SET_KINDS)

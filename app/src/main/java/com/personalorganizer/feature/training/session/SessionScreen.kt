@@ -68,6 +68,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -100,8 +101,10 @@ import com.personalorganizer.domain.workout.SessionSet
 import com.personalorganizer.domain.workout.WorkoutSession
 import com.personalorganizer.domain.workout.formatKg
 import com.personalorganizer.domain.workout.isStale
+import com.personalorganizer.domain.workout.millisUntilNextWorkoutMinute
 import com.personalorganizer.domain.workout.recordsOf
 import com.personalorganizer.domain.workout.suggestedLoadGrams
+import com.personalorganizer.domain.workout.workoutMinutes
 import com.personalorganizer.ui.common.CONTENT_MAX_WIDTH
 import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.common.OrganizerIconButton
@@ -280,7 +283,13 @@ fun SessionScreen(
 
     val finishingOrDone = state.finishing || state.finishSummary != null
     SideEffect { onFinishingChange(finishingOrDone) }
-    DisposableEffect(Unit) { onDispose { onFinishingChange(false) } }
+    // Girar a tela no meio da gravação do fim não solta o passe: a Activity nova ainda espera o resumo.
+    val hostActivity = LocalActivity.current
+    DisposableEffect(Unit) {
+        onDispose {
+            if (hostActivity?.isChangingConfigurations != true) onFinishingChange(false)
+        }
+    }
 
     var hadPendingRemoval by remember { mutableStateOf(false) }
     LaunchedEffect(state.hasPendingRemoval) {
@@ -419,6 +428,7 @@ fun SessionScreen(
     }
     if (isCurrentStale && currentSession != null) {
         val staleInfo = remember(currentSession) { currentSession.toStaleWorkoutInfo() }
+        LaunchedEffect(Unit) { vm.staleDialogShown() }
         StaleWorkoutDialog(
             info = staleInfo,
             zone = container.zone(),
@@ -911,11 +921,11 @@ private fun ExerciseCard(
     }
 }
 
-private fun loadGramsForPlates(exercise: SessionExercise, state: SessionUiState): Int? {
+internal fun loadGramsForPlates(exercise: SessionExercise, state: SessionUiState): Int? {
     fun effectiveLoad(set: SessionSet): Int? {
         val draft = state.drafts[set.id]?.load
         return if (draft != null) {
-            if (draft.isBlank()) null else loadGramsOf(draft)?.toInt()
+            if (draft.isBlank()) null else loadGramsOf(draft)?.takeIf { it <= MAX_LOAD_GRAMS }?.toInt()
         } else {
             set.values.loadGrams
         }
@@ -1031,7 +1041,7 @@ private fun RecordAnnouncer(state: SessionUiState) {
 @Composable
 private fun TimedSetAnnouncer(timer: RestTimer, sessionId: Long, session: WorkoutSession?) {
     val timerState by timer.state.collectAsState()
-    val context = LocalContext.current
+    val resources = LocalResources.current
     var activeRun by remember { mutableStateOf<TimerRun?>(null) }
     var announcement by remember { mutableStateOf("") }
 
@@ -1040,7 +1050,7 @@ private fun TimedSetAnnouncer(timer: RestTimer, sessionId: Long, session: Workou
         if (current is TimerState.Running && current.run.sessionId == sessionId && current.run.kind == TimerKind.SET) {
             if (activeRun?.token != current.run.token) {
                 activeRun = current.run
-                announcement = context.getString(R.string.timed_set_started, spokenDuration(current.run.totalSeconds))
+                announcement = resources.getString(R.string.timed_set_started, spokenDuration(current.run.totalSeconds))
             }
         } else {
             val pending = activeRun ?: return@LaunchedEffect
@@ -1052,7 +1062,7 @@ private fun TimedSetAnnouncer(timer: RestTimer, sessionId: Long, session: Workou
                 current.run.setId == pending.setId
             if (endedByDeadline || set?.confirmedAt != null || movedToRest) {
                 val doneSeconds = set?.values?.seconds ?: pending.totalSeconds
-                announcement = context.getString(R.string.timed_set_finished, spokenDuration(doneSeconds))
+                announcement = resources.getString(R.string.timed_set_finished, spokenDuration(doneSeconds))
                 activeRun = null
             } else if (set == null && session != null) {
                 activeRun = null
@@ -1082,9 +1092,9 @@ private fun rememberElapsedMinutes(startedAt: Long?, nowMillis: () -> Long): Int
         if (startedAt == null) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                val elapsed = (nowMillis() - startedAt).coerceAtLeast(0)
-                minutes = (elapsed / 60_000).toInt()
-                delay(60_000 - elapsed % 60_000)
+                val now = nowMillis()
+                minutes = workoutMinutes(startedAt, now)
+                delay(millisUntilNextWorkoutMinute((now - startedAt).coerceAtLeast(0)))
             }
         }
     }

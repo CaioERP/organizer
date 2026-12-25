@@ -80,8 +80,8 @@ data class TrainingUiState(
 class TrainingViewModel(
     private val workouts: WorkoutRepository,
     private val logicalDay: LogicalDay,
-    private val sessions: SessionRepository? = null,
-    private val runner: WorkoutRunner? = null,
+    private val sessions: SessionRepository,
+    private val runner: WorkoutRunner,
     appScope: CoroutineScope? = null,
 ) : ViewModel() {
     private val queueScope = appScope ?: viewModelScope
@@ -96,12 +96,11 @@ class TrainingViewModel(
     private val actionFailed = MutableStateFlow(false)
     private var lastStaleAction: (suspend () -> Unit)? = null
 
-    private val activeSessionFlow: Flow<WorkoutSession?> = sessions?.observeActiveId()
-        ?.flatMapLatest { id ->
+    private val activeSessionFlow: Flow<WorkoutSession?> = sessions.observeActiveId()
+        .flatMapLatest { id ->
             if (id == null) flowOf(null) else sessions.observeSession(id)
         }
-        ?.map { it?.takeIf { s -> s.endedAt == null } }
-        ?: flowOf(null)
+        .map { it?.takeIf { s -> s.endedAt == null } }
 
     private val uiFlagsFlow = combine(
         alreadyRunningId,
@@ -181,10 +180,9 @@ class TrainingViewModel(
         starting.value = true
         viewModelScope.launch {
             try {
-                when (val result = runner?.start(workoutId)) {
+                when (val result = runner.start(workoutId)) {
                     is StartResult.Started -> onOpenSession(result.id)
                     is StartResult.AlreadyRunning -> alreadyRunningId.value = result.id
-                    null -> Unit
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -206,9 +204,9 @@ class TrainingViewModel(
 
     fun finishStale(sessionId: Long, endedAt: Long, onFinished: (Long) -> Unit) {
         runStaleAction {
-            if (runner?.finish(sessionId, endedAt = endedAt) == true) {
+            if (runner.finish(sessionId, endedAt = endedAt)) {
                 onFinished(sessionId)
-            } else if (runner != null) {
+            } else {
                 // Não encerrou: não é sucesso. Se a sessão acabou noutro lugar, o aviso some com o próximo ciclo.
                 error("finish refused")
             }
@@ -217,14 +215,14 @@ class TrainingViewModel(
 
     fun continueStale(sessionId: Long) {
         runStaleAction {
-            runner?.touch(sessionId)
+            runner.touch(sessionId)
             refreshTick.update { it + 1 }
         }
     }
 
     fun discardStale(sessionId: Long) {
         runStaleAction {
-            runner?.discard(sessionId)
+            runner.discard(sessionId)
         }
     }
 

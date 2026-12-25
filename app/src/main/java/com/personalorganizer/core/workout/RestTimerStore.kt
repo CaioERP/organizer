@@ -17,10 +17,10 @@ class RestTimerStore(dir: File) {
     fun read(): Saved? = try {
         if (!file.isFile) null else parse(file.readText())
     } catch (e: IOException) {
-        Log.e(TAG, "Falha ao ler o timer", e)
+        logError("Falha ao ler o timer", e)
         null
     } catch (e: IllegalArgumentException) {
-        Log.e(TAG, "Timer gravado ilegível", e)
+        logError("Timer gravado ilegível", e)
         null
     }
 
@@ -42,7 +42,16 @@ class RestTimerStore(dir: File) {
             tmp.writeText(line)
             replaceFile(tmp, file)
         } catch (e: IOException) {
-            Log.e(TAG, "Falha ao gravar o timer", e)
+            logError("Falha ao gravar o timer", e)
+        }
+    }
+
+    /** O log nunca derruba a contagem: em teste de JVM puro o `Log` não existe e lança. */
+    private fun logError(message: String, e: Exception) {
+        try {
+            Log.e(TAG, message, e)
+        } catch (_: RuntimeException) {
+            // android.util.Log não está disponível fora do Android/Robolectric.
         }
     }
 

@@ -2,6 +2,7 @@ package com.personalorganizer.feature.training.exercises
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.repo.ExerciseDraft
@@ -15,6 +16,7 @@ import com.personalorganizer.domain.workout.MuscleGroup
 import com.personalorganizer.domain.workout.StartResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -43,6 +45,9 @@ class ExerciseListViewModelTest {
     private lateinit var exercises: ExerciseRepository
     private lateinit var workouts: WorkoutRepository
     private lateinit var sessions: SessionRepository
+    private lateinit var runner: com.personalorganizer.core.workout.WorkoutRunner
+    private lateinit var runnerScope: kotlinx.coroutines.CoroutineScope
+    private val runnerDir = java.nio.file.Files.createTempDirectory("exercise_list_vm").toFile()
 
     @Before
     fun setUp() {
@@ -54,24 +59,27 @@ class ExerciseListViewModelTest {
         exercises = ExerciseRepository(db, clock)
         workouts = WorkoutRepository(db, clock, exercises)
         sessions = SessionRepository(db, LogicalDay(clock, { sp }), exercises)
+        runnerScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Unconfined)
+        runner = com.personalorganizer.core.workout.testWorkoutRunner(db, sessions, LogicalDay(clock, { sp }), runnerDir, runnerScope)
     }
 
     @After
     fun tearDown() {
+        runnerScope.cancel()
         db.close()
         Dispatchers.resetMain()
     }
 
     @Test
     fun loading_isNotEmpty() = runBlocking {
-        val vm = ExerciseListViewModel(exercises)
+        val vm = newVm()
         assertFalse(vm.state.value.loaded)
         assertTrue(vm.state.value.exercises.isEmpty())
     }
 
     @Test
     fun search_ignoresAccentsAndCase() = runBlocking {
-        val vm = ExerciseListViewModel(exercises)
+        val vm = newVm()
         val job = launch { vm.state.collect {} }
         val loaded = withTimeout(5_000) { vm.state.first { it.loaded } }
         assertTrue(loaded.exercises.isNotEmpty())
@@ -84,7 +92,7 @@ class ExerciseListViewModelTest {
 
     @Test
     fun filterAndSearch_combine() = runBlocking {
-        val vm = ExerciseListViewModel(exercises)
+        val vm = newVm()
         val job = launch { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.loaded } }
 
@@ -105,7 +113,7 @@ class ExerciseListViewModelTest {
         val supino = all.first { it.catalogKey == "supino_reto" }
         val rosca = all.first { it.catalogKey == "rosca_direta" }
         val workoutId = workouts.create("Treino A")
-        val vm = ExerciseListViewModel(exercises, workouts, pick = ExercisePick.ForWorkout(workoutId))
+        val vm = newVm(ExercisePick.ForWorkout(workoutId))
         val job = launch { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.loaded } }
 
@@ -126,7 +134,7 @@ class ExerciseListViewModelTest {
         val a = all.first { it.catalogKey == "prancha" }
         val b = all.first { it.catalogKey == "supino_reto" }
         val workoutId = workouts.create("Treino A")
-        val vm = ExerciseListViewModel(exercises, workouts, pick = ExercisePick.ForWorkout(workoutId))
+        val vm = newVm(ExercisePick.ForWorkout(workoutId))
         val job = launch { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.loaded } }
 
@@ -145,7 +153,7 @@ class ExerciseListViewModelTest {
         exercises.ensureCatalog()
         val supino = exercises.observeVisible().first().first { it.catalogKey == "supino_reto" }
         val workoutId = workouts.create("Treino A")
-        val vm = ExerciseListViewModel(exercises, workouts, pick = ExercisePick.ForWorkout(workoutId))
+        val vm = newVm(ExercisePick.ForWorkout(workoutId))
         val job = launch { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.loaded } }
 
@@ -166,13 +174,13 @@ class ExerciseListViewModelTest {
         exercises.setHidden(supino.id, true)
         val workoutId = workouts.create("Treino A")
 
-        val libraryVm = ExerciseListViewModel(exercises)
+        val libraryVm = newVm()
         val libJob = launch { libraryVm.state.collect {} }
         val libState = withTimeout(5_000) { libraryVm.state.first { it.loaded && it.hiddenReady.isNotEmpty() } }
         assertEquals(listOf(supino.id), libState.hiddenReady.map { it.id })
         libJob.cancel()
 
-        val pickerVm = ExerciseListViewModel(exercises, workouts, pick = ExercisePick.ForWorkout(workoutId))
+        val pickerVm = newVm(ExercisePick.ForWorkout(workoutId))
         val pickJob = launch { pickerVm.state.collect {} }
         val pickState = withTimeout(5_000) { pickerVm.state.first { it.loaded } }
         assertTrue(pickState.hiddenReady.isEmpty())
@@ -184,7 +192,7 @@ class ExerciseListViewModelTest {
         exercises.ensureCatalog()
         val supino = exercises.observeVisible().first().first { it.catalogKey == "supino_reto" }
         val workoutId = workouts.create("Treino A")
-        val vm = ExerciseListViewModel(exercises, workouts, pick = ExercisePick.ForWorkout(workoutId))
+        val vm = newVm(ExercisePick.ForWorkout(workoutId))
         val job = launch { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.loaded } }
 
@@ -205,7 +213,7 @@ class ExerciseListViewModelTest {
         exercises.ensureCatalog()
         val prancha = exercises.observeVisible().first().first { it.catalogKey == "prancha" }
         val sessionId = (sessions.start(null) as StartResult.Started).id
-        val vm = ExerciseListViewModel(exercises, sessions = sessions, pick = ExercisePick.ForSession(sessionId))
+        val vm = newVm(ExercisePick.ForSession(sessionId))
         val job = launch { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.loaded } }
 
@@ -237,7 +245,7 @@ class ExerciseListViewModelTest {
         val sessionId = (sessions.start(workoutId) as StartResult.Started).id
         val sessionExerciseId = sessions.observeSession(sessionId).first()!!.exercises[0].id
 
-        val vm = ExerciseListViewModel(exercises, sessions = sessions, pick = ExercisePick.Swap(sessionExerciseId))
+        val vm = newVm(ExercisePick.Swap(sessionExerciseId))
         val job = launch { vm.state.collect {} }
         val loaded = withTimeout(5_000) { vm.state.first { it.loaded } }
 
@@ -275,7 +283,7 @@ class ExerciseListViewModelTest {
         val sessionId = (sessions.start(workoutId) as StartResult.Started).id
         val sessionExerciseId = sessions.observeSession(sessionId).first()!!.exercises[0].id
 
-        val vm = ExerciseListViewModel(exercises, sessions = sessions, pick = ExercisePick.Swap(sessionExerciseId))
+        val vm = newVm(ExercisePick.Swap(sessionExerciseId))
         val job = launch { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.loaded } }
 
@@ -285,6 +293,166 @@ class ExerciseListViewModelTest {
 
         assertEquals(listOf(supino), workouts.observeWorkout(workoutId).first()!!.items.map { it.exercise.id })
         assertEquals(listOf(crucifixo), sessions.observeSession(sessionId).first()!!.exercises.map { it.exerciseId })
+        job.cancel()
+    }
+
+    private fun newVm(pick: ExercisePick = ExercisePick.Library) =
+        ExerciseListViewModel(exercises, sessions, runner, workouts, pick)
+
+    private fun storeVm(store: androidx.lifecycle.ViewModelStore, pick: ExercisePick): ExerciseListViewModel =
+        androidx.lifecycle.ViewModelProvider(
+            store,
+            object : androidx.lifecycle.ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T = newVm(pick) as T
+            },
+        )[ExerciseListViewModel::class.java]
+
+    @Test
+    fun add_fromSessionPicker_leavingBeforeCommit_stillAdds() = runBlocking {
+        exercises.ensureCatalog()
+        val prancha = exercises.observeVisible().first().first { it.catalogKey == "prancha" }
+        val sessionId = (sessions.start(null) as StartResult.Started).id
+        val store = androidx.lifecycle.ViewModelStore()
+        val vm = storeVm(store, ExercisePick.ForSession(sessionId))
+        val job = launch { vm.state.collect {} }
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        vm.toggleSelection(prancha.id)
+
+        // O banco está ocupado: a pessoa toca em "Adicionar" e em Voltar antes de a gravação terminar.
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val hold = launch(Dispatchers.IO) {
+            db.withTransaction {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        vm.addSelected {}
+        store.clear()
+        release.complete(Unit)
+        hold.join()
+
+        withTimeout(5_000) {
+            while (sessions.observeSession(sessionId).first()!!.exercises.none { it.name == "Prancha" }) {
+                kotlinx.coroutines.delay(10)
+            }
+        }
+        job.cancel()
+    }
+
+    @Test
+    fun add_fromSessionPicker_databaseFailure_showsErrorAndUnlocks() = runBlocking {
+        exercises.ensureCatalog()
+        val prancha = exercises.observeVisible().first().first { it.catalogKey == "prancha" }
+        val sessionId = (sessions.start(null) as StartResult.Started).id
+        val vm = newVm(ExercisePick.ForSession(sessionId))
+        val job = launch { vm.state.collect {} }
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        vm.toggleSelection(prancha.id)
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_add BEFORE INSERT ON workout_session_exercises BEGIN SELECT RAISE(ABORT, 'falhou'); END",
+        )
+
+        var done = false
+        vm.addSelected { done = true }
+        val failed = withTimeout(5_000) { vm.state.first { it.saveFailed } }
+
+        assertFalse(done)
+        assertFalse(failed.saving)
+        // A seleção continua e a pessoa pode tentar de novo.
+        assertEquals(listOf(prancha.id), failed.selectedIds)
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_add")
+        vm.addSelected { done = true }
+        withTimeout(5_000) { while (!done) kotlinx.coroutines.yield() }
+        assertFalse(vm.state.value.saveFailed)
+        job.cancel()
+    }
+
+    @Test
+    fun swap_databaseFailure_showsErrorAndUnlocks() = runBlocking {
+        val supino = exercises.create(
+            ExerciseDraft("Supino", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, null),
+        )
+        val crucifixo = exercises.create(
+            ExerciseDraft("Crucifixo", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.DUMBBELL, 2_000, null),
+        )
+        val workoutId = workouts.create("Push")
+        workouts.addExercises(workoutId, listOf(supino))
+        val sessionId = (sessions.start(workoutId) as StartResult.Started).id
+        val sessionExerciseId = sessions.observeSession(sessionId).first()!!.exercises[0].id
+        val vm = newVm(ExercisePick.Swap(sessionExerciseId))
+        val job = launch { vm.state.collect {} }
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_swap BEFORE UPDATE ON workout_session_exercises BEGIN SELECT RAISE(ABORT, 'falhou'); END",
+        )
+
+        var done = false
+        vm.pickSingle(crucifixo) { done = true }
+        val failed = withTimeout(5_000) { vm.state.first { it.saveFailed } }
+
+        assertFalse(done)
+        assertFalse(failed.saving)
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_swap")
+        vm.pickSingle(crucifixo) { done = true }
+        withTimeout(5_000) { while (!done) kotlinx.coroutines.yield() }
+        assertEquals(crucifixo, sessions.observeSession(sessionId).first()!!.exercises[0].exerciseId)
+        job.cancel()
+    }
+
+    @Test
+    fun add_fromWorkoutBuilder_leavingBeforeCommit_stillAdds() = runBlocking {
+        exercises.ensureCatalog()
+        val prancha = exercises.observeVisible().first().first { it.catalogKey == "prancha" }
+        val workoutId = workouts.create("Core")
+        val store = androidx.lifecycle.ViewModelStore()
+        val vm = storeVm(store, ExercisePick.ForWorkout(workoutId))
+        val job = launch { vm.state.collect {} }
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        vm.toggleSelection(prancha.id)
+
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val hold = launch(Dispatchers.IO) {
+            db.withTransaction {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        vm.addSelected {}
+        store.clear()
+        release.complete(Unit)
+        hold.join()
+
+        withTimeout(5_000) {
+            while (workouts.observeWorkout(workoutId).first()!!.items.none { it.exercise.id == prancha.id }) {
+                kotlinx.coroutines.delay(10)
+            }
+        }
+        job.cancel()
+    }
+
+    @Test
+    fun showAgain_databaseFailure_showsErrorInsteadOfCrashing() = runBlocking {
+        exercises.ensureCatalog()
+        val prancha = exercises.observeVisible().first().first { it.catalogKey == "prancha" }
+        exercises.setHidden(prancha.id, true)
+        val vm = newVm()
+        val job = launch { vm.state.collect {} }
+        withTimeout(5_000) { vm.state.first { it.loaded && it.hiddenReady.isNotEmpty() } }
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_show BEFORE UPDATE ON exercises BEGIN SELECT RAISE(ABORT, 'falhou'); END",
+        )
+
+        vm.showAgain(prancha.id)
+
+        withTimeout(5_000) { vm.state.first { it.saveFailed } }
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_show")
+        vm.showAgain(prancha.id)
+        withTimeout(5_000) { vm.state.first { !it.saveFailed && it.hiddenReady.isEmpty() } }
         job.cancel()
     }
 }

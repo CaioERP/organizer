@@ -13,8 +13,11 @@ sealed interface AppDeepLink {
     data object NewLink : AppDeepLink
     data object Today : AppDeepLink
 
-    /** O treino em andamento. Sem id: o app abre o que houver. [discard] só nasce dentro do app. */
-    data class Workout(val discard: Boolean = false) : AppDeepLink
+    /**
+     * O treino em andamento. Sem id: o app abre o que houver. [discard] e [sessionId] só nascem dentro do app: o pedido
+     * de descarte vale para aquele treino, e não para outro que tenha entrado em andamento enquanto a pessoa se autenticava.
+     */
+    data class Workout(val discard: Boolean = false, val sessionId: Long? = null) : AppDeepLink
 
     companion object {
         const val EXTRA_TYPE = "deeplink_type"

@@ -136,6 +136,7 @@ class FinishTest {
         onBack: () -> Unit = {},
         onFinished: (Long, Int) -> Unit = { _, _ -> },
         onDiscard: () -> Unit = {},
+        onFinishingChange: (Boolean) -> Unit = {},
         registryOwner: ActivityResultRegistryOwner? = null,
     ) {
         composeRule.setContent {
@@ -151,6 +152,7 @@ class FinishTest {
                         onDiscard = onDiscard,
                         onAddExercise = {},
                         onSwapExercise = {},
+                        onFinishingChange = onFinishingChange,
                     )
                     }
                 }
@@ -415,6 +417,47 @@ class FinishTest {
         composeRule.onNode(hasText("Descartar") and hasAnyAncestor(isDialog())).performClick()
 
         composeRule.waitUntilIdle { discarded && runBlocking { fixture.container.sessions.observeSession(id).first() == null } }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun finish_rotatingDuringTheWrite_doesNotReleaseTheFinishingHold() {
+        val id = prefilled()
+        runBlocking { fixture.session(id).exercises[0].sets.forEach { fixture.container.sessions.confirm(it.id) } }
+        val calls = mutableListOf<Boolean>()
+        showSession(id, onFinishingChange = { calls += it })
+        val release = holdDb()
+        composeRule.onAllNodesWithText("Finalizar")[1].performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, calls.last())
+
+        composeRule.activityRule.scenario.recreate()
+
+        // A tela antiga saiu por rotação: o passe continua preso até o resumo.
+        assertEquals(true, calls.last())
+        release()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun finish_retry_tellsTheHostTheWorkoutIsFinishingBeforeAnyRecomposition() {
+        val id = prefilled()
+        runBlocking { fixture.session(id).exercises[0].sets.forEach { fixture.container.sessions.confirm(it.id) } }
+        val calls = mutableListOf<Boolean>()
+        showSession(id, onFinishingChange = { calls += it })
+        val sql = fixture.db.openHelper.writableDatabase
+        sql.execSQL("CREATE TRIGGER fail_session_finish BEFORE UPDATE ON workout_sessions BEGIN SELECT RAISE(ABORT, 'err'); END")
+        composeRule.onAllNodesWithText("Finalizar")[1].performClick()
+        composeRule.waitForText("Tentar de novo")
+        sql.execSQL("DROP TRIGGER fail_session_finish")
+        composeRule.waitForIdle()
+        assertEquals(false, calls.last())
+
+        // Sem quadros entre o toque e a leitura: só o próprio clique pode ter avisado o host.
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText("Tentar de novo").performClick()
+
+        assertEquals(true, calls.last())
     }
 
     @Test

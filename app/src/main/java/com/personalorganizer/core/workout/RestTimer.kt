@@ -132,7 +132,9 @@ class RestTimer(
         synchronized(lock) { (state.value as? TimerState.Running)?.run?.let(platform::showRunning) }
     }
 
-    fun remainingMs(run: TimerRun): Long = (run.endsAtElapsed - elapsedRealtime()).coerceAtLeast(0)
+    fun now(): Long = elapsedRealtime()
+
+    fun remainingMs(run: TimerRun, at: Long = elapsedRealtime()): Long = (run.endsAtElapsed - at).coerceAtLeast(0)
 
     /** Há quanto tempo o prazo venceu; 0 enquanto não vence. */
     fun overdueMs(run: TimerRun): Long = lateMs(run).coerceAtLeast(0)

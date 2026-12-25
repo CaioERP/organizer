@@ -37,4 +37,17 @@ class WorkoutFormatTest {
         assertEquals(53, workoutMinutes(0L, (52 * 60 + 40) * 1_000L))
         assertEquals(1, workoutMinutes(5_000_000L, 1_000_000L))
     }
+
+    @Test
+    fun millisUntilNextWorkoutMinute_wakesWhenTheRoundedMinuteChanges() {
+        // Aos 29,999 s ainda é 1 min (mínimo); aos 30 s passa para 1 e aos 90 s para 2.
+        for (elapsed in listOf(0L, 20_000L, 29_999L, 30_000L, 89_999L, 90_000L, 3_100_000L)) {
+            val before = workoutMinutes(0L, elapsed)
+            val wait = millisUntilNextWorkoutMinute(elapsed)
+            assertEquals(before, workoutMinutes(0L, elapsed + wait - 1), "antes do instante, em $elapsed")
+            assertEquals(workoutMinutes(0L, elapsed + wait), before + (if (elapsed < 30_000L) 0 else 1), "em $elapsed")
+        }
+        assertEquals(60_000L, millisUntilNextWorkoutMinute(30_000L))
+        assertEquals(1L, millisUntilNextWorkoutMinute(29_999L))
+    }
 }

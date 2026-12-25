@@ -26,6 +26,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.personalorganizer.R
 import com.personalorganizer.domain.workout.WorkoutSession
+import com.personalorganizer.domain.workout.millisUntilNextWorkoutMinute
+import com.personalorganizer.domain.workout.workoutMinutes
 import com.personalorganizer.feature.training.session.numericDigits
 import com.personalorganizer.ui.common.OrganizerOutlinedButton
 import com.personalorganizer.ui.theme.Space
@@ -127,14 +129,14 @@ fun ActiveWorkoutCard(
 private fun rememberCardElapsedMinutes(startedAt: Long, nowMillis: () -> Long): Int {
     val owner = LocalLifecycleOwner.current
     var minutes by remember(startedAt) {
-        mutableIntStateOf(((nowMillis() - startedAt).coerceAtLeast(0L) / 60_000L).toInt())
+        mutableIntStateOf(workoutMinutes(startedAt, nowMillis()))
     }
     LaunchedEffect(startedAt, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                val elapsed = (nowMillis() - startedAt).coerceAtLeast(0L)
-                minutes = (elapsed / 60_000L).toInt()
-                delay(60_000L - elapsed % 60_000L)
+                val now = nowMillis()
+                minutes = workoutMinutes(startedAt, now)
+                delay(millisUntilNextWorkoutMinute((now - startedAt).coerceAtLeast(0L)))
             }
         }
     }

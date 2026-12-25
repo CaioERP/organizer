@@ -6,16 +6,18 @@ import com.personalorganizer.domain.workout.WorkoutSession
 import com.personalorganizer.domain.workout.isStale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 
 private const val TAG = "WorkoutPass"
 private const val SUMMARY_TIMEOUT_MS = 60_000L
+private const val RETRY_DELAY_MS = 5_000L
 
 /** Em memória, no AppContainer. Diz o que pode aparecer com o app bloqueado. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -25,6 +27,7 @@ class WorkoutPass(
     private val elapsedRealtime: () -> Long,
     scope: CoroutineScope,
     private val summaryTimeoutMs: Long = SUMMARY_TIMEOUT_MS,
+    private val retryDelayMs: Long = RETRY_DELAY_MS,
 ) {
     sealed interface Pass {
         data object Loading : Pass
@@ -53,13 +56,16 @@ class WorkoutPass(
                 .flatMapLatest { id ->
                     if (id == null) flowOf(null) else sessions.observeSession(id)
                 }
-                .catch { e ->
+                // Com o erro, o passe fica em None (o lado seguro: o app segue bloqueado) e a leitura recomeça depois.
+                .retryWhen { e, _ ->
                     try {
                         Log.e(TAG, "Failed to observe active workout", e)
                     } catch (_: RuntimeException) {
                         // Pure JVM unit tests without Robolectric do not mock android.util.Log.
                     }
                     emit(null)
+                    delay(retryDelayMs)
+                    true
                 }
                 .collect { session ->
                     val active = session?.takeIf { it.endedAt == null }
@@ -101,6 +107,11 @@ class WorkoutPass(
             }
             recomputeLocked()
         }
+    }
+
+    /** Reavalia as 4 h sem esperar o app voltar ao primeiro plano: o host chama de tempos em tempos. */
+    fun refresh() {
+        synchronized(lock) { recomputeLocked() }
     }
 
     /** Voltar ou Concluir. */

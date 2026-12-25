@@ -360,7 +360,8 @@ fun AppNav(
                         launchSingleTop = true
                     }
                     if (activeId != null) {
-                        navController.navigate(WorkoutSessionRoute(activeId, link.discard)) {
+                        val discard = link.discard && (link.sessionId == null || link.sessionId == activeId)
+                        navController.navigate(WorkoutSessionRoute(activeId, discard)) {
                             launchSingleTop = true
                         }
                     }

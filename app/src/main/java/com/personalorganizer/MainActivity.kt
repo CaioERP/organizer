@@ -91,7 +91,7 @@ class MainActivity : FragmentActivity() {
             }
             LaunchedEffect(pendingDiscardWorkout) {
                 if (pendingDiscardWorkout) {
-                    deliverWorkoutDiscard()
+                    deliverWorkoutDiscard(container.lockAuth.discardSessionId)
                     container.lockAuth.consumeDiscardWorkout()
                 }
             }
@@ -126,7 +126,7 @@ class MainActivity : FragmentActivity() {
                                     pass = workoutPass,
                                     container = container,
                                     onLeave = { container.workoutPass.leave() },
-                                    onDiscard = { requestUnlock(LockAuthCoordinator.Purpose.DiscardWorkout) },
+                                    onDiscard = { sessionId -> requestUnlock(LockAuthCoordinator.Purpose.DiscardWorkout, sessionId) },
                                 )
                             }
                             WorkoutPass.Pass.None -> {
@@ -189,25 +189,28 @@ class MainActivity : FragmentActivity() {
      * Abre o prompt do sistema. Se o aparelho perdeu o bloqueio de tela (o PIN foi removido),
      * destrava e desliga a preferência: o usuário não pode ficar preso.
      */
-    private fun requestUnlock(purpose: LockAuthCoordinator.Purpose = LockAuthCoordinator.Purpose.Unlock) {
+    private fun requestUnlock(
+        purpose: LockAuthCoordinator.Purpose = LockAuthCoordinator.Purpose.Unlock,
+        sessionId: Long? = null,
+    ) {
         val container = container
         if (BiometricGate.availability(this) != LockAvailability.Available) {
             if (purpose == LockAuthCoordinator.Purpose.DiscardWorkout) {
-                deliverWorkoutDiscard()
+                deliverWorkoutDiscard(sessionId)
             }
             container.appLock.unlock()
             container.appScope.launch { container.lockPreferences.setEnabled(false) }
             return
         }
         // Se já há um prompt aberto (ex.: a Activity foi recriada), o pedido é ignorado.
-        container.lockAuth.request(purpose)
+        container.lockAuth.request(purpose, sessionId)
     }
 
     /** Só entrega o pedido de descarte quando não há outro link (ex.: texto compartilhado) esperando. */
-    private fun deliverWorkoutDiscard() {
+    private fun deliverWorkoutDiscard(sessionId: Long?) {
         val current = deepLinkFlow.value
         if (current == null || current is AppDeepLink.Workout) {
-            deepLinkFlow.value = AppDeepLink.Workout(discard = true)
+            deepLinkFlow.value = AppDeepLink.Workout(discard = true, sessionId = sessionId)
         }
     }
 

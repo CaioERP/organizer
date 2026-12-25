@@ -7,6 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -14,6 +17,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -45,6 +50,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import com.personalorganizer.domain.workout.STALE_AFTER_MS
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -162,9 +169,32 @@ class LockedWorkoutHostTest {
         assertEquals(WorkoutPass.Pass.None, container.workoutPass.pass.value)
     }
 
+    /** Espera o passe ser lido do banco: o appScope roda em IO e a leitura corre contra o setContent. */
+    private fun awaitSessionPass() {
+        runBlocking {
+            withTimeout(5_000) { container.workoutPass.pass.first { it is WorkoutPass.Pass.Session } }
+        }
+    }
+
+    private fun waitForScreen(text: String) {
+        try {
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (t: Throwable) {
+            val tree = runCatching { composeRule.onRoot().printToString() }.getOrElse { it.message }
+            throw AssertionError(
+                "Timed out waiting for '$text' (pass=${container.workoutPass.pass.value}, tree=$tree)",
+                t,
+            )
+        }
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun picker_backReturnsToWorkout() {
         startWorkout()
+        awaitSessionPass()
         var leaves = 0
         composeRule.setContent {
             val pass by container.workoutPass.pass.collectAsState()
@@ -184,14 +214,80 @@ class LockedWorkoutHostTest {
         composeRule.onNodeWithText("Adicionar exercício").performScrollTo().performClick()
         composeRule.waitForText("Adicionar exercícios")
         composeRule.onNodeWithContentDescription("Voltar").performClick()
-        composeRule.waitForText("Supino")
+        // "Supino" também está na lista da escolha: só "Finalizar" prova que o treino voltou.
+        waitForScreen("Finalizar")
 
         // Também pelo botão Voltar do sistema.
         composeRule.onNodeWithText("Adicionar exercício").performScrollTo().performClick()
-        composeRule.waitForText("Adicionar exercícios")
+        waitForScreen("Adicionar exercícios")
         composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForText("Supino")
+        waitForScreen("Finalizar")
         assertEquals(0, leaves)
+    }
+
+    @Test
+    fun staleWorkout_whileThePickerIsOpen_isDroppedByTheHostTick() {
+        startWorkout()
+        awaitSessionPass()
+        composeRule.setContent {
+            val pass by container.workoutPass.pass.collectAsState()
+            OrganizerTheme(ThemeMode.LIGHT) {
+                if (pass is WorkoutPass.Pass.Session || pass is WorkoutPass.Pass.Summary) {
+                    LockedWorkoutHost(
+                        pass = pass,
+                        container = container,
+                        onLeave = {},
+                        onDiscard = {},
+                    )
+                }
+            }
+        }
+        waitForScreen("Supino")
+        composeRule.onNodeWithText("Adicionar exercício").performScrollTo().performClick()
+        waitForScreen("Adicionar exercícios")
+
+        nowInstant = nowInstant.plusMillis(STALE_AFTER_MS + 1)
+        composeRule.mainClock.advanceTimeBy(61_000)
+        composeRule.waitForIdle()
+
+        assertEquals(WorkoutPass.Pass.None, container.workoutPass.pass.value)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h400dp-xhdpi")
+    fun picker_backKeepsTheWorkoutScrollPosition() {
+        startWorkout()
+        awaitSessionPass()
+        composeRule.setContent {
+            val pass by container.workoutPass.pass.collectAsState()
+            OrganizerTheme(ThemeMode.LIGHT) {
+                if (pass is WorkoutPass.Pass.Session || pass is WorkoutPass.Pass.Summary) {
+                    LockedWorkoutHost(
+                        pass = pass,
+                        container = container,
+                        onLeave = {},
+                        onDiscard = {},
+                    )
+                }
+            }
+        }
+        waitForScreen("Supino")
+        // Numa tela baixa o botão do fim da lista começa fora de vista.
+        composeRule.onAllNodesWithText("Adicionar exercício").assertCountEquals(0)
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Adicionar exercício"))
+        composeRule.onNodeWithText("Adicionar exercício").performClick()
+        waitForScreen("Adicionar exercícios")
+
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        waitForScreen("Finalizar")
+
+        // Sem guardar o estado a lista termina em ~79 px (só o foco da série aberta a move); guardado, passa de 200.
+        // O ponto exato varia porque os cartões ainda crescem no primeiro quadro.
+        composeRule.onNode(hasScrollToNodeAction()).assert(
+            SemanticsMatcher("lista rolada") {
+                it.config[SemanticsProperties.VerticalScrollAxisRange].value() > 150f
+            },
+        )
     }
 
     @Test
