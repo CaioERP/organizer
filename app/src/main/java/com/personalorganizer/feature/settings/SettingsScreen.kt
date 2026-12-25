@@ -73,6 +73,7 @@ import com.personalorganizer.BuildConfig
 import com.personalorganizer.R
 import com.personalorganizer.core.reminders.NotificationHelper
 import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.data.settings.WorkoutAlert
 import com.personalorganizer.feature.update.UpdateSettingsSection
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import java.time.DayOfWeek
@@ -129,6 +130,8 @@ fun SettingsScreen(
         onSetReminder = vm::setReminder,
         onSetRescue = vm::setRescue,
         onSetTheme = vm::setTheme,
+        onSetWorkoutAlert = vm::setWorkoutAlert,
+        onSetWorkoutKeepScreenOn = vm::setWorkoutKeepScreenOn,
         onOpenNotificationSettings = {
             val intent = Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                 putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
@@ -172,6 +175,8 @@ fun SettingsContent(
     onSetReminder: (LocalTime, Set<DayOfWeek>) -> Unit,
     onSetRescue: (Boolean, LocalTime) -> Unit,
     onSetTheme: (ThemeMode) -> Unit,
+    onSetWorkoutAlert: (WorkoutAlert) -> Unit,
+    onSetWorkoutKeepScreenOn: (Boolean) -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     updatesSection: (@Composable () -> Unit)? = null,
@@ -330,6 +335,38 @@ fun SettingsContent(
                 Text(stringResource(R.string.settings_exact_alarm_action))
             }
         }
+
+        Spacer(modifier = Modifier.height(Space.xl))
+
+        // Workout
+        SectionTitle(stringResource(R.string.settings_section_workout))
+        ListItemRow(
+            icon = OrganizerIcons.Stopwatch,
+            title = stringResource(R.string.settings_workout_alert),
+        )
+        val alertLabels = mapOf(
+            WorkoutAlert.SOUND to stringResource(R.string.settings_workout_alert_sound),
+            WorkoutAlert.VIBRATION to stringResource(R.string.settings_workout_alert_vibration),
+            WorkoutAlert.BOTH to stringResource(R.string.settings_workout_alert_both),
+        )
+        SegmentedControl(
+            options = WorkoutAlert.entries,
+            selected = state.settings.workoutAlert,
+            label = { alertLabels.getValue(it) },
+            onSelect = onSetWorkoutAlert,
+        )
+        Spacer(modifier = Modifier.height(Space.s))
+        ListItemRow(
+            icon = OrganizerIcons.Dumbbell,
+            title = stringResource(R.string.settings_workout_keep_screen_on),
+            supporting = stringResource(R.string.settings_workout_keep_screen_on_desc),
+            modifier = Modifier.toggleable(
+                value = state.settings.workoutKeepScreenOn,
+                role = Role.Switch,
+                onValueChange = onSetWorkoutKeepScreenOn,
+            ),
+            trailing = { Switch(checked = state.settings.workoutKeepScreenOn, onCheckedChange = null) },
+        )
 
         Spacer(modifier = Modifier.height(Space.xl))
 

@@ -1,6 +1,13 @@
 package com.personalorganizer.data.settings
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -83,5 +90,58 @@ class SettingsRepositoryTest {
         val repo = SettingsRepository(dataStore)
         repo.setUserName("x".repeat(50))
         assertEquals("x".repeat(USER_NAME_MAX_CHARS), repo.settings.first().userName)
+    }
+
+    @Test
+    fun workoutDefaults() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { File(tempFolder.newFolder(), "settings_workoutDefaults.preferences_pb") },
+        )
+        val settings = SettingsRepository(dataStore).settings.first()
+        assertEquals(WorkoutAlert.BOTH, settings.workoutAlert)
+        assertEquals(20_000, settings.barGrams)
+        assertFalse(settings.workoutKeepScreenOn)
+    }
+
+    @Test
+    fun workoutSettings_roundTrip() = runTest {
+        val repo = SettingsRepository(InMemoryPreferencesDataStore())
+        repo.setWorkoutAlert(WorkoutAlert.VIBRATION)
+        repo.setBarGrams(15_000)
+        repo.setWorkoutKeepScreenOn(true)
+        val settings = repo.settings.first()
+        assertEquals(WorkoutAlert.VIBRATION, settings.workoutAlert)
+        assertEquals(15_000, settings.barGrams)
+        assertTrue(settings.workoutKeepScreenOn)
+    }
+
+    @Test
+    fun barGrams_staysBetween0And50kg() = runTest {
+        val repo = SettingsRepository(InMemoryPreferencesDataStore())
+        repo.setBarGrams(-1)
+        assertEquals(0, repo.settings.first().barGrams)
+        repo.setBarGrams(60_000)
+        assertEquals(50_000, repo.settings.first().barGrams)
+    }
+
+    @Test
+    fun unknownAlert_fallsBackToBoth() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { File(tempFolder.newFolder(), "settings_unknownAlert.preferences_pb") },
+        )
+        dataStore.edit { it[stringPreferencesKey("workout_alert")] = "SIREN" }
+        assertEquals(WorkoutAlert.BOTH, SettingsRepository(dataStore).settings.first().workoutAlert)
+    }
+    /** Em memória: no Windows, o DataStore de arquivo falha ao regravar em teste JVM puro. */
+    private class InMemoryPreferencesDataStore : DataStore<Preferences> {
+        private val state = MutableStateFlow(emptyPreferences())
+        override val data: Flow<Preferences> = state
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            val updated = transform(state.value)
+            state.value = updated
+            return updated
+        }
     }
 }

@@ -1,5 +1,8 @@
 package com.personalorganizer.ui.nav
 
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.Role
 import com.personalorganizer.testing.waitForText
 import com.personalorganizer.testing.waitUntilIdle
 import android.content.Context
@@ -294,7 +297,9 @@ class AppNavTest {
         composeRule.onNodeWithContentDescription("Ajustes").performClick()
         composeRule.waitForText("Seu nome")
         composeRule.onNodeWithText("Dias").assertDoesNotExist()
-        composeRule.onNodeWithText("Treino").assertDoesNotExist()
+        // Ajustes tem a seção "Treino": o que não pode existir é a aba.
+        val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        composeRule.onNode(hasText("Treino") and tab).assertDoesNotExist()
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.personalorganizer.data.repo.CategoryRepository
 import com.personalorganizer.data.settings.Settings
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.data.settings.WorkoutAlert
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -100,5 +101,17 @@ class SettingsViewModel(
 
     fun setTheme(mode: ThemeMode) {
         persistAndReschedule { settingsRepo.setTheme(mode) }
+    }
+
+    fun setWorkoutAlert(alert: WorkoutAlert) {
+        viewModelScope.launch {
+            withContext(NonCancellable) { settingsRepo.setWorkoutAlert(alert) }
+        }
+    }
+
+    fun setWorkoutKeepScreenOn(on: Boolean) {
+        viewModelScope.launch {
+            withContext(NonCancellable) { settingsRepo.setWorkoutKeepScreenOn(on) }
+        }
     }
 }

@@ -177,6 +177,13 @@
     <string name="settings_exact_alarm_action">Permitir</string>
     <string name="settings_notif_permission_missing">As notificações estão desligadas para este app.</string>
     <string name="settings_notif_permission_action">Abrir configurações</string>
+    <string name="settings_section_workout">Treino</string>
+    <string name="settings_workout_alert">Aviso do descanso</string>
+    <string name="settings_workout_alert_sound">Som</string>
+    <string name="settings_workout_alert_vibration">Vibração</string>
+    <string name="settings_workout_alert_both">Os dois</string>
+    <string name="settings_workout_keep_screen_on">Manter a tela ligada</string>
+    <string name="settings_workout_keep_screen_on_desc">Só durante o treino</string>
     <string name="settings_section_categories">Categorias</string>
     <string name="settings_manage_categories">Gerenciar categorias</string>
     <string name="settings_active_categories_count_one">1 ativa</string>
