@@ -67,6 +67,8 @@ data class TrainingUiState(
     val starting: Boolean = false,
     val staleBusy: Boolean = false,
     val staleSaveFailed: Boolean = false,
+    /** Começar ou criar um treino não gravou: a tela avisa uma vez. */
+    val actionFailed: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -86,6 +88,7 @@ class TrainingViewModel(
     private val staleDismissedAt = MutableStateFlow<Long?>(null)
     private val staleBusy = MutableStateFlow(false)
     private val staleSaveFailed = MutableStateFlow(false)
+    private val actionFailed = MutableStateFlow(false)
     private var lastStaleAction: (suspend () -> Unit)? = null
 
     private val activeSessionFlow: Flow<WorkoutSession?> = sessions?.observeActiveId()
@@ -100,9 +103,9 @@ class TrainingViewModel(
         starting,
         staleDismissedAt,
         staleBusy,
-        staleSaveFailed,
-    ) { runningId, isStarting, dismissedAt, isStaleBusy, isStaleFailed ->
-        UiFlags(runningId, isStarting, dismissedAt, isStaleBusy, isStaleFailed)
+        combine(staleSaveFailed, actionFailed) { saveFailed, failed -> saveFailed to failed },
+    ) { runningId, isStarting, dismissedAt, isStaleBusy, failures ->
+        UiFlags(runningId, isStarting, dismissedAt, isStaleBusy, failures.first, failures.second)
     }
 
     private data class UiFlags(
@@ -111,6 +114,7 @@ class TrainingViewModel(
         val staleDismissedAt: Long?,
         val staleBusy: Boolean,
         val staleSaveFailed: Boolean,
+        val actionFailed: Boolean,
     )
 
     val state: StateFlow<TrainingUiState> = combine(
@@ -144,6 +148,7 @@ class TrainingViewModel(
             starting = flags.starting,
             staleBusy = flags.staleBusy,
             staleSaveFailed = flags.staleSaveFailed,
+            actionFailed = flags.actionFailed,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -175,10 +180,18 @@ class TrainingViewModel(
                     is StartResult.AlreadyRunning -> alreadyRunningId.value = result.id
                     null -> Unit
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                actionFailed.value = true
             } finally {
                 starting.value = false
             }
         }
+    }
+
+    fun actionFailedShown() {
+        actionFailed.value = false
     }
 
     fun dismissAlreadyRunning() {
@@ -189,6 +202,9 @@ class TrainingViewModel(
         runStaleAction {
             if (runner?.finish(sessionId, endedAt = endedAt) == true) {
                 onFinished(sessionId)
+            } else if (runner != null) {
+                // Não encerrou: não é sucesso. Se a sessão acabou noutro lugar, o aviso some com o próximo ciclo.
+                error("finish refused")
             }
         }
     }
@@ -213,6 +229,9 @@ class TrainingViewModel(
 
     fun dismissStaleForVisit() {
         staleDismissedAt.value = state.value.activeWorkout?.lastActivityAt
+        // Quem desistiu não pode ter a ação falha repetida pelo "Tentar de novo".
+        lastStaleAction = null
+        staleSaveFailed.value = false
     }
 
     private fun runStaleAction(action: suspend () -> Unit) {
@@ -242,6 +261,10 @@ class TrainingViewModel(
             try {
                 val id = workouts.create(trimmed)
                 onCreated(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                actionFailed.value = true
             } finally {
                 creating = false
             }
@@ -260,9 +283,12 @@ class TrainingViewModel(
 
     fun moveWorkout(id: Long, delta: Int) {
         if (delta == 0) return
+        // O vizinho é o do cartão: o treino sugerido sobe para o topo, mas não tira ninguém do lugar na ordem.
+        val visible = state.value.workouts.filterNot { it.suggested }
+        val neighbour = visible.getOrNull(visible.indexOfFirst { it.id == id } + delta)?.id ?: return
         viewModelScope.launch {
             pendingQueue.flush()
-            workouts.moveWorkout(id, delta)
+            workouts.swapWorkouts(id, neighbour)
         }
     }
 

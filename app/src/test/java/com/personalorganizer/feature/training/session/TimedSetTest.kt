@@ -90,7 +90,7 @@ class TimedSetTest {
                             sessionId = sessionId,
                             container = fixture.container,
                             onBack = {},
-                            onFinished = {},
+                            onFinished = { _, _ -> },
                             onDiscard = {},
                             onAddExercise = {},
                             onSwapExercise = {},

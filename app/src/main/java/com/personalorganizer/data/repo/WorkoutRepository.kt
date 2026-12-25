@@ -178,6 +178,23 @@ class WorkoutRepository(
         }
     }
 
+    /** Troca de lugar com [otherId], o treino que a pessoa vê ao lado: o resto da ordem manual fica onde está. */
+    suspend fun swapWorkouts(id: Long, otherId: Long) {
+        if (id == otherId) return
+        db.withTransaction {
+            val all = dao.getAllWorkouts()
+            val from = all.indexOfFirst { it.id == id }
+            val to = all.indexOfFirst { it.id == otherId }
+            if (from < 0 || to < 0) return@withTransaction
+            val reordered = all.toMutableList().apply {
+                val moved = this[from]
+                this[from] = this[to]
+                this[to] = moved
+            }
+            dao.updateWorkouts(reordered.mapIndexed { pos, workout -> workout.copy(sortOrder = pos) })
+        }
+    }
+
     suspend fun addExercises(workoutId: Long, exerciseIds: List<Long>) {
         if (exerciseIds.isEmpty()) return
         db.withTransaction {

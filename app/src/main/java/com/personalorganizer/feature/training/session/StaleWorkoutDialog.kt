@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,22 +68,19 @@ fun StaleWorkoutDialog(
         title = {
             Text(numericDigits(stringResource(R.string.stale_workout_title, timeText)))
         },
-        text = if (saveFailed) {
-            {
-                Text(
-                    text = stringResource(R.string.session_save_failed),
-                    color = colors.alert,
-                )
-            }
-        } else {
-            null
-        },
-        confirmButton = {
+        // Texto e botões vão juntos no corpo, que rola: com fonte grande ou em paisagem nada fica cortado.
+        text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
                 if (saveFailed) {
+                    Text(
+                        text = stringResource(R.string.session_save_failed),
+                        color = colors.alert,
+                    )
                     Button(
                         onClick = onRetry,
                         enabled = !busy,
@@ -134,5 +133,6 @@ fun StaleWorkoutDialog(
                 }
             }
         },
+        confirmButton = {},
     )
 }

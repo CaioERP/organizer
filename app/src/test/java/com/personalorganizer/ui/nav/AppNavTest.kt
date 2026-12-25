@@ -726,7 +726,9 @@ class AppNavTest {
             val workoutId = container.workouts.create("Push")
             container.workouts.addExercises(workoutId, listOf(bench))
         }
+        var systemBack: androidx.activity.OnBackPressedDispatcher? = null
         composeRule.setContent {
+            systemBack = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             OrganizerTheme(ThemeMode.LIGHT) {
                 AppNav(container = container)
             }
@@ -758,9 +760,46 @@ class AppNavTest {
         composeRule.onNodeWithText("Dias").assertDoesNotExist()
         composeRule.onNodeWithText("Treino concluído").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Concluir").performClick()
+        // O Voltar do sistema, não o botão "Concluir": ele nunca devolve à sessão já encerrada.
+        composeRule.runOnUiThread { systemBack!!.onBackPressed() }
         composeRule.waitForText("Push")
         composeRule.onNodeWithText("Treino concluído").assertDoesNotExist()
         composeRule.onNodeWithText("Supino reto").assertDoesNotExist()
+    }
+
+    @Test
+    fun deepLink_discard_opensTheDiscardDialogOfTheActiveWorkout() {
+        runBlocking {
+            container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+            val bench = container.exercises.create(
+                com.personalorganizer.data.repo.ExerciseDraft(
+                    "Supino reto",
+                    com.personalorganizer.domain.workout.MuscleGroup.CHEST,
+                    com.personalorganizer.domain.workout.ExerciseType.LOAD_REPS,
+                    com.personalorganizer.domain.workout.Equipment.BARBELL,
+                    2_500,
+                    null,
+                ),
+            )
+            val workoutId = container.workouts.create("Push")
+            container.workouts.addExercises(workoutId, listOf(bench))
+            val sid = (container.workoutRunner.start(workoutId) as com.personalorganizer.domain.workout.StartResult.Started).id
+            val setId = container.sessions.observeSession(sid).first()!!.exercises[0].sets[0].id
+            container.sessions.updateValues(setId, com.personalorganizer.domain.workout.SetValues(40_000, 10))
+            container.sessions.confirm(setId)
+        }
+        var consumed = false
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(
+                    container = container,
+                    pendingDeepLink = AppDeepLink.Workout(discard = true),
+                    onConsumeDeepLink = { consumed = true },
+                )
+            }
+        }
+        composeRule.waitUntilIdle { consumed }
+        composeRule.waitForText("Descartar este treino?")
+        composeRule.onNodeWithText("Dias").assertDoesNotExist()
     }
 }

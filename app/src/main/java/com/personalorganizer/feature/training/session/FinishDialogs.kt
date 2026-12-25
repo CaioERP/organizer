@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -150,12 +152,14 @@ fun AlreadyRunningDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.training_already_running_title)) },
-        text = { Text(stringResource(R.string.training_already_running_body)) },
-        confirmButton = {
+        text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
+                Text(stringResource(R.string.training_already_running_body))
                 Button(
                     onClick = onContinueCurrent,
                     shape = MaterialTheme.shapes.medium,
@@ -179,5 +183,6 @@ fun AlreadyRunningDialog(
                 }
             }
         },
+        confirmButton = {},
     )
 }

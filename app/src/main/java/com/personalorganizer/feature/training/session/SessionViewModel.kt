@@ -60,6 +60,7 @@ private enum class WriteKind { VALUES, CONFIRMATION, TIMED, STOPWATCH, REMOVAL, 
 private enum class FlushScope { NONE, SAME_EXERCISE, ALL }
 
 private val SET_KINDS = setOf(WriteKind.VALUES, WriteKind.CONFIRMATION, WriteKind.TIMED, WriteKind.STOPWATCH, WriteKind.REMOVAL)
+private val TERMINAL_KINDS = setOf(WriteKind.FINISH, WriteKind.DISCARD, WriteKind.STALE)
 private val EXERCISE_KINDS = setOf(WriteKind.ADDITION, WriteKind.SUGGESTION, WriteKind.EXERCISE_REMOVAL)
 
 /** O que um toque grava. [target] é a série, o exercício da sessão, ou o exercício da biblioteca em [WriteKind.NOTE]. */
@@ -514,48 +515,78 @@ class SessionViewModel(
             writes.withLock {
                 val pending = failed.map { it.key to it.value }
                 failed.clear()
-                mutableState.update { it.copy(saveFailed = false) }
-                pending.forEach { (key, item) -> attempt(key, item.relatedSetIds, item.action) }
+                // Repetir o fim do treino também é "finalizando": sem isso, o banco fecha a sessão antes do resumo
+                // e a tela sairia pelo caminho de "treino encerrado".
+                val ending = pending.any { it.first.kind in TERMINAL_KINDS }
+                mutableState.update { it.copy(saveFailed = false, finishing = it.finishing || ending) }
+                try {
+                    pending.forEach { (key, item) -> attempt(key, item.relatedSetIds, item.action) }
+                } finally {
+                    if (ending) mutableState.update { it.copy(finishing = false) }
+                }
             }
         }
+    }
+
+    /** Quem desistiu de finalizar ou descartar não pode ver o "Tentar de novo" repetir isso depois. */
+    fun cancelPendingFinish() {
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            writes.withLock { dropTerminalFailures() }
+        }
+    }
+
+    private fun dropTerminalFailures() {
+        failed.keys.removeAll { it.kind in TERMINAL_KINDS }
+        if (failed.isEmpty()) mutableState.update { it.copy(saveFailed = false) }
     }
 
     fun requestFinish() {
         val currentUi = mutableState.value
         if (currentUi.finishing || currentUi.finishSummary != null || currentUi.discarded) return
         mutableState.update { it.copy(finishing = true) }
-        flushAndRun {
-            val current = reload()
-            if (current == null || current.endedAt != null) {
-                mutableState.update { it.copy(finishing = false, closed = true) }
-                return@flushAndRun
-            }
-            val sets = current.exercises.flatMap { it.sets }
-            val confirmedCount = sets.count { it.confirmedAt != null }
-            val pendingCount = sets.size - confirmedCount
-            when {
-                confirmedCount == 0 -> mutableState.update {
-                    it.copy(finishing = false, finishPrompt = FinishPrompt.Discard(nothingConfirmed = true))
+        flushAndRun(WriteKind.FINISH) {
+            attempt(WriteKey(sessionId, WriteKind.FINISH)) {
+                val current = reload()
+                if (current == null || current.endedAt != null) {
+                    mutableState.update { it.copy(closed = true) }
+                    return@attempt
                 }
-                pendingCount > 0 -> mutableState.update {
-                    it.copy(finishing = false, finishPrompt = FinishPrompt.PendingSets(pendingCount))
-                }
-                else -> {
-                    attempt(WriteKey(sessionId, WriteKind.FINISH)) {
-                        if (runner.finish(sessionId)) {
-                            mutableState.update { it.copy(finishSummary = sessionId to 0) }
-                        }
+                val sets = current.exercises.flatMap { it.sets }
+                val confirmedCount = sets.count { it.confirmedAt != null }
+                val pendingCount = sets.size - confirmedCount
+                when {
+                    confirmedCount == 0 -> mutableState.update {
+                        it.copy(finishPrompt = FinishPrompt.Discard(nothingConfirmed = true))
                     }
-                    mutableState.update { it.copy(finishing = false) }
+                    pendingCount > 0 -> mutableState.update {
+                        it.copy(finishPrompt = FinishPrompt.PendingSets(pendingCount))
+                    }
+                    else -> finishNow(endedAt = null, skipped = 0)
                 }
             }
+            mutableState.update { it.copy(finishing = false) }
         }
     }
 
+    /** Encerra a sessão. Se não encerrou e ela segue aberta, é falha: a pessoa vê "Tentar de novo", não um sucesso. */
+    private suspend fun finishNow(endedAt: Long?, skipped: Int) {
+        if (runner.finish(sessionId, endedAt = endedAt)) {
+            mutableState.update { it.copy(finishSummary = sessionId to skipped) }
+        } else {
+            val current = reload()
+            check(current == null || current.endedAt != null) { "finish refused" }
+        }
+    }
+
+    private fun finishBlocked(): Boolean {
+        val ui = mutableState.value
+        return ui.finishing || ui.finishSummary != null || ui.discarded
+    }
+
     fun finishWithoutPending() {
-        if (mutableState.value.finishing) return
+        if (finishBlocked()) return
         mutableState.update { it.copy(finishing = true, finishPrompt = null) }
-        flushAndRun {
+        flushAndRun(WriteKind.FINISH) {
             attempt(WriteKey(sessionId, WriteKind.FINISH)) {
                 if (runner.finish(sessionId)) {
                     mutableState.update { it.copy(finishSummary = sessionId to 0) }
@@ -568,9 +599,9 @@ class SessionViewModel(
     }
 
     fun confirmAllAndFinish() {
-        if (mutableState.value.finishing) return
+        if (finishBlocked()) return
         mutableState.update { it.copy(finishing = true, finishPrompt = null) }
-        flushAndRun {
+        flushAndRun(WriteKind.FINISH) {
             var skippedSoFar: Int? = null
             attempt(WriteKey(sessionId, WriteKind.FINISH)) {
                 val skipped = skippedSoFar ?: runner.confirmAll(sessionId).also { skippedSoFar = it }
@@ -591,9 +622,9 @@ class SessionViewModel(
     }
 
     fun discardSession() {
-        if (mutableState.value.finishing) return
+        if (finishBlocked()) return
         mutableState.update { it.copy(finishing = true, finishPrompt = null) }
-        flushAndRun {
+        flushAndRun(WriteKind.DISCARD) {
             attempt(WriteKey(sessionId, WriteKind.DISCARD)) {
                 runner.discard(sessionId)
                 mutableState.update { it.copy(discarded = true) }
@@ -602,25 +633,24 @@ class SessionViewModel(
         }
     }
 
-    fun dismissFinishPrompt() = mutableState.update { it.copy(finishPrompt = null) }
+    fun dismissFinishPrompt() {
+        mutableState.update { it.copy(finishPrompt = null) }
+        cancelPendingFinish()
+    }
 
     fun finishStale(endedAt: Long) {
-        if (mutableState.value.finishing) return
+        if (finishBlocked()) return
         mutableState.update { it.copy(finishing = true) }
-        flushAndRun {
-            attempt(WriteKey(sessionId, WriteKind.FINISH)) {
-                if (runner.finish(sessionId, endedAt = endedAt)) {
-                    mutableState.update { it.copy(finishSummary = sessionId to 0) }
-                }
-            }
+        flushAndRun(WriteKind.FINISH) {
+            attempt(WriteKey(sessionId, WriteKind.FINISH)) { finishNow(endedAt = endedAt, skipped = 0) }
             mutableState.update { it.copy(finishing = false) }
         }
     }
 
     fun continueStale() {
-        if (mutableState.value.finishing) return
+        if (finishBlocked()) return
         mutableState.update { it.copy(finishing = true) }
-        flushAndRun {
+        flushAndRun(WriteKind.STALE) {
             attempt(WriteKey(sessionId, WriteKind.STALE)) {
                 runner.touch(sessionId)
                 reload()
@@ -630,19 +660,49 @@ class SessionViewModel(
         }
     }
 
-    fun dismissStaleForVisit() = mutableState.update { it.copy(staleDismissed = true) }
+    fun dismissStaleForVisit() {
+        mutableState.update { it.copy(staleDismissed = true) }
+        cancelPendingFinish()
+    }
 
     fun clearStaleDismissal() = mutableState.update { it.copy(staleDismissed = false) }
 
-    private fun flushAndRun(action: suspend () -> Unit) {
+    /**
+     * Roda [action] depois de gravar o que está digitado e a remoção em espera. Descartar não depende de erro de campo
+     * nem de gravação anterior que falhou: o treino vai embora. Finalizar espera as gravações das séries e para num
+     * valor digitado que não serve, abrindo essa série; um erro de "falta a carga" ou parecido não segura nada.
+     * Uma ação nova de fim de treino substitui a que tinha falhado.
+     */
+    private fun flushAndRun(kind: WriteKind, action: suspend () -> Unit) {
         val hidden = pendingRemovals.hidden.value
         mutableState.value.drafts.keys.filterNot { setKey(it) in hidden }.forEach(::commit)
         appScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            pendingRemovals.flush()
+            try {
+                pendingRemovals.flush()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // A remoção em espera fica na lista de falhas da própria fila; aqui só não pode derrubar o app.
+            }
             writes.withLock {
-                if (failed.isNotEmpty() || mutableState.value.error != null || mutableState.value.saveFailed) {
-                    mutableState.update { it.copy(finishing = false) }
-                    return@withLock
+                dropTerminalFailures()
+                val ui = mutableState.value
+                if (kind == WriteKind.DISCARD) {
+                    failed.clear()
+                    mutableState.update { it.copy(saveFailed = false, error = null) }
+                } else {
+                    val invalid = ui.error?.takeIf { it.setId in ui.drafts }
+                    when {
+                        failed.isNotEmpty() -> {
+                            mutableState.update { it.copy(finishing = false, saveFailed = true) }
+                            return@withLock
+                        }
+                        invalid != null && kind == WriteKind.FINISH -> {
+                            mutableState.update { it.copy(finishing = false, chosenSetId = invalid.setId, focus = invalid) }
+                            return@withLock
+                        }
+                        else -> mutableState.update { it.copy(error = null) }
+                    }
                 }
                 action()
             }

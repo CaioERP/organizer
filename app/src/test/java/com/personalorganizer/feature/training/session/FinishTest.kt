@@ -13,7 +13,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -60,6 +64,31 @@ class FinishTest {
 
     private val fixture by lazy { SessionFixture().also { closeAfterUi.onClose(it::close) } }
 
+    private var screenKey by mutableStateOf(0)
+
+    /** Segura uma transação do banco: toda escrita do treino fica esperando até [release]. */
+    private fun holdDb(): () -> Unit {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val job = fixture.container.appScope.launch(Dispatchers.IO) {
+            fixture.db.withTransaction {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        runBlocking { entered.await() }
+        return {
+            release.complete(Unit)
+            runBlocking { job.join() }
+        }
+    }
+
+    /** O "Finalizar" da barra superior é o último: o do fim da lista só existe quando há espaço para ele. */
+    private fun clickTopFinish() {
+        val nodes = composeRule.onAllNodesWithText("Finalizar")
+        nodes[nodes.fetchSemanticsNodes().size - 1].performClick()
+    }
+
     private fun prefilled(name: String = "Supino"): Long = runBlocking {
         val bench = fixture.own(name)
         fixture.past(bench, SetValues(loadGrams = 40_000, reps = 10))
@@ -81,17 +110,18 @@ class FinishTest {
         composeRule.setContent {
             val content: @androidx.compose.runtime.Composable () -> Unit = {
                 OrganizerTheme(ThemeMode.LIGHT) {
+                    androidx.compose.runtime.key(screenKey) {
                     SessionScreen(
                         sessionId = sessionId,
                         container = fixture.container,
                         openDiscard = openDiscard,
                         onBack = onBack,
-                        onFinished = { id -> onFinished(id, 0) },
-                        onFinishedWithSkipped = onFinished,
+                        onFinished = onFinished,
                         onDiscard = onDiscard,
                         onAddExercise = {},
                         onSwapExercise = {},
                     )
+                    }
                 }
             }
             if (registryOwner != null) {
@@ -301,6 +331,179 @@ class FinishTest {
             composeRule.onAllNodesWithText("Este treino está parado desde as 19:40").fetchSemanticsNodes().isEmpty() &&
                 !isStale(runBlocking { fixture.session(id) }, fixture.now.toEpochMilli())
         }
+
+        // Reabre a tela: quem escolheu continuar não é perguntado de novo.
+        composeRule.runOnIdle { screenKey++ }
+        composeRule.waitForText("Supino")
+        composeRule.waitForIdle()
+        assertEquals(0, composeRule.onAllNodesWithText("Este treino está parado desde as 19:40").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun finish_afterMissingLoadError_isNotBlocked() {
+        val id = empty()
+        showSession(id)
+        composeRule.onAllNodesWithText("Confirmar série")[0].performClick()
+        composeRule.waitForText("Informe a carga")
+
+        clickTopFinish()
+
+        composeRule.waitForText("Nada foi confirmado. Descartar este treino?")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun finish_afterMissingLoadError_withConfirmedSet_countsPending() {
+        val id = empty()
+        runBlocking {
+            val sets = fixture.session(id).exercises[0].sets
+            fixture.container.sessions.updateValues(sets[2].id, SetValues(loadGrams = 40_000, reps = 10))
+            fixture.container.sessions.confirm(sets[2].id)
+        }
+        showSession(id)
+        composeRule.onAllNodesWithText("Confirmar série")[0].performClick()
+        composeRule.waitForText("Informe a carga")
+
+        clickTopFinish()
+
+        composeRule.waitForText("2 séries sem confirmar")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun discard_afterMissingLoadError_works() {
+        val id = empty()
+        var discarded = false
+        showSession(id, onDiscard = { discarded = true })
+        composeRule.onAllNodesWithText("Confirmar série")[0].performClick()
+        composeRule.waitForText("Informe a carga")
+        clickTopFinish()
+        composeRule.waitForText("Nada foi confirmado. Descartar este treino?")
+
+        composeRule.onNode(hasText("Descartar") and hasAnyAncestor(isDialog())).performClick()
+
+        composeRule.waitUntilIdle { discarded && runBlocking { fixture.container.sessions.observeSession(id).first() == null } }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun finish_retry_goesToTheSummaryOnce_andNeverGoesBack() {
+        val id = prefilled()
+        runBlocking { fixture.session(id).exercises[0].sets.forEach { fixture.container.sessions.confirm(it.id) } }
+        var finished = 0
+        var backCalls = 0
+        showSession(id, onBack = { backCalls++ }, onFinished = { _, _ -> finished++ })
+        val sql = fixture.db.openHelper.writableDatabase
+        sql.execSQL("CREATE TRIGGER fail_session_finish BEFORE UPDATE ON workout_sessions BEGIN SELECT RAISE(ABORT, 'err'); END")
+        composeRule.onAllNodesWithText("Finalizar")[1].performClick()
+        composeRule.waitForText("Tentar de novo")
+        sql.execSQL("DROP TRIGGER fail_session_finish")
+
+        composeRule.onNodeWithText("Tentar de novo").performClick()
+
+        composeRule.waitUntilIdle { finished == 1 }
+        composeRule.waitForIdle()
+        assertEquals(1, finished)
+        assertEquals(0, backCalls)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun finish_doubleTap_finishesOnce() {
+        val id = prefilled()
+        runBlocking { fixture.session(id).exercises[0].sets.forEach { fixture.container.sessions.confirm(it.id) } }
+        var finished = 0
+        showSession(id, onFinished = { _, _ -> finished++ })
+        val release = holdDb()
+
+        composeRule.onAllNodesWithText("Finalizar")[1].performClick()
+        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
+        composeRule.onAllNodesWithText("Finalizar")[1].performClick()
+        release()
+
+        composeRule.waitUntilIdle { finished >= 1 }
+        composeRule.waitForIdle()
+        assertEquals(1, finished)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun discard_doubleTap_discardsOnce() {
+        val id = prefilled()
+        var discarded = 0
+        runBlocking { fixture.container.sessions.confirm(fixture.session(id).exercises[0].sets[0].id) }
+        showSession(id, openDiscard = true, onDiscard = { discarded++ })
+        composeRule.waitForText("Descartar este treino?")
+        val release = holdDb()
+
+        composeRule.onNode(hasText("Descartar") and hasAnyAncestor(isDialog())).performClick()
+        if (composeRule.onAllNodes(hasText("Descartar") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNode(hasText("Descartar") and hasAnyAncestor(isDialog())).performClick()
+        }
+        release()
+
+        composeRule.waitUntilIdle { discarded >= 1 }
+        composeRule.waitForIdle()
+        assertEquals(1, discarded)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun confirmAll_doubleTap_finishesOnce() {
+        val id = empty()
+        runBlocking {
+            val sets = fixture.session(id).exercises[0].sets
+            fixture.container.sessions.updateValues(sets[2].id, SetValues(loadGrams = 40_000, reps = 10))
+            fixture.container.sessions.confirm(sets[2].id)
+        }
+        var results = mutableListOf<Pair<Long, Int>>()
+        showSession(id, onFinished = { sid, skipped -> results += sid to skipped })
+        clickTopFinish()
+        composeRule.waitForText("2 séries sem confirmar")
+        val release = holdDb()
+
+        composeRule.onNodeWithText("Confirmar todas").performClick()
+        if (composeRule.onAllNodesWithText("Confirmar todas").fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithText("Confirmar todas").performClick()
+        }
+        release()
+
+        composeRule.waitUntilIdle { results.isNotEmpty() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(id to 2), results)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun navigation_whenTheGuardRefuses_isRetriedOnResume() {
+        val id = prefilled()
+        runBlocking { fixture.session(id).exercises[0].sets.forEach { fixture.container.sessions.confirm(it.id) } }
+        var finished = 0
+        showSession(id, onFinished = { _, _ -> finished++ })
+        composeRule.onAllNodesWithText("Finalizar")[1].performClick()
+        composeRule.waitUntilIdle { finished == 1 }
+
+        // A navegação foi recusada pelo AppNav (não saiu da tela): ao voltar ao primeiro plano, tenta de novo.
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+
+        composeRule.waitUntilIdle { finished == 2 }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun openDiscard_withStaleSession_showsOnlyTheDiscardDialog() {
+        fixture.now = Instant.parse("2026-12-24T19:40:00-03:00")
+        val id = prefilled()
+        runBlocking { fixture.container.sessions.confirm(fixture.session(id).exercises[0].sets[0].id) }
+        fixture.now = Instant.parse("2026-12-25T00:10:00-03:00")
+
+        showSession(id, openDiscard = true)
+
+        composeRule.waitForText("Descartar este treino?")
+        composeRule.waitForIdle()
+        assertEquals(0, composeRule.onAllNodesWithText("Este treino está parado desde as 19:40").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -336,7 +539,7 @@ class FinishTest {
                             sessionId = id,
                             container = fixture.container,
                             onBack = {},
-                            onFinished = {},
+                            onFinished = { _, _ -> },
                             onDiscard = {},
                             onAddExercise = {},
                             onSwapExercise = {},

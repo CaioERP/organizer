@@ -166,12 +166,11 @@ fun SessionScreen(
     sessionId: Long,
     container: AppContainer,
     onBack: () -> Unit,
-    onFinished: (Long) -> Unit,
+    onFinished: (sessionId: Long, skippedSets: Int) -> Unit,
     onDiscard: () -> Unit,
     onAddExercise: () -> Unit,
     onSwapExercise: (sessionExerciseId: Long) -> Unit,
     openDiscard: Boolean = false,
-    onFinishedWithSkipped: ((sessionId: Long, skippedSets: Int) -> Unit)? = null,
 ) {
     val vm: SessionViewModel = viewModel(
         key = "session-$sessionId",
@@ -209,17 +208,23 @@ fun SessionScreen(
         !loadedSettings.workoutNotificationBannerDismissed &&
         !hasNotificationPermission
 
-    LaunchedEffect(state.finishSummary) {
+    // A navegação pode ser recusada (outra tela por cima): ao voltar a esta, a saída é tentada de novo.
+    var resumeTick by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        navigatedOut = false
+        resumeTick++
+    }
+    LaunchedEffect(state.finishSummary, resumeTick) {
         val summary = state.finishSummary ?: return@LaunchedEffect
         if (showNotificationBanner) {
             container.appScope.launch { container.settings.dismissWorkoutNotificationBanner() }
         }
         if (!navigatedOut) {
             navigatedOut = true
-            onFinishedWithSkipped?.invoke(summary.first, summary.second) ?: onFinished(summary.first)
+            onFinished(summary.first, summary.second)
         }
     }
-    LaunchedEffect(state.discarded) {
+    LaunchedEffect(state.discarded, resumeTick) {
         if (state.discarded) {
             if (showNotificationBanner) {
                 container.appScope.launch { container.settings.dismissWorkoutNotificationBanner() }
@@ -230,7 +235,7 @@ fun SessionScreen(
             }
         }
     }
-    LaunchedEffect(state.closed, state.finishing, state.finishSummary, state.discarded) {
+    LaunchedEffect(state.closed, state.finishing, state.finishSummary, state.discarded, resumeTick) {
         if (state.closed && !state.finishing && state.finishSummary == null && !state.discarded && !navigatedOut) {
             navigatedOut = true
             onBack()
@@ -299,6 +304,7 @@ fun SessionScreen(
         SessionActions(
             onBack = {
                 vm.flush()
+                vm.cancelPendingFinish()
                 onBack()
             },
             onFinish = vm::requestFinish,
@@ -381,10 +387,11 @@ fun SessionScreen(
     )
 
     val currentSession = state.session
-    val isCurrentStale = remember(currentSession, nowTick, state.staleDismissed) {
+    val isCurrentStale = remember(currentSession, nowTick, state.staleDismissed, state.finishPrompt) {
         currentSession != null &&
             currentSession.endedAt == null &&
             !state.staleDismissed &&
+            state.finishPrompt == null &&
             isStale(currentSession, container.logicalDay.nowMillis())
     }
     if (isCurrentStale && currentSession != null) {

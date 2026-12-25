@@ -577,14 +577,7 @@ fun AppNav(
                                         }
                                     }
                                 },
-                                onFinished = { finishedId ->
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        navController.navigate(WorkoutSummaryRoute(finishedId)) {
-                                            popUpTo<WorkoutSessionRoute> { inclusive = true }
-                                        }
-                                    }
-                                },
-                                onFinishedWithSkipped = { finishedId, skipped ->
+                                onFinished = { finishedId, skipped ->
                                     if (navController.currentBackStackEntry?.id == entry.id) {
                                         navController.navigate(WorkoutSummaryRoute(finishedId, skipped)) {
                                             popUpTo<WorkoutSessionRoute> { inclusive = true }

@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -145,6 +146,7 @@ fun TrainingScreen(
         },
         onContinueActive = onOpenSession,
         onDismissAlreadyRunning = vm::dismissAlreadyRunning,
+        onActionFailedShown = vm::actionFailedShown,
         onFinishStale = { id, endedAt -> vm.finishStale(id, endedAt, onOpenSummary) },
         onContinueStale = vm::continueStale,
         onDiscardStale = vm::discardStale,
@@ -172,6 +174,7 @@ fun TrainingContent(
     onStartAdHoc: () -> Unit = {},
     onContinueActive: (Long) -> Unit = {},
     onDismissAlreadyRunning: () -> Unit = {},
+    onActionFailedShown: () -> Unit = {},
     onFinishStale: (Long, Long) -> Unit = { _, _ -> },
     onContinueStale: (Long) -> Unit = {},
     onDiscardStale: (Long) -> Unit = {},
@@ -183,6 +186,17 @@ fun TrainingContent(
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var renamingId by rememberSaveable { mutableStateOf<Long?>(null) }
     val renamingWorkout = state.workouts.firstOrNull { it.id == renamingId }
+    val failedMessage = stringResource(R.string.session_save_failed)
+    LaunchedEffect(state.actionFailed) {
+        if (state.actionFailed) {
+            // Só baixa a bandeira ao fim: baixá-la antes trocaria a chave do efeito e cancelaria o aviso.
+            try {
+                snackbarHostState.showSnackbar(failedMessage)
+            } finally {
+                onActionFailedShown()
+            }
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -390,7 +404,7 @@ fun TrainingContent(
     }
 
     val runningId = state.alreadyRunningId
-    if (runningId != null) {
+    if (runningId != null && state.staleSession == null) {
         AlreadyRunningDialog(
             onContinueCurrent = {
                 onDismissAlreadyRunning()

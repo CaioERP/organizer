@@ -21,6 +21,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
@@ -414,30 +415,16 @@ class TrainingScreenTest {
 
     @Test
     fun start_emptyWorkout_opensBuilder() {
-        val emptySummary = WorkoutSummary(id = 42L, name = "Treino Vazio", exerciseCount = 0, lastDoneDay = null, suggested = false)
+        val emptyId = runBlocking { workouts.create("Treino Vazio") }
         var openedBuilder: Long? = null
-        var startedSession = false
-        composeRule.setContent {
-            OrganizerTheme(ThemeMode.LIGHT) {
-                TrainingContent(
-                    state = TrainingUiState(loaded = true, today = today, workouts = listOf(emptySummary)),
-                    onOpenWorkout = { openedBuilder = it },
-                    onOpenTemplates = {},
-                    onOpenExercises = {},
-                    onCreateWorkout = {},
-                    onRenameWorkout = { _, _ -> },
-                    onDuplicateWorkout = {},
-                    onMoveWorkout = { _, _ -> },
-                    onDeleteWorkout = {},
-                    onStartWorkout = { summary ->
-                        if (summary.exerciseCount == 0) openedBuilder = summary.id else startedSession = true
-                    },
-                )
-            }
-        }
+        var startedSession: Long? = null
+        // O ViewModel de verdade decide: um treino sem exercícios abre a montagem e não começa sessão.
+        showTraining(TrainingViewModel(workouts, logicalDay, sessions, runner), onOpenBuilder = { openedBuilder = it }, onOpenSession = { startedSession = it })
+        composeRule.waitForText("Treino Vazio")
         composeRule.onNodeWithContentDescription("Começar Treino Vazio").performClick()
-        assertEquals(42L, openedBuilder)
-        assertEquals(false, startedSession)
+        assertEquals(emptyId, openedBuilder)
+        assertEquals(null, startedSession)
+        assertEquals(null, runBlocking { sessions.observeActiveId().first() })
     }
 
     @Test
@@ -583,4 +570,244 @@ class TrainingScreenTest {
         }
     }
 
+    private fun showTraining(
+        vm: TrainingViewModel,
+        onOpenBuilder: (Long) -> Unit = {},
+        onOpenSession: (Long) -> Unit = {},
+    ) {
+        composeRule.setContent {
+            val state by vm.state.collectAsState()
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TrainingContent(
+                    state = state,
+                    onOpenWorkout = {},
+                    onOpenTemplates = {},
+                    onOpenExercises = {},
+                    onCreateWorkout = {},
+                    onRenameWorkout = { _, _ -> },
+                    onDuplicateWorkout = {},
+                    onMoveWorkout = { _, _ -> },
+                    onDeleteWorkout = {},
+                    onStartWorkout = { w ->
+                        vm.startWorkout(w.id, w.exerciseCount, onOpenBuilder = onOpenBuilder, onOpenSession = onOpenSession)
+                    },
+                    onActionFailedShown = vm::actionFailedShown,
+                )
+            }
+        }
+    }
+
+    private fun showDialogsAtSmallSize(content: @androidx.compose.runtime.Composable () -> Unit) {
+        composeRule.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, 2f)) {
+                OrganizerTheme(ThemeMode.LIGHT) { content() }
+            }
+        }
+    }
+
+    private fun assertEveryDialogNodeReachable(vararg texts: String) {
+        for (text in texts) {
+            composeRule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+    }
+
+    // 360 dp de largura, fonte em 200% e pouca altura (paisagem): o que não cabe tem de rolar.
+    @Test
+    @Config(qualifiers = "w360dp-h360dp-xhdpi")
+    fun staleDialog_withSaveFailure_atFont2AndShortHeight_everyButtonIsReachable() {
+        showDialogsAtSmallSize {
+            com.personalorganizer.feature.training.session.StaleWorkoutDialog(
+                info = com.personalorganizer.feature.training.session.StaleWorkoutInfo(1L, nowInstant.toEpochMilli(), nowInstant.toEpochMilli()),
+                zone = sp,
+                busy = false,
+                saveFailed = true,
+                onFinishAtLastSet = {},
+                onContinue = {},
+                onDiscard = {},
+                onRetry = {},
+                onDismiss = {},
+            )
+        }
+        assertEveryDialogNodeReachable("Não foi possível salvar", "Tentar de novo", "Finalizar com esse horário", "Continuar", "Descartar")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h360dp-xhdpi")
+    fun alreadyRunningDialog_atFont2AndShortHeight_everyButtonIsReachable() {
+        showDialogsAtSmallSize {
+            com.personalorganizer.feature.training.session.AlreadyRunningDialog(onContinueCurrent = {}, onDismiss = {})
+        }
+        assertEveryDialogNodeReachable("Continuar o atual", "Voltar")
+    }
+
+    private fun sql(statement: String) = db.openHelper.writableDatabase.execSQL(statement)
+
+    @Test
+    fun start_whenSaveFails_showsMessageAndAllowsTryingAgain() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            val workoutId = runBlocking {
+                val bench = exercises.create(
+                    ExerciseDraft("Supino", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, null),
+                )
+                workouts.create("Treino A").also { workouts.addExercises(it, listOf(bench)) }
+            }
+            sql("CREATE TRIGGER fail_start BEFORE INSERT ON workout_sessions BEGIN SELECT RAISE(ABORT, 'x'); END")
+            var opened: Long? = null
+            showTraining(TrainingViewModel(workouts, logicalDay, sessions, runner), onOpenSession = { opened = it })
+            composeRule.waitForText("Treino A")
+
+            composeRule.onNodeWithContentDescription("Começar Treino A").performClick()
+
+            composeRule.waitForText("Não foi possível salvar")
+            assertEquals(null, opened)
+            assertEquals(null, runBlocking { sessions.observeActiveId().first() })
+
+            sql("DROP TRIGGER fail_start")
+            composeRule.onNodeWithContentDescription("Começar Treino A").performClick()
+            composeRule.waitUntil(5_000) { opened != null }
+            assertEquals(runBlocking { sessions.observeActiveId().first() }, opened)
+            assertTrue(workoutId > 0)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun createWorkout_whenSaveFails_reportsInsteadOfCrashing() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            runBlocking {
+                sql("CREATE TRIGGER fail_create BEFORE INSERT ON workouts BEGIN SELECT RAISE(ABORT, 'x'); END")
+                val vm = TrainingViewModel(workouts, logicalDay, sessions, runner)
+                val job = launch { vm.state.collect {} }
+                var created: Long? = null
+
+                vm.create("Treino novo") { created = it }
+
+                withTimeout(5_000) { vm.state.first { it.actionFailed } }
+                assertEquals(null, created)
+                vm.actionFailedShown()
+                assertEquals(false, vm.state.value.actionFailed)
+                sql("DROP TRIGGER fail_create")
+                vm.create("Treino novo") { created = it }
+                withTimeout(5_000) { while (created == null) kotlinx.coroutines.yield() }
+                // Espera a lista refletir a criação: sem isso a consulta em voo corre contra o fechamento do banco.
+                withTimeout(5_000) { vm.state.first { s -> s.workouts.any { it.id == created } } }
+                job.cancel()
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun moveWorkout_withSuggestedInTheMiddle_movesRelativeToTheVisibleNeighbour() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            runBlocking {
+                val ex = exercises.create(
+                    ExerciseDraft("Supino", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, null),
+                )
+                val a = workouts.create("Treino A")
+                val b = workouts.create("Treino B")
+                val c = workouts.create("Treino C")
+                listOf(a, b, c).forEach { workouts.addExercises(it, listOf(ex)) }
+                for (done in listOf(a, c)) {
+                    val s = (sessions.start(done) as StartResult.Started).id
+                    val set = sessions.observeSession(s).first()!!.exercises[0].sets[0].id
+                    sessions.updateValues(set, SetValues(40_000, 10))
+                    sessions.confirm(set)
+                    sessions.finish(s)
+                }
+                val vm = TrainingViewModel(workouts, logicalDay, sessions, runner)
+                val job = launch { vm.state.collect {} }
+                val before = withTimeout(5_000) { vm.state.first { it.loaded && it.workouts.size == 3 } }
+                // Na tela: B (sugerido) no topo, depois A e C. Na ordem manual, B fica entre os dois.
+                assertEquals(listOf(b, a, c), before.workouts.map { it.id })
+
+                vm.moveWorkout(c, -1)
+
+                val after = withTimeout(5_000) { vm.state.first { s -> s.workouts.map { it.id } == listOf(b, c, a) } }
+                assertEquals(listOf(b, c, a), after.workouts.map { it.id })
+                val cursor = db.openHelper.readableDatabase.query("SELECT id FROM workouts ORDER BY sortOrder, id")
+                val manual = cursor.use { x -> generateSequence { if (x.moveToNext()) x.getLong(0) else null }.toList() }
+                assertEquals(listOf(c, b, a), manual)
+                job.cancel()
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun staleTab_afterGivingUpAFailedDiscard_retryDoesNotDiscard() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            val (id, _) = staleFixture()
+            val vm = TrainingViewModel(workouts, logicalDay, sessions, runner)
+            showTrainingWithStale(vm)
+            composeRule.waitForText("Este treino está parado desde as 19:40")
+            sql("CREATE TRIGGER fail_discard BEFORE DELETE ON workout_sessions BEGIN SELECT RAISE(ABORT, 'x'); END")
+            composeRule.onNode(hasText("Descartar") and hasAnyAncestor(isDialog())).performClick()
+            composeRule.waitForText("Tentar de novo")
+
+            vm.dismissStaleForVisit()
+            sql("DROP TRIGGER fail_discard")
+            vm.retryStale()
+            kotlinx.coroutines.runBlocking { kotlinx.coroutines.delay(300) }
+
+            assertEquals(false, vm.state.value.staleSaveFailed)
+            assertTrue(runBlocking { sessions.observeSession(id).first() } != null)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun staleTab_whenFinishIsRefused_isAFailure() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            val (id, _) = staleFixture()
+            val vm = TrainingViewModel(workouts, logicalDay, sessions, runner)
+            var summaryId: Long? = null
+            showTrainingWithStale(vm) { summaryId = it }
+            composeRule.waitForText("Este treino está parado desde as 19:40")
+            sql("UPDATE workout_sets SET confirmedAt = NULL")
+
+            composeRule.onNodeWithText("Finalizar com esse horário").performClick()
+
+            composeRule.waitForText("Tentar de novo")
+            assertEquals(null, summaryId)
+            assertEquals(null, runBlocking { sessions.observeSession(id).first()!!.endedAt })
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun alreadyRunning_isNotShownTogetherWithTheStaleDialog() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            staleFixture()
+            val other = runBlocking { workouts.create("Treino B") }
+            val vm = TrainingViewModel(workouts, logicalDay, sessions, runner)
+            showTrainingWithStale(vm)
+            composeRule.waitForText("Este treino está parado desde as 19:40")
+
+            vm.startWorkout(other, exerciseCount = 1, onOpenBuilder = {}, onOpenSession = {})
+            kotlinx.coroutines.runBlocking { kotlinx.coroutines.delay(300) }
+
+            composeRule.onNodeWithText("Este treino está parado desde as 19:40").assertIsDisplayed()
+            assertEquals(0, composeRule.onAllNodesWithText("Já existe um treino em andamento").fetchSemanticsNodes().size)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 }
