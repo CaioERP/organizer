@@ -316,4 +316,31 @@ class CardioSetTest {
 
         composeRule.waitUntilIdle { finished == 1 && saved(id)[0].values.distanceMeters == 3_100 }
     }
+
+    @Test
+    fun cardio_distance1000_isAccepted() {
+        val id = startCardio(initialSeconds = null)
+        show(id)
+
+        field("session-cardio-distance").performScrollTo().performTextReplacement("1000")
+        composeRule.onNodeWithText("Confirmar").performScrollTo().performClick()
+
+        composeRule.waitUntilIdle { saved(id)[0].confirmedAt != null }
+        assertEquals(1_000_000, saved(id)[0].values.distanceMeters)
+    }
+
+    @Test
+    fun cardio_distanceAbove1000_showsErrorKeepsTextAndDoesNotSave() {
+        val id = startCardio(initialSeconds = null)
+        show(id)
+        for (input in listOf("1000,01", "3000000", "9999999")) {
+            field("session-cardio-distance").performScrollTo().performTextReplacement(input)
+            composeRule.onNodeWithText("Confirmar").performScrollTo().performClick()
+            composeRule.waitForText("A distância vai até 1.000 km")
+
+            assertEquals(input, fieldText("session-cardio-distance"))
+            assertNull(saved(id)[0].confirmedAt)
+            assertNull(saved(id)[0].values.distanceMeters)
+        }
+    }
 }

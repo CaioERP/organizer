@@ -214,6 +214,7 @@ internal fun errorText(kind: FieldErrorKind): String = stringResource(
         FieldErrorKind.MISSING_CARDIO -> R.string.session_error_cardio
         FieldErrorKind.CARDIO_SECONDS_RANGE -> R.string.session_error_cardio_seconds
         FieldErrorKind.CARDIO_TIME_RANGE -> R.string.session_error_cardio_time
+        FieldErrorKind.DISTANCE_RANGE -> R.string.session_error_distance_range
         FieldErrorKind.LOAD_RANGE -> R.string.session_error_load_range
     },
 )

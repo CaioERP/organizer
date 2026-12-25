@@ -668,7 +668,7 @@ private fun ExerciseCard(
                             setId = set.id,
                             sessionId = sessionId,
                             title = title,
-                            targetSeconds = targetSeconds.coerceIn(MIN_TIME_SECONDS, MAX_TIME_SECONDS),
+                            targetSeconds = targetSeconds.coerceAtLeast(1),
                             confirmed = set.confirmedAt != null,
                             record = records[set.id],
                             timer = timer,

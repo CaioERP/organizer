@@ -766,6 +766,7 @@
     <string name="session_error_cardio">Informe o tempo ou a distância</string>
     <string name="session_error_cardio_seconds">Os segundos vão de 0 a 59</string>
     <string name="session_error_cardio_time">Confira o tempo informado</string>
+    <string name="session_error_distance_range">A distância vai até 1.000 km</string>
     <string name="session_error_load_range">A carga vai até 1.000 kg</string>
     <string name="session_time_label">Tempo</string>
     <string name="session_time_spoken">tempo</string>

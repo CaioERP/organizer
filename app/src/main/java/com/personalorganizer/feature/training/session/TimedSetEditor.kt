@@ -47,6 +47,7 @@ import com.personalorganizer.core.workout.RestTimer
 import com.personalorganizer.core.workout.TimerKind
 import com.personalorganizer.core.workout.TimerRun
 import com.personalorganizer.core.workout.TimerState
+import com.personalorganizer.core.workout.currentRun
 import com.personalorganizer.domain.workout.RecordKind
 import com.personalorganizer.ui.common.OrganizerOutlinedButton
 import com.personalorganizer.ui.common.StepButton
@@ -75,9 +76,8 @@ internal fun TimedSetEditor(
 ) {
     val colors = MaterialTheme.organizerColors
     val timerState by timer.state.collectAsState()
-    val activeRun = (timerState as? TimerState.Running)
-        ?.run
-        ?.takeIf { it.sessionId == sessionId && it.kind == TimerKind.SET && it.setId == setId }
+    val activeRun = timerState.currentRun
+        ?.takeIf { it.sessionId == sessionId && it.kind == TimerKind.SET && it.setId == setId && !confirmed }
     val reduceMotion = rememberReduceMotion()
 
     Column(

@@ -27,7 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -53,7 +54,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.personalorganizer.R
+import com.personalorganizer.domain.workout.MAX_STOPWATCH_SECONDS
 import com.personalorganizer.domain.workout.RecordKind
+import com.personalorganizer.domain.workout.stopwatchElapsedSeconds
 import com.personalorganizer.ui.common.OrganizerOutlinedButton
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.Motion
@@ -61,8 +64,6 @@ import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.organizerColors
 import kotlinx.coroutines.delay
-
-private const val MAX_STOPWATCH_MS = 24L * 60 * 60 * 1_000
 
 internal data class CardioEditorValues(
     val minutes: String,
@@ -196,14 +197,17 @@ internal fun CardioSetEditor(
             text = values.distance,
             label = stringResource(R.string.session_cardio_distance),
             description = distanceFieldDescription(values.distance),
-            isError = error == FieldErrorKind.MISSING_CARDIO,
+            isError = error == FieldErrorKind.MISSING_CARDIO || error == FieldErrorKind.DISTANCE_RANGE,
+            errorMessage = error
+                ?.takeIf { it == FieldErrorKind.MISSING_CARDIO || it == FieldErrorKind.DISTANCE_RANGE }
+                ?.let { errorText(it) },
             maxLength = DISTANCE_LENGTH,
             keyboardType = KeyboardType.Decimal,
             imeAction = ImeAction.Done,
             allowed = { it.isDigit() || it == ',' || it == '.' },
             transform = ::filterDistanceInput,
             testTag = "session-cardio-distance",
-            focus = false,
+            focus = focus == FieldErrorKind.DISTANCE_RANGE,
             onFocused = actions.onFocusHandled,
             onChange = { actions.onDistanceChange(setId, it) },
             onBlur = { actions.onCommit(setId) },
@@ -238,17 +242,19 @@ private fun StopwatchSection(
 ) {
     val colors = MaterialTheme.organizerColors
     val owner = LocalLifecycleOwner.current
-    var elapsedMs by remember(startedAt) { mutableLongStateOf((nowMillis() - startedAt).coerceAtLeast(0L)) }
+    var elapsedSeconds by remember(startedAt) {
+        mutableIntStateOf(stopwatchElapsedSeconds(startedAt, nowMillis()))
+    }
     LaunchedEffect(startedAt, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                elapsedMs = (nowMillis() - startedAt).coerceAtLeast(0L)
-                if (elapsedMs >= MAX_STOPWATCH_MS) break
-                delay(1_000 - elapsedMs % 1_000)
+                val rawMs = (nowMillis() - startedAt).coerceAtLeast(0L)
+                elapsedSeconds = stopwatchElapsedSeconds(startedAt, nowMillis())
+                if (elapsedSeconds >= MAX_STOPWATCH_SECONDS) break
+                delay(1_000 - rawMs % 1_000)
             }
         }
     }
-    val elapsedSeconds = (elapsedMs.coerceAtMost(MAX_STOPWATCH_MS) / 1_000).toInt()
     val clock = stopwatchClockText(elapsedSeconds)
     val fontScale = LocalDensity.current.fontScale
     val clockStyle = if (fontScale >= 1.5f && clock.length > 5) {
@@ -301,6 +307,7 @@ private fun CardioField(
     onChange: (String) -> Unit,
     onBlur: () -> Unit,
     modifier: Modifier = Modifier,
+    errorMessage: String? = null,
     placeholder: String? = null,
     transform: ((String) -> String)? = null,
 ) {
@@ -354,6 +361,9 @@ private fun CardioField(
                 if (focused && !it.isFocused) onBlur()
                 focused = it.isFocused
             }
-            .semantics { contentDescription = description },
+            .semantics {
+                contentDescription = description
+                if (errorMessage != null) error(errorMessage)
+            },
     )
 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.workout.TimerKind
 import com.personalorganizer.core.workout.TimerState
 import com.personalorganizer.core.workout.WorkoutRunner
+import com.personalorganizer.core.workout.currentRun
 import com.personalorganizer.data.repo.ExerciseRepository
 import com.personalorganizer.data.repo.SessionRepository
 import com.personalorganizer.domain.workout.ConfirmResult
@@ -21,6 +22,7 @@ import com.personalorganizer.domain.workout.nextSetId
 import com.personalorganizer.domain.workout.recordsOf
 import com.personalorganizer.ui.common.PendingActionQueue
 import com.personalorganizer.ui.common.UNDO_WINDOW_MS
+import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -41,6 +43,7 @@ import kotlinx.coroutines.sync.withLock
 internal const val DOUBLE_TAP_MS = 500L
 
 private const val MAX_LOAD_GRAMS = 1_000_000
+private const val MAX_DISTANCE_METERS = 1_000_000
 private const val MAX_REPS = 999
 internal const val MIN_TIME_SECONDS = 5
 internal const val MAX_TIME_SECONDS = 7_200
@@ -81,6 +84,7 @@ enum class FieldErrorKind {
     MISSING_CARDIO,
     CARDIO_SECONDS_RANGE,
     CARDIO_TIME_RANGE,
+    DISTANCE_RANGE,
     LOAD_RANGE,
 }
 
@@ -155,8 +159,7 @@ class SessionViewModel(
                 },
             )
         }
-        val runningTimedSetId = (timerState as? TimerState.Running)
-            ?.run
+        val runningTimedSetId = timerState.currentRun
             ?.takeIf { it.sessionId == sessionId && it.kind == TimerKind.SET }
             ?.setId
         ui.copy(
@@ -183,10 +186,27 @@ class SessionViewModel(
 
     init {
         viewModelScope.launch { sessions.observeSession(sessionId).collect(::show) }
+        var lastTimerState: TimerState = runner.timerState.value
+        viewModelScope.launch {
+            runner.timerState.collect { current ->
+                val prevRun = (lastTimerState as? TimerState.Running)?.run
+                val endedNaturally = prevRun != null &&
+                    prevRun.sessionId == sessionId &&
+                    prevRun.kind == TimerKind.SET &&
+                    when (current) {
+                        is TimerState.Ended -> current.run.token == prevRun.token
+                        is TimerState.Running -> current.run.kind == TimerKind.REST && current.run.setId == prevRun.setId
+                        TimerState.Idle -> false
+                    }
+                if (endedNaturally) lastOpenChangeAt = elapsedRealtime()
+                lastTimerState = current
+            }
+        }
     }
 
     private fun show(session: WorkoutSession?) = mutableState.update {
         val previous = it.session
+        val previousOpen = it.openSetId
         val chosen = it.chosenSetId
         val advancedChosen = if (
             session != null &&
@@ -198,19 +218,35 @@ class SessionViewModel(
         } else {
             chosen
         }
-        it.copy(
+        val next = it.copy(
             loaded = true,
             session = session ?: it.session,
             chosenSetId = advancedChosen,
             closed = it.closed || session == null || session.endedAt != null,
         )
+        if (
+            previous != null &&
+            session != null &&
+            previousOpen != null &&
+            previousOpen != next.openSetId &&
+            previous.find(previousOpen)?.let { it.first.type == ExerciseType.TIME && it.second.confirmedAt == null } == true &&
+            session.find(previousOpen)?.second?.confirmedAt != null
+        ) {
+            lastOpenChangeAt = elapsedRealtime()
+        }
+        next
     }
 
     /** Verdadeiro no instante seguinte a uma troca da série aberta: o que chega agora é o resto de um toque duplo. */
     fun justChangedOpenSet(): Boolean = lastOpenChangeAt?.let { elapsedRealtime() - it < DOUBLE_TAP_MS } == true
 
+    private fun isTimedSetEnding(setId: Long): Boolean {
+        val ended = (runner.timerState.value as? TimerState.Ended)?.run ?: return false
+        return ended.sessionId == sessionId && ended.kind == TimerKind.SET && ended.setId == setId
+    }
+
     fun confirmOpen(setId: Long) {
-        if (justChangedOpenSet()) return
+        if (justChangedOpenSet() || isTimedSetEnding(setId)) return
         lastOpenChangeAt = elapsedRealtime()
         confirm(setId, moveOn = true)
     }
@@ -284,10 +320,11 @@ class SessionViewModel(
             ?: set.values.seconds
             ?: exercise.targetSeconds
             ?: 30
+        if ((current <= MIN_TIME_SECONDS && !up) || (current >= MAX_TIME_SECONDS && up)) return
         val next = if (up) {
-            ((current / TIME_STEP_SECONDS + 1) * TIME_STEP_SECONDS).coerceAtMost(MAX_TIME_SECONDS)
+            ((current / TIME_STEP_SECONDS + 1) * TIME_STEP_SECONDS).coerceIn(MIN_TIME_SECONDS, MAX_TIME_SECONDS)
         } else {
-            ((current - 1) / TIME_STEP_SECONDS * TIME_STEP_SECONDS).coerceAtLeast(MIN_TIME_SECONDS)
+            ((current - 1) / TIME_STEP_SECONDS * TIME_STEP_SECONDS).coerceIn(MIN_TIME_SECONDS, MAX_TIME_SECONDS)
         }
         if (next == current && set.values.seconds != null) return
         type(setId) { it.copy(targetSeconds = next) }
@@ -295,7 +332,7 @@ class SessionViewModel(
     }
 
     fun startTimedSet(setId: Long) {
-        if (justChangedOpenSet()) return
+        if (justChangedOpenSet() || isTimedSetEnding(setId)) return
         lastOpenChangeAt = elapsedRealtime()
         write(WriteKey(setId, WriteKind.TIMED), FlushScope.ALL) {
             if (save(setId)) runner.startTimedSet(setId)
@@ -303,7 +340,7 @@ class SessionViewModel(
     }
 
     fun stopTimedSet(setId: Long) {
-        if (justChangedOpenSet()) return
+        if (justChangedOpenSet() || isTimedSetEnding(setId)) return
         lastOpenChangeAt = elapsedRealtime()
         write(WriteKey(setId, WriteKind.TIMED), FlushScope.ALL) {
             val open = state.value.openSetId
@@ -561,7 +598,8 @@ class SessionViewModel(
             } else {
                 distanceMetersOf(text) ?: return reject(setId, FieldErrorKind.MISSING_CARDIO)
             }
-            values = values.copy(distanceMeters = meters?.takeIf { it > 0 })
+            if (meters != null && meters > MAX_DISTANCE_METERS) return reject(setId, FieldErrorKind.DISTANCE_RANGE)
+            values = values.copy(distanceMeters = meters?.toInt()?.takeIf { it > 0 })
         }
         if (set.confirmedAt != null) {
             missingValue(exercise.type, values)?.let {
@@ -692,12 +730,17 @@ internal fun loadGramsOf(text: String): Long? {
     return complete.toBigDecimalOrNull()?.movePointRight(3)?.setScale(0, RoundingMode.HALF_UP)?.toLong()
 }
 
-/** "3,25" ou "3.25" → 3250; null se não é um número. */
-internal fun distanceMetersOf(text: String): Int? {
+/** "3,25" ou "3.25" → 3250; acima de 1.000 km devolve `MAX_DISTANCE_METERS + 1`; null se não é um número. */
+internal fun distanceMetersOf(text: String): Long? {
     val number = text.trim().replace(',', '.').removeSuffix(".")
     if (number.isEmpty()) return null
     val complete = if (number.startsWith(".")) "0$number" else number
-    return complete.toBigDecimalOrNull()?.movePointRight(3)?.setScale(0, RoundingMode.HALF_UP)?.toInt()
+    val meters = complete.toBigDecimalOrNull()?.movePointRight(3)?.setScale(0, RoundingMode.HALF_UP) ?: return null
+    return if (meters > BigDecimal.valueOf(MAX_DISTANCE_METERS.toLong())) {
+        MAX_DISTANCE_METERS + 1L
+    } else {
+        meters.toLong()
+    }
 }
 
 /** Aceita dígitos, uma vírgula ou ponto, e até duas casas decimais. */

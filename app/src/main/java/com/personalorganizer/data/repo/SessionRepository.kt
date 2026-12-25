@@ -11,6 +11,7 @@ import com.personalorganizer.domain.workout.ConfirmResult
 import com.personalorganizer.domain.workout.ExerciseBest
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.LastTime
+import com.personalorganizer.domain.workout.MAX_STOPWATCH_SECONDS
 import com.personalorganizer.domain.workout.MuscleGroup
 import com.personalorganizer.domain.workout.SessionExercise
 import com.personalorganizer.domain.workout.SessionSet
@@ -23,6 +24,7 @@ import com.personalorganizer.domain.workout.groupBlocks
 import com.personalorganizer.domain.workout.missingValue
 import com.personalorganizer.domain.workout.nextSetId
 import com.personalorganizer.domain.workout.restAfter
+import com.personalorganizer.domain.workout.stopwatchElapsedSeconds
 import com.personalorganizer.domain.workout.suggestedLoadGrams
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,7 +35,6 @@ import java.time.Instant
 import java.time.LocalDate
 
 private const val AD_HOC_NAME = "Treino avulso"
-private const val MAX_STOPWATCH_SECONDS = 24L * 60 * 60
 
 /** Uma série de um treino em andamento, como o timer precisa dela. */
 data class OpenSetState(val sessionId: Long, val values: SetValues, val targetSeconds: Int?, val confirmed: Boolean)
@@ -383,7 +384,7 @@ class SessionRepository(
     }
 
     private fun elapsedSeconds(startedAt: Long): Int =
-        ((logicalDay.nowMillis() - startedAt) / 1_000).coerceIn(0, MAX_STOPWATCH_SECONDS).toInt()
+        stopwatchElapsedSeconds(startedAt, logicalDay.nowMillis())
 
     /** Confirmar com o cronômetro rodando anota o tempo medido, de pelo menos 1 s. */
     private fun withStopwatchTime(set: WorkoutSetEntity): WorkoutSetEntity {

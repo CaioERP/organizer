@@ -1,7 +1,11 @@
 package com.personalorganizer.domain.workout
 
 const val STALE_AFTER_MS = 4 * 60 * 60 * 1000L
+const val MAX_STOPWATCH_SECONDS = 24L * 60 * 60
 private const val MAX_LOAD_GRAMS = 1_000_000
+
+fun stopwatchElapsedSeconds(startedAt: Long, nowMillis: Long): Int =
+    ((nowMillis - startedAt) / 1_000).coerceIn(0, MAX_STOPWATCH_SECONDS).toInt()
 
 /**
  * A próxima série a abrir depois de [after]: a parceira do bi-set ainda pendente; depois o resto do bloco,

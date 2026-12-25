@@ -13,6 +13,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
@@ -354,5 +356,120 @@ class TimedSetTest {
 
         composeRule.waitUntilIdle { runBlocking { fixture.session(id).exercises.isEmpty() } }
         assertEquals(TimerState.Idle, fixture.container.restTimer.state.value)
+    }
+
+    @Test
+    fun timed_below5s_pending_showsCountsConfirmsAndStepsTo5() {
+        val id = startPlank(targetSeconds = 30, sets = 3, restSeconds = 45)
+        runBlocking {
+            saved(id).forEach { fixture.container.sessions.updateValues(it.id, SetValues(seconds = 3)) }
+        }
+        show(id)
+
+        composeRule.onNodeWithText("3 s").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Diminuir tempo").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("Aumentar tempo").assertIsEnabled()
+
+        composeRule.onNodeWithText("Começar 3 s").performScrollTo().performClick()
+        composeRule.waitForText("Parar")
+        assertEquals(3, assertIs<TimerState.Running>(fixture.container.restTimer.state.value).run.totalSeconds)
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(3))
+        runBlocking {
+            fixture.container.workoutRunner.onDeadline(
+                fixture.container.restTimer.state.value.currentRun!!.token,
+                fromBackup = false,
+            )
+        }
+        composeRule.waitForText("Série 2 de 3")
+        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
+
+        composeRule.onNodeWithText("Começar 3 s").assertIsDisplayed()
+        composeRule.onNodeWithText("Já fiz").performScrollTo().performClick()
+        composeRule.waitForText("Série 3 de 3")
+        assertEquals(3, saved(id)[1].values.seconds)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
+
+        composeRule.onNodeWithContentDescription("Aumentar tempo").performScrollTo().performClick()
+        composeRule.waitForText("5 s")
+        composeRule.onNodeWithText("Começar 5 s").assertIsDisplayed()
+    }
+
+    @Test
+    fun timed_below5s_confirmedReopened_shows3AndStepsTo5() {
+        val id = startPlank(targetSeconds = 30, sets = 2, restSeconds = 45)
+        runBlocking {
+            val s1 = saved(id)[0].id
+            fixture.container.sessions.updateValues(s1, SetValues(seconds = 3))
+            fixture.container.sessions.confirm(s1)
+        }
+        show(id)
+
+        composeRule.onNodeWithContentDescription("Série 1, 3 segundos, confirmada").performScrollTo().performClick()
+        composeRule.waitForText("Concluir edição")
+
+        composeRule.onNodeWithText("3 s").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Diminuir tempo").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("Aumentar tempo").performScrollTo().performClick()
+        composeRule.waitForText("5 s")
+        composeRule.onNodeWithText("Concluir edição").performScrollTo().performClick()
+
+        composeRule.waitUntilIdle { saved(id)[0].values.seconds == 5 }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h740dp")
+    fun timed_naturalEnd_doubleTapOnNextSetIgnoredWithinWindow_thenWorksAfter() {
+        val id = startPlank(targetSeconds = 30, sets = 2, restSeconds = 45)
+        show(id)
+
+        composeRule.onNodeWithText("Começar 30 s").performScrollTo().performClick()
+        composeRule.waitForText("Parar")
+        val run = fixture.container.restTimer.state.value.currentRun!!
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
+        runBlocking { fixture.container.workoutRunner.onDeadline(run.token, fromBackup = false) }
+        composeRule.waitForText("Série 2 de 2")
+        composeRule.waitForText("Pular")
+
+        val nextStart = composeRule.onNodeWithText("Começar 30 s").performScrollTo()
+        val point = nextStart.fetchSemanticsNode().boundsInRoot.center
+        composeRule.onRoot().performTouchInput { click(point) }
+        composeRule.waitForIdle()
+        // Também pelo caminho direto do clique (TalkBack / ação semântica) dentro da janela.
+        nextStart.performClick()
+        composeRule.waitForIdle()
+
+        val stillRest = assertIs<TimerState.Running>(fixture.container.restTimer.state.value).run
+        assertEquals(TimerKind.REST, stillRest.kind)
+        assertEquals(saved(id)[0].id, stillRest.setId)
+        composeRule.onNodeWithText("Pular").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Parar").assertCountEquals(0)
+
+        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
+        composeRule.onNodeWithText("Começar 30 s").performScrollTo().performClick()
+        composeRule.waitForText("Parar")
+
+        val startedNext = assertIs<TimerState.Running>(fixture.container.restTimer.state.value).run
+        assertEquals(TimerKind.SET, startedNext.kind)
+        assertEquals(saved(id)[1].id, startedNext.setId)
+    }
+
+    @Test
+    fun timed_endedPendingSave_doesNotShowStartOrRestartTimer() {
+        val id = startPlank(targetSeconds = 30, sets = 2, restSeconds = 45)
+        show(id)
+
+        composeRule.onNodeWithText("Começar 30 s").performScrollTo().performClick()
+        composeRule.waitForText("Parar")
+        val run = fixture.container.restTimer.state.value.currentRun!!
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
+        fixture.container.restTimer.finishIfDue(run.token, fromBackup = false)
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodesWithText("Começar 30 s").assertCountEquals(0)
+        assertIs<TimerState.Ended>(fixture.container.restTimer.state.value)
     }
 }
