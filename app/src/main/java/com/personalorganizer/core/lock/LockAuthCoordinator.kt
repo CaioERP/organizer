@@ -1,6 +1,9 @@
 package com.personalorganizer.core.lock
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -20,6 +23,9 @@ class LockAuthCoordinator(
 
         /** Confirmar a identidade antes de ligar o bloqueio (Ajustes). */
         Enable,
+
+        /** Destravar o app para abrir o diálogo de descarte do treino em andamento. */
+        DiscardWorkout,
     }
 
     private var launcher: ((Purpose) -> Unit)? = null
@@ -27,6 +33,9 @@ class LockAuthCoordinator(
     /** O que o prompt aberto vai fazer ao terminar; null quando não há prompt pendente. */
     var pendingPurpose: Purpose? = null
         private set
+
+    private val _pendingDiscardWorkout = MutableStateFlow(false)
+    val pendingDiscardWorkout: StateFlow<Boolean> = _pendingDiscardWorkout.asStateFlow()
 
     val inFlight: Boolean get() = pendingPurpose != null
 
@@ -55,7 +64,15 @@ class LockAuthCoordinator(
         when (purpose) {
             Purpose.Unlock -> appLock.unlock()
             Purpose.Enable -> appScope.launch { lockPreferences.setEnabled(true) }
+            Purpose.DiscardWorkout -> {
+                _pendingDiscardWorkout.value = true
+                appLock.unlock()
+            }
         }
+    }
+
+    fun consumeDiscardWorkout() {
+        _pendingDiscardWorkout.value = false
     }
 
     fun onCancel() {

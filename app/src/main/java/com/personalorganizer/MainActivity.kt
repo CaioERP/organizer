@@ -1,11 +1,12 @@
 package com.personalorganizer
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import android.os.Build
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,14 +16,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
-import com.personalorganizer.R
 import com.personalorganizer.core.lock.BiometricGate
 import com.personalorganizer.core.lock.LockAuthCoordinator
 import com.personalorganizer.core.lock.LockAvailability
+import com.personalorganizer.core.lock.WorkoutPass
 import com.personalorganizer.data.settings.Settings
-import com.personalorganizer.ui.nav.AppDeepLink
 import com.personalorganizer.ui.lock.LockGate
 import com.personalorganizer.ui.lock.LockScreen
+import com.personalorganizer.ui.lock.LockedWorkoutHost
+import com.personalorganizer.ui.nav.AppDeepLink
 import com.personalorganizer.ui.nav.AppNav
 import com.personalorganizer.ui.theme.OrganizerTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +33,8 @@ import kotlinx.coroutines.launch
 class MainActivity : FragmentActivity() {
     private val deepLinkFlow = MutableStateFlow<AppDeepLink?>(null)
     private val container get() = (application as App).container
+    private var promptLauncher: ((LockAuthCoordinator.Purpose) -> Unit)? = null
+    private var biometricPrompt: BiometricPrompt? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,9 +59,12 @@ class MainActivity : FragmentActivity() {
             onSuccess = { container.lockAuth.onSuccess() },
             onCancel = { container.lockAuth.onCancel() },
         )
+        biometricPrompt = prompt
         val launcher: (LockAuthCoordinator.Purpose) -> Unit = { purpose ->
             val title = when (purpose) {
-                LockAuthCoordinator.Purpose.Unlock -> getString(R.string.lock_prompt_title)
+                LockAuthCoordinator.Purpose.Unlock,
+                LockAuthCoordinator.Purpose.DiscardWorkout,
+                -> getString(R.string.lock_prompt_title)
                 LockAuthCoordinator.Purpose.Enable -> getString(R.string.settings_app_lock_prompt_title)
             }
             prompt.authenticate(BiometricGate.promptInfo(this, title))
@@ -70,6 +77,10 @@ class MainActivity : FragmentActivity() {
             val lockReady by container.appLock.ready.collectAsState()
             val locked by container.appLock.locked.collectAsState()
             val lockEnabled by container.lockPreferences.enabled.collectAsState(initial = null)
+            val workoutPass by container.workoutPass.pass.collectAsState()
+            val canReturnToWorkout by container.workoutPass.canReturn.collectAsState()
+            val pendingDiscardWorkout by container.lockAuth.pendingDiscardWorkout.collectAsState()
+
             LaunchedEffect(lockEnabled) {
                 lockEnabled?.let { container.appLock.onEnabledLoaded(it) }
             }
@@ -78,6 +89,15 @@ class MainActivity : FragmentActivity() {
                     lockEnabled?.let { setRecentsScreenshotEnabled(!it) }
                 }
             }
+            LaunchedEffect(pendingDiscardWorkout) {
+                if (pendingDiscardWorkout) {
+                    if (deepLinkFlow.value == null) {
+                        deepLinkFlow.value = AppDeepLink.Workout(discard = true)
+                    }
+                    container.lockAuth.consumeDiscardWorkout()
+                }
+            }
+
             val covered = !lockReady || locked
             OrganizerTheme(mode = settings.theme) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -92,8 +112,8 @@ class MainActivity : FragmentActivity() {
                             },
                         )
                     }
-                    if (!lockReady) {
-                        // Preferência ainda não lida: só o fundo, nada do conteúdo.
+                    if (!lockReady || (locked && workoutPass == WorkoutPass.Pass.Loading)) {
+                        // Preferência ou passe ainda não lido: só o fundo, nada do conteúdo.
                         BackHandler { moveTaskToBack(true) }
                         Box(
                             modifier = Modifier
@@ -101,10 +121,37 @@ class MainActivity : FragmentActivity() {
                                 .background(MaterialTheme.colorScheme.background),
                         )
                     } else if (locked) {
-                        LockScreen(
-                            onUnlock = { requestUnlock() },
-                            onBack = { moveTaskToBack(true) },
-                        )
+                        when (workoutPass) {
+                            WorkoutPass.Pass.Loading -> Unit
+                            is WorkoutPass.Pass.Session, is WorkoutPass.Pass.Summary -> {
+                                LockedWorkoutHost(
+                                    pass = workoutPass,
+                                    container = container,
+                                    onLeave = { container.workoutPass.leave() },
+                                    onDiscard = { requestUnlock(LockAuthCoordinator.Purpose.DiscardWorkout) },
+                                )
+                            }
+                            WorkoutPass.Pass.None -> {
+                                LockScreen(
+                                    onUnlock = { requestUnlock(LockAuthCoordinator.Purpose.Unlock) },
+                                    onBack = { moveTaskToBack(true) },
+                                    onReturnToWorkout = if (canReturnToWorkout) {
+                                        {
+                                            if (container.lockAuth.pendingPurpose == LockAuthCoordinator.Purpose.Unlock) {
+                                                try {
+                                                    biometricPrompt?.cancelAuthentication()
+                                                } catch (_: Exception) {
+                                                }
+                                                container.lockAuth.onCancel()
+                                            }
+                                            container.workoutPass.comeBack()
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -119,19 +166,22 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         container.visibleScreens.incrementAndGet()
+        container.workoutPass.onStart()
         container.appLock.onStart()
     }
 
     override fun onStop() {
         container.appLock.onStop()
+        if (!isChangingConfigurations && !container.lockAuth.inFlight) {
+            container.workoutPass.onStop()
+        }
         container.visibleScreens.decrementAndGet()
         super.onStop()
     }
 
-    private var promptLauncher: ((LockAuthCoordinator.Purpose) -> Unit)? = null
-
     override fun onDestroy() {
         promptLauncher?.let { container.lockAuth.detach(it) }
+        biometricPrompt = null
         // Fechar de verdade leva o prompt junto; girar a tela não (o resultado ainda chega à Activity nova).
         if (isFinishing) container.lockAuth.onCancel()
         super.onDestroy()
@@ -141,15 +191,18 @@ class MainActivity : FragmentActivity() {
      * Abre o prompt do sistema. Se o aparelho perdeu o bloqueio de tela (o PIN foi removido),
      * destrava e desliga a preferência: o usuário não pode ficar preso.
      */
-    private fun requestUnlock() {
+    private fun requestUnlock(purpose: LockAuthCoordinator.Purpose = LockAuthCoordinator.Purpose.Unlock) {
         val container = container
         if (BiometricGate.availability(this) != LockAvailability.Available) {
+            if (purpose == LockAuthCoordinator.Purpose.DiscardWorkout && deepLinkFlow.value == null) {
+                deepLinkFlow.value = AppDeepLink.Workout(discard = true)
+            }
             container.appLock.unlock()
             container.appScope.launch { container.lockPreferences.setEnabled(false) }
             return
         }
         // Se já há um prompt aberto (ex.: a Activity foi recriada), o pedido é ignorado.
-        container.lockAuth.request(LockAuthCoordinator.Purpose.Unlock)
+        container.lockAuth.request(purpose)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -157,6 +210,9 @@ class MainActivity : FragmentActivity() {
         setIntent(intent)
         val link = AppDeepLink.fromIntent(intent)
         if (link != null) {
+            if (link is AppDeepLink.Workout) {
+                container.workoutPass.comeBack()
+            }
             deepLinkFlow.value = link
         }
     }

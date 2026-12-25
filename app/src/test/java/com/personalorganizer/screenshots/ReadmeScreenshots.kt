@@ -13,10 +13,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -43,6 +50,8 @@ import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.DayEntity
 import com.personalorganizer.data.db.EntryEntity
+import com.personalorganizer.data.media.StageResult
+import com.personalorganizer.data.media.WorkoutMediaStore
 import com.personalorganizer.data.net.LinkTitleFetcher
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.domain.debts.DebtDirection
@@ -53,6 +62,7 @@ import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.domain.watch.WatchStatus
 import com.personalorganizer.domain.workout.SetValues
 import com.personalorganizer.domain.workout.StartResult
+import com.personalorganizer.domain.workout.BodyMetric
 import com.personalorganizer.feature.brain.BrainDaySections
 import com.personalorganizer.feature.brain.BrainScreen
 import com.personalorganizer.feature.checkin.CheckInScreen
@@ -64,6 +74,9 @@ import com.personalorganizer.data.catalog.WorkoutTemplates
 import com.personalorganizer.feature.settings.SettingsScreen
 import com.personalorganizer.feature.today.TodayScreen
 import com.personalorganizer.feature.training.TrainingScreen
+import com.personalorganizer.feature.training.body.BodyScreen
+import com.personalorganizer.feature.training.body.PhotoCompareScreen
+import com.personalorganizer.feature.training.body.ProgressPhotosScreen
 import com.personalorganizer.feature.training.session.SessionScreen
 import com.personalorganizer.feature.training.session.WorkoutSummaryScreen
 import com.personalorganizer.data.repo.ExerciseDraft
@@ -78,6 +91,7 @@ import com.personalorganizer.feature.training.exercises.ExercisePick
 import com.personalorganizer.feature.training.history.HistoryScreen
 import com.personalorganizer.feature.training.history.SessionDetailScreen
 import com.personalorganizer.feature.training.history.WorkoutDaySection
+import com.personalorganizer.testing.FakeMediaProvider
 import com.personalorganizer.ui.lock.LockScreen
 import com.personalorganizer.ui.nav.AppNav
 import com.personalorganizer.ui.theme.OrganizerTheme
@@ -100,6 +114,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
@@ -143,6 +159,10 @@ class ReadmeScreenshots {
         val dataStore = PreferenceDataStoreFactory.create(scope = bgScope) {
             tempFolder.newFile("settings.preferences_pb")
         }
+        val mediaStore = WorkoutMediaStore(
+            tempFolder.newFolder("media_files"),
+            tempFolder.newFolder("media_cache"),
+        )
         container = object : AppContainer(
             context = context,
             clock = fixedClock,
@@ -154,6 +174,7 @@ class ReadmeScreenshots {
             },
             appScope = bgScope,
         ) {
+            override val workoutMedia: WorkoutMediaStore = mediaStore
             override val reminders: ReminderScheduling = object : ReminderScheduling {
                 override suspend fun rescheduleAll() {}
                 override fun canScheduleExact(): Boolean = true
@@ -1300,6 +1321,163 @@ class ReadmeScreenshots {
             }
         }
         capture("54-widget-treino-fonte-grande")
+    }
+
+    // ---- Plano 18 / 19: medidas e fotos de progresso ----
+
+    private fun generateAbstractGraphic(
+        topColor: Int,
+        bottomColor: Int,
+        accentColor: Int,
+        circleYFraction: Float,
+    ): File {
+        val file = File(tempFolder.newFolder("shot_img_${System.nanoTime()}"), "card.jpg")
+        val bmp = Bitmap.createBitmap(480, 640, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val bg = Paint().apply {
+            shader = LinearGradient(0f, 0f, 480f, 640f, topColor, bottomColor, Shader.TileMode.CLAMP)
+        }
+        canvas.drawRect(0f, 0f, 480f, 640f, bg)
+        val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor }
+        canvas.drawCircle(240f, 640f * circleYFraction, 110f, accent)
+        val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(180, 255, 255, 255) }
+        canvas.drawRoundRect(110f, 470f, 370f, 510f, 20f, 20f, bar)
+        FileOutputStream(file).use { check(bmp.compress(Bitmap.CompressFormat.JPEG, 92, it)) }
+        bmp.recycle()
+        return file
+    }
+
+    private fun seedBodyMeasurements() = runBlocking {
+        val weights = listOf(84_500, 84_100, 83_800, 83_400, 83_000, 82_700, 82_400, 82_000)
+        weights.forEachIndexed { index, grams ->
+            val day = LocalDate.of(2026, 10, 25).plusDays(index * 7L)
+            container.body.saveDay(day, mapOf(BodyMetric.WEIGHT to grams))
+        }
+        container.body.saveDay(
+            LocalDate.of(2026, 12, 18),
+            mapOf(
+                BodyMetric.WAIST to 910,
+                BodyMetric.ARM to 375,
+                BodyMetric.CHEST to 1040,
+                BodyMetric.THIGH to 580,
+            ),
+        )
+    }
+
+    private fun seedProgressPhotos(): List<Long> {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val provider = FakeMediaProvider.install()
+        val specs = listOf(
+            LocalDate.of(2026, 10, 5) to Triple(Color.rgb(66, 84, 146), Color.rgb(32, 42, 82), Color.rgb(245, 196, 81)),
+            LocalDate.of(2026, 11, 14) to Triple(Color.rgb(52, 102, 132), Color.rgb(28, 60, 84), Color.rgb(122, 204, 168)),
+            LocalDate.of(2026, 12, 18) to Triple(Color.rgb(74, 92, 162), Color.rgb(40, 50, 96), Color.rgb(245, 196, 81)),
+            LocalDate.of(2026, 12, 18) to Triple(Color.rgb(88, 108, 178), Color.rgb(44, 58, 112), Color.rgb(176, 212, 255)),
+        )
+        return runBlocking {
+            specs.forEachIndexed { idx, (day, colors) ->
+                val img = generateAbstractGraphic(
+                    topColor = colors.first,
+                    bottomColor = colors.second,
+                    accentColor = colors.third,
+                    circleYFraction = 0.38f + idx * 0.04f,
+                )
+                val uri = provider.add("progress_$idx.jpg", "image/jpeg", img)
+                val staged = (container.workoutMedia.stage(uri, context.contentResolver) as StageResult.Ready).media
+                container.body.addPhoto(day, staged)
+            }
+            container.body.observePhotos().first().map { it.id }
+        }
+    }
+
+    @Test
+    fun capture43_medidas() {
+        seedBodyMeasurements()
+        seedProgressPhotos()
+        show(ThemeMode.LIGHT) {
+            BodyScreen(container = container, onBack = {}, onOpenMetric = {}, onOpenPhotos = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Cintura").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("43-medidas")
+    }
+
+    @Test
+    fun capture44_medidasEscuro() {
+        seedBodyMeasurements()
+        seedProgressPhotos()
+        show(ThemeMode.DARK) {
+            BodyScreen(container = container, onBack = {}, onOpenMetric = {}, onOpenPhotos = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Cintura").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("44-medidas-escuro")
+    }
+
+    @Test
+    fun capture45_registrarMedidasFonteGrande() {
+        seedBodyMeasurements()
+        show(ThemeMode.LIGHT, FONT_SCALE) {
+            BodyScreen(container = container, onBack = {}, onOpenMetric = {}, onOpenPhotos = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Registrar medidas").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Registrar medidas").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Último: 82 kg").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("45-registrar-medidas-fonte-grande")
+    }
+
+    @Test
+    fun capture46_fotosProgresso() {
+        seedProgressPhotos()
+        show(ThemeMode.LIGHT) {
+            ProgressPhotosScreen(
+                container = container,
+                onBack = {},
+                onOpenPhoto = {},
+                onCompare = { _, _ -> },
+            )
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("18 de dezembro").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithContentDescription("Foto de 18 de dezembro, 1 de 2").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitUntil(5_000) {
+            val pixels = composeRule.onAllNodesWithContentDescription("Foto de 18 de dezembro, 1 de 2")[0]
+                .captureToImage()
+                .let { img -> IntArray(img.width * img.height).also { img.readPixels(it) } }
+            pixels.any { Color.blue(it) > 130 && Color.red(it) < 120 }
+        }
+        capture("46-fotos-progresso")
+    }
+
+    @Test
+    fun capture47_compararFotos() {
+        val ids = seedProgressPhotos()
+        val octId = ids.last()
+        val decId = ids.first()
+        show(ThemeMode.LIGHT) {
+            PhotoCompareScreen(firstId = octId, secondId = decId, container = container, onBack = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("05/10/2026").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("18/12/2026").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitUntil(5_000) {
+            val leftPixels = composeRule.onAllNodesWithContentDescription("Foto de 05/10/2026")[0]
+                .captureToImage()
+                .let { img -> IntArray(img.width * img.height).also { img.readPixels(it) } }
+            val rightPixels = composeRule.onAllNodesWithContentDescription("Foto de 18/12/2026")[0]
+                .captureToImage()
+                .let { img -> IntArray(img.width * img.height).also { img.readPixels(it) } }
+            leftPixels.any { Color.blue(it) > 120 && Color.red(it) < 100 } &&
+                rightPixels.any { Color.blue(it) > 120 && Color.red(it) < 110 }
+        }
+        capture("47-comparar-fotos")
     }
 
     private companion object {

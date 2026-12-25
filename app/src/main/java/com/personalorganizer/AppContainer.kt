@@ -8,6 +8,7 @@ import com.personalorganizer.core.ProcessRestarter
 import com.personalorganizer.core.lock.AppLockController
 import com.personalorganizer.core.lock.LockAuthCoordinator
 import com.personalorganizer.core.lock.LockPreferences
+import com.personalorganizer.core.lock.WorkoutPass
 import com.personalorganizer.core.reminders.BrainReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduling
@@ -100,6 +101,14 @@ open class AppContainer(
     val exercises: ExerciseRepository by lazy { ExerciseRepository(db, clock, media = workoutMedia) }
     val workouts: WorkoutRepository by lazy { WorkoutRepository(db, clock, exercises) }
     val sessions: SessionRepository by lazy { SessionRepository(db, logicalDay, exercises) }
+    val workoutPass: WorkoutPass by lazy {
+        WorkoutPass(
+            sessions = sessions,
+            nowMillis = logicalDay::nowMillis,
+            elapsedRealtime = SystemClock::elapsedRealtime,
+            scope = appScope,
+        )
+    }
     val history: HistoryRepository = HistoryRepository(db, logicalDay)
     val restAlertPlayer: RestAlertPlayer by lazy {
         RestAlertPlayer(appContext, { settings.settings.first().workoutAlert }, appScope)

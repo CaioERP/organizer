@@ -1011,4 +1011,7 @@
     <string name="history_export_failed">Não foi possível exportar</string>
     <string name="history_delete_confirm_title">Apagar treino?</string>
     <string name="history_delete_confirm_body">Ele sai do histórico e da evolução. Não dá para desfazer.</string>
+
+    <!-- Plano 17 Task 8: treino com o app bloqueado -->
+    <string name="lock_action_return_workout">Voltar ao treino</string>
 </resources>

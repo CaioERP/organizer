@@ -169,6 +169,10 @@ class SessionViewModel(
     private val failed = LinkedHashMap<WriteKey, FailedWrite>()
 
     @Volatile
+    var hasPendingFinish: Boolean = false
+        private set
+
+    @Volatile
     private var lastOpenChangeAt: Long? = null
 
     @Volatile
@@ -500,6 +504,7 @@ class SessionViewModel(
             writes.withLock {
                 val pending = failed.map { it.key to it.value }
                 failed.clear()
+                syncPendingFinish()
                 // Repetir o fim do treino também é "finalizando": sem isso, o banco fecha a sessão antes do resumo
                 // e a tela sairia pelo caminho de "treino encerrado".
                 val ending = pending.any { it.first.kind in TERMINAL_KINDS }
@@ -522,6 +527,7 @@ class SessionViewModel(
 
     private fun dropTerminalFailures() {
         failed.keys.removeAll { it.kind in TERMINAL_KINDS }
+        syncPendingFinish()
         if (failed.isEmpty()) mutableState.update { it.copy(saveFailed = false) }
     }
 
@@ -614,6 +620,7 @@ class SessionViewModel(
                 runner.discard(sessionId)
                 // O treino foi embora: só agora as falhas anteriores perdem o sentido.
                 failed.clear()
+                syncPendingFinish()
                 mutableState.update { it.copy(discarded = true, saveFailed = false) }
             }
             mutableState.update { it.copy(finishing = false) }
@@ -859,6 +866,7 @@ class SessionViewModel(
             lastOpenChangeAt = null
             dropSuperseded(key, relatedSetIds)
             failed[key] = FailedWrite(relatedSetIds, action)
+            syncPendingFinish()
             mutableState.update { it.copy(saveFailed = true) }
         }
     }
@@ -866,7 +874,12 @@ class SessionViewModel(
     /** O que [key] grava acabou de dar certo: uma falha que ele supera não pode mais ser repetida. */
     private fun settle(key: WriteKey, relatedSetIds: Set<Long>) {
         dropSuperseded(key, relatedSetIds)
+        syncPendingFinish()
         if (failed.isEmpty()) mutableState.update { it.copy(saveFailed = false) }
+    }
+
+    private fun syncPendingFinish() {
+        hasPendingFinish = failed.keys.any { it.kind in TERMINAL_KINDS }
     }
 
     private fun dropSuperseded(key: WriteKey, relatedSetIds: Set<Long>) {

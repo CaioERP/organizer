@@ -52,6 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -168,6 +169,8 @@ fun SessionScreen(
     onAddExercise: () -> Unit,
     onSwapExercise: (sessionExerciseId: Long) -> Unit,
     openDiscard: Boolean = false,
+    onDiscardRequest: (() -> Unit)? = null,
+    onFinishingChange: (Boolean) -> Unit = {},
 ) {
     val vm: SessionViewModel = viewModel(
         key = "session-$sessionId",
@@ -275,6 +278,10 @@ fun SessionScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.flush() }
     DisposableEffect(vm) { onDispose { vm.flush() } }
 
+    val finishingOrDone = state.finishing || state.finishSummary != null
+    SideEffect { onFinishingChange(finishingOrDone) }
+    DisposableEffect(Unit) { onDispose { onFinishingChange(false) } }
+
     var hadPendingRemoval by remember { mutableStateOf(false) }
     LaunchedEffect(state.hasPendingRemoval) {
         if (hadPendingRemoval && !state.hasPendingRemoval) undoAnnouncer.dismiss()
@@ -297,14 +304,17 @@ fun SessionScreen(
         container.settings.settings.map { it.barGrams }.distinctUntilChanged()
     }.collectAsState(initial = DEFAULT_BAR_GRAMS)
 
-    val actions = remember(vm, onBack, onAddExercise, onSwapExercise, undoWindow) {
+    val actions = remember(vm, onBack, onAddExercise, onSwapExercise, undoWindow, onFinishingChange) {
         SessionActions(
             onBack = {
                 vm.flush()
                 vm.cancelPendingFinish()
                 onBack()
             },
-            onFinish = vm::requestFinish,
+            onFinish = {
+                onFinishingChange(true)
+                vm.requestFinish()
+            },
             onAddExercise = {
                 vm.flush()
                 onAddExercise()
@@ -313,7 +323,10 @@ fun SessionScreen(
                 vm.flush()
                 onSwapExercise(sessionExerciseId)
             },
-            onRetry = vm::retry,
+            onRetry = {
+                if (vm.hasPendingFinish) onFinishingChange(true)
+                vm.retry()
+            },
             onOpen = vm::open,
             onToggle = vm::toggle,
             onRemove = { setId ->
@@ -377,9 +390,22 @@ fun SessionScreen(
     FinishDialogs(
         prompt = state.finishPrompt,
         busy = state.finishing,
-        onFinishWithout = vm::finishWithoutPending,
-        onConfirmAll = vm::confirmAllAndFinish,
-        onDiscard = vm::discardSession,
+        onFinishWithout = {
+            onFinishingChange(true)
+            vm.finishWithoutPending()
+        },
+        onConfirmAll = {
+            onFinishingChange(true)
+            vm.confirmAllAndFinish()
+        },
+        onDiscard = {
+            if (onDiscardRequest != null) {
+                vm.dismissFinishPrompt()
+                onDiscardRequest()
+            } else {
+                vm.discardSession()
+            }
+        },
         onDismiss = vm::dismissFinishPrompt,
     )
 
@@ -398,10 +424,24 @@ fun SessionScreen(
             zone = container.zone(),
             busy = state.finishing,
             saveFailed = state.saveFailed,
-            onFinishAtLastSet = { staleInfo.lastConfirmedAt?.let(vm::finishStale) },
+            onFinishAtLastSet = {
+                staleInfo.lastConfirmedAt?.let {
+                    onFinishingChange(true)
+                    vm.finishStale(it)
+                }
+            },
             onContinue = vm::continueStale,
-            onDiscard = vm::discardSession,
-            onRetry = vm::retry,
+            onDiscard = {
+                if (onDiscardRequest != null) {
+                    onDiscardRequest()
+                } else {
+                    vm.discardSession()
+                }
+            },
+            onRetry = {
+                if (vm.hasPendingFinish) onFinishingChange(true)
+                vm.retry()
+            },
             onDismiss = vm::dismissStaleForVisit,
         )
     }
