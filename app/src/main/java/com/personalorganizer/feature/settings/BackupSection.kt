@@ -36,6 +36,7 @@ import com.personalorganizer.R
 import com.personalorganizer.core.ProcessRestarter
 import com.personalorganizer.data.backup.backupFileName
 import com.personalorganizer.ui.common.ListItemRow
+import com.personalorganizer.ui.common.openForExport as openDocumentForExport
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.organizerColors
@@ -116,11 +117,8 @@ fun BackupSection(container: AppContainer) {
  * Abre o destino da exportação truncando: com "w" alguns provedores deixam o fim do arquivo anterior, e o ZIP
  * sai inválido. Quem não aceita "wt" é aberto com "w".
  */
-internal fun openForExport(open: (mode: String) -> OutputStream?): OutputStream? = try {
-    open("wt")
-} catch (_: Exception) {
-    open("w")
-}
+internal fun openForExport(open: (mode: String) -> OutputStream?): OutputStream? =
+    openDocumentForExport(open)
 
 @Composable
 fun BackupSectionContent(

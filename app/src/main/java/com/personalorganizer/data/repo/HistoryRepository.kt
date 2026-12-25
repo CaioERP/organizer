@@ -10,6 +10,7 @@ import com.personalorganizer.data.db.ExerciseEntity
 import com.personalorganizer.data.db.WorkoutSessionEntity
 import com.personalorganizer.data.db.WorkoutSessionExerciseEntity
 import com.personalorganizer.data.db.WorkoutSetEntity
+import com.personalorganizer.domain.workout.CsvRow
 import com.personalorganizer.domain.workout.ExerciseHistory
 import com.personalorganizer.domain.workout.ExerciseHistoryRow
 import com.personalorganizer.domain.workout.ExerciseType
@@ -291,6 +292,37 @@ class HistoryRepository(private val db: AppDatabase, private val logicalDay: Log
             delay(untilRollover.coerceIn(1, MAX_WEEK_CHECK_MS))
         }
     }.distinctUntilChanged()
+
+    /**
+     * Séries confirmadas dos treinos encerrados, do mais antigo ao mais novo, com grupo, tipo e nomes
+     * gravados em cada treino.
+     */
+    suspend fun exportRows(
+        muscleLabel: (MuscleGroup) -> String,
+        typeLabel: (ExerciseType) -> String,
+    ): List<CsvRow> = db.withTransaction {
+        val rows = dao.getExportSets()
+        var lastExerciseId = -1L
+        var setNumber = 0
+        rows.map { row ->
+            if (row.sessionExerciseId != lastExerciseId) {
+                lastExerciseId = row.sessionExerciseId
+                setNumber = 1
+            } else {
+                setNumber++
+            }
+            CsvRow(
+                day = LocalDate.ofEpochDay(row.epochDay),
+                workout = row.workoutName,
+                exercise = row.exerciseName,
+                muscle = muscleLabel(row.muscle),
+                type = typeLabel(row.type),
+                setNumber = setNumber,
+                warmup = row.warmup,
+                values = SetValues(row.loadGrams, row.reps, row.seconds, row.distanceMeters),
+            )
+        }
+    }
 }
 
 private fun DoneSetRow.toSetOnDay() = SetOnDay(

@@ -951,4 +951,9 @@
     <string name="history_add_failed">Não foi possível adicionar o exercício. Tente de novo.</string>
     <string name="history_remove_set_cd">Remover %1$s, %2$s</string>
     <string name="history_field_spoken">%1$s de %2$s, %3$s</string>
+
+    <!-- Plano 18, Task 5: exportar histórico para planilha -->
+    <string name="history_export">Exportar para planilha</string>
+    <string name="history_export_done">Histórico exportado</string>
+    <string name="history_export_failed">Não foi possível exportar</string>
 </resources>
