@@ -93,8 +93,7 @@ Do código atual, que o treino precisa respeitar ou mudar:
 - Tipos: **carga e repetições**; **peso do corpo** (repetições, carga adicional opcional); **tempo** (prancha); **cardio** (tempo e distância opcional).
 - Exercícios com carga têm um equipamento (barra, halter, máquina ou polia, outro) e um **passo de carga** editável, usado nos botões de mais e menos e na sugestão de subir. Padrão: 2,5 kg; halter, 2 kg **(escolha do agente)**.
 - Cada exercício pode ter uma anotação fixa (extra 6), mostrada durante o treino.
-- Cada exercício aceita uma mídia: um vídeo ou uma foto (gravados ou escolhidos do aparelho), ou um link `http`/`https` que abre fora do app. O app não busca título nem baixa nada do link.
-- Vídeo: até 50 MB cada; acima disso é recusado com orientação para cortar. A gravação pelo app pede qualidade baixa e no máximo 30 s (nem todo app de câmera obedece). Sem recompressão **(escolha do agente)**.
+- Vídeo, foto ou link em cada exercício: **(retirado do escopo em 25/12 a pedido do usuário)**. O banco e o backup continuam aceitando o campo, sem uso na interface.
 - Mídias de exercício e fotos de progresso, somadas, têm teto de **1 GB**, para o backup continuar restaurável. O app mostra quanto está ocupado **(escolha do agente)**.
 - Apagar um exercício que tem histórico o arquiva: some das listas e o histórico continua.
 - A lista pronta precisa estar disponível depois de instalar, atualizar, restaurar um backup antigo e apagar tudo; versões futuras podem acrescentar exercícios sem duplicar.
@@ -124,7 +123,6 @@ Do código atual, que o treino precisa respeitar ou mudar:
 - **Subir carga** (extra 2): se na última vez todas as séries de trabalho chegaram ao topo da faixa de repetições, sugere somar o passo de carga do exercício, aplicável com um toque. Nunca muda sozinho.
 - **Calculadora de anilhas** (extra 7), em exercícios com barra: a partir da carga, mostra o que colocar de cada lado. Barra de 20 kg (ajustável) e anilhas de 25, 20, 15, 10, 5, 2,5 e 1,25 kg. Se não fechar exato, mostra o mais próximo.
 - **Tela sempre ligada** (extra 8): opção, desligada por padrão, só durante o treino.
-- Vídeo, foto ou link do exercício abrem a partir do nome dele.
 
 ### 5.5 Timer e alarme de descanso
 

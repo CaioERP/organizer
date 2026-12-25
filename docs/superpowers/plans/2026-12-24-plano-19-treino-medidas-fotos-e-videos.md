@@ -186,6 +186,8 @@ Comportamento:
 
 ### Task 4: Mídia no editor de exercício
 
+> Retirada do escopo em 25/12 a pedido do usuário. O código foi revertido.
+
 **Files:**
 - Create: `feature/training/exercises/ExerciseMediaSection.kt`, `feature/training/exercises/CaptureShortVideo.kt`
 - Modify: `ExerciseEditorScreen.kt`, `ExerciseEditorViewModel.kt`, `ExerciseListScreen.kt` (ícone de mídia na linha), `strings.xml`
@@ -220,6 +222,8 @@ Comportamento:
 - [ ] **Step 5:** commit `feat: attach a video, photo or link to an exercise`.
 
 ### Task 5: Ver a mídia durante o treino
+
+> Retirada do escopo em 25/12 a pedido do usuário. As capturas 43 a 47 (medidas e fotos de progresso) passam para o plano 17, Task 8.
 
 **Files:**
 - Create: `feature/training/exercises/ExerciseMediaScreen.kt`
