@@ -33,7 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,6 +48,9 @@ import androidx.compose.ui.unit.dp
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.data.repo.BrainReminderRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,7 +81,7 @@ fun ImportantDateEditorScreen(
     // Só de memória: a gravação em curso não sobrevive à recriação da tela, então o botão não pode ficar preso.
     var saving by remember(id) { mutableStateOf(false) }
     var showDeleteConfirm by rememberSaveable(id) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val currentOnClose by rememberUpdatedState(onClose)
 
     LaunchedEffect(id) {
         if (id != null && !loaded) {
@@ -134,24 +137,29 @@ fun ImportantDateEditorScreen(
             Surface(color = MaterialTheme.colorScheme.background) {
                 Button(
                     onClick = {
-                        if (!canSave) return@Button
-                        val validMonth = month ?: return@Button
-                        val validDay = day ?: return@Button
+                        if (saving || !canSave) return@Button
+                        val validMonth = month
+                        val validDay = day
                         saving = true
-                        scope.launch {
-                            withContext(NonCancellable) {
-                                container.brainReminders.saveDate(
-                                    id = id,
-                                    title = title,
-                                    month = validMonth,
-                                    day = validDay,
-                                    year = year,
-                                    note = note,
-                                    alertDaysBefore = alerts,
-                                )
-                                container.reminders.rescheduleAll()
-                            }
-                            onClose()
+                        val snapshotTitle = title
+                        val snapshotYear = year
+                        val snapshotNote = note
+                        val snapshotAlerts = alerts
+                        launchOutsideComposition(
+                            scope = container.appScope,
+                            onFailure = { saving = false },
+                            onSuccess = { currentOnClose() },
+                        ) {
+                            container.brainReminders.saveDate(
+                                id = id,
+                                title = snapshotTitle,
+                                month = validMonth,
+                                day = validDay,
+                                year = snapshotYear,
+                                note = snapshotNote,
+                                alertDaysBefore = snapshotAlerts,
+                            )
+                            container.reminders.rescheduleAll()
                         }
                     },
                     enabled = canSave,
@@ -269,16 +277,22 @@ fun ImportantDateEditorScreen(
             title = { Text(stringResource(R.string.date_delete_confirm_title)) },
             text = { Text(stringResource(R.string.date_delete_confirm_body)) },
             confirmButton = {
-                TextButton(onClick = {
-                    showDeleteConfirm = false
-                    scope.launch {
-                        withContext(NonCancellable) {
+                TextButton(
+                    enabled = !saving,
+                    onClick = {
+                        if (saving) return@TextButton
+                        saving = true
+                        showDeleteConfirm = false
+                        launchOutsideComposition(
+                            scope = container.appScope,
+                            onFailure = { saving = false },
+                            onSuccess = { currentOnClose() },
+                        ) {
                             container.brainReminders.deleteDate(id)
                             container.reminders.rescheduleAll()
                         }
-                        onClose()
-                    }
-                }) {
+                    },
+                ) {
                     Text(stringResource(R.string.brain_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
@@ -288,5 +302,27 @@ fun ImportantDateEditorScreen(
                 }
             },
         )
+    }
+}
+
+private fun launchOutsideComposition(
+    scope: CoroutineScope,
+    onFailure: () -> Unit,
+    onSuccess: () -> Unit,
+    block: suspend () -> Unit,
+) {
+    scope.launch {
+        val ok = try {
+            withContext(NonCancellable) {
+                block()
+            }
+            true
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            false
+        }
+        withContext(Dispatchers.Main.immediate) {
+            if (ok) onSuccess() else onFailure()
+        }
     }
 }

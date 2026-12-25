@@ -39,7 +39,11 @@ class MainActivity : FragmentActivity() {
             setRecentsScreenshotEnabled(false)
         }
         enableEdgeToEdge()
-        deepLinkFlow.value = AppDeepLink.fromLaunch(intent, restored = savedInstanceState != null)
+        deepLinkFlow.value = if (savedInstanceState != null) {
+            AppDeepLink.fromBundle(savedInstanceState)
+        } else {
+            AppDeepLink.fromLaunch(intent, restored = false)
+        }
         val container = container
         container.appScope.launch {
             container.updates.checkIfDue()
@@ -105,6 +109,11 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        AppDeepLink.writeToBundle(outState, deepLinkFlow.value)
     }
 
     override fun onStart() {
