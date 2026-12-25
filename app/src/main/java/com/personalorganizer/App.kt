@@ -30,7 +30,11 @@ class App : Application() {
         NotificationHelper.ensureChannels(this)
         // Criado já: um descanso interrompido pela morte do processo recupera o estado e o alarme reserva.
         container.restTimer
-        if (restoredAt != null) closeRestoredWorkout(restoredAt)
+        appScope.launch {
+            if (restoredAt != null) closeRestoredWorkout(restoredAt)
+            // Só depois: o banco já é o definitivo e uma restauração pendente já foi aplicada.
+            sweepWorkoutMedia()
+        }
         appScope.launch {
             container.reminders.rescheduleAll()
             // Único caminho do backup automático: este código também roda quando o processo sobe só para atender
@@ -52,16 +56,25 @@ class App : Application() {
     }
 
     /** A marca só sai depois de encerrado: se o processo morrer antes, o próximo início repete. */
-    private fun closeRestoredWorkout(restoredAt: Long) {
-        appScope.launch {
-            try {
-                container.sessions.closeRestored(startedUpTo = restoredAt)
-                PendingRestore.clearApplied(filesDir)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                Log.e("App", "Falha ao encerrar o treino restaurado", e)
-            }
+    private suspend fun closeRestoredWorkout(restoredAt: Long) {
+        try {
+            container.sessions.closeRestored(startedUpTo = restoredAt)
+            PendingRestore.clearApplied(filesDir)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.e("App", "Falha ao encerrar o treino restaurado", e)
+        }
+    }
+
+    /** As sobras de fotos e vídeos de um processo morto no meio saem uma vez por abertura do app. */
+    private suspend fun sweepWorkoutMedia() {
+        try {
+            container.workoutMedia.sweep { container.db.body().citedMediaFiles().toSet() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.e("App", "Falha ao limpar as mídias dos treinos", e)
         }
     }
 }

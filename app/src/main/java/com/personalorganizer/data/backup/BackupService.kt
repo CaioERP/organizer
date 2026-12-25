@@ -302,26 +302,6 @@ class BackupService(
         }
     }
 
-    private fun isNoSpaceError(error: Throwable): Boolean {
-        val visited = mutableSetOf<Throwable>()
-        var current: Throwable? = error
-        while (current != null && visited.add(current)) {
-            if (current is ErrnoException && current.errno == OsConstants.ENOSPC) return true
-            if (current is SQLiteFullException) return true
-            val message = current.message
-            if (message != null && (
-                    message.contains("ENOSPC", ignoreCase = true) ||
-                        message.contains("No space left on device", ignoreCase = true) ||
-                        message.contains("There is not enough space on the disk", ignoreCase = true)
-                    )
-            ) {
-                return true
-            }
-            current = current.cause
-        }
-        return false
-    }
-
     /**
      * Cópia de segurança antes de uma operação destrutiva. Devolve false se não deu; só lança
      * [BackupTooLargeException] (ver [SafetyBackup]).
@@ -537,4 +517,24 @@ class BackupService(
         const val INTERNAL_KEEP_WITH_VIDEO = 1
         const val FOLDER_KEEP_WITH_VIDEO = 2
     }
+}
+
+internal fun isNoSpaceError(error: Throwable): Boolean {
+    val visited = mutableSetOf<Throwable>()
+    var current: Throwable? = error
+    while (current != null && visited.add(current)) {
+        if (current is ErrnoException && current.errno == OsConstants.ENOSPC) return true
+        if (current is SQLiteFullException) return true
+        val message = current.message
+        if (message != null && (
+                message.contains("ENOSPC", ignoreCase = true) ||
+                    message.contains("No space left on device", ignoreCase = true) ||
+                    message.contains("There is not enough space on the disk", ignoreCase = true)
+                )
+        ) {
+            return true
+        }
+        current = current.cause
+    }
+    return false
 }

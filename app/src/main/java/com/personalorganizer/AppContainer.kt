@@ -22,9 +22,11 @@ import com.personalorganizer.data.backup.BackupPreferences
 import com.personalorganizer.data.backup.BackupService
 import com.personalorganizer.data.backup.backupDataStore
 import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.media.WorkoutMediaStore
 import com.personalorganizer.data.net.HttpLinkTitleFetcher
 import com.personalorganizer.data.net.LinkTitleFetcher
 import com.personalorganizer.data.photos.PhotoStore
+import com.personalorganizer.data.repo.BodyRepository
 import com.personalorganizer.data.repo.BrainReminderRepository
 import com.personalorganizer.data.repo.BrainSearch
 import com.personalorganizer.data.repo.BrainSearchSource
@@ -91,7 +93,9 @@ open class AppContainer(
     val lists: ListRepository = ListRepository(db, logicalDay)
     val watchItems: WatchRepository = WatchRepository(db, tags, logicalDay)
     val debts: DebtRepository = DebtRepository(db, logicalDay)
-    val exercises: ExerciseRepository = ExerciseRepository(db, clock)
+    val workoutMedia = WorkoutMediaStore(appContext.filesDir, appContext.cacheDir)
+    val body = BodyRepository(db, workoutMedia, clock)
+    val exercises: ExerciseRepository = ExerciseRepository(db, clock, media = workoutMedia)
     val workouts: WorkoutRepository = WorkoutRepository(db, clock, exercises)
     val sessions: SessionRepository = SessionRepository(db, logicalDay, exercises)
     val history: HistoryRepository = HistoryRepository(db, logicalDay)

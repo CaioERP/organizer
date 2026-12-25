@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.data.catalog.ExerciseCatalog
 import com.personalorganizer.data.catalog.ExerciseTemplate
 import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.media.WorkoutMediaStore
 import com.personalorganizer.domain.workout.Equipment
 import com.personalorganizer.domain.workout.ExerciseMediaKind
 import com.personalorganizer.domain.workout.ExerciseType
@@ -15,9 +16,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 import java.time.Clock
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -29,6 +33,10 @@ import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class ExerciseRepositoryTest {
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private lateinit var media: WorkoutMediaStore
     private val sp = ZoneId.of("America/Sao_Paulo")
     private val clock = Clock.fixed(LocalDateTime.of(2026, 12, 24, 12, 0).atZone(sp).toInstant(), sp)
     private lateinit var db: AppDatabase
@@ -48,7 +56,8 @@ class ExerciseRepositoryTest {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        repo = ExerciseRepository(db, clock)
+        media = WorkoutMediaStore(temp.newFolder("files"), temp.newFolder("cache"))
+        repo = ExerciseRepository(db, clock, media = media)
     }
 
     @After
@@ -326,6 +335,107 @@ class ExerciseRepositoryTest {
         repo.delete(b)
 
         assertEquals(listOf(listOf<Any?>(a, 0L, 0L), listOf<Any?>(c, 1L, 0L)), pairing())
+    }
+
+    @Test
+    fun setMedia_writesAndClearsWithoutTouchingFiles() = runBlocking {
+        val id = repo.create(draft(name = "Meu"))
+        val file = mediaFile("a.mp4")
+
+        repo.setMedia(id, ExerciseMediaKind.VIDEO, "a.mp4")
+
+        assertEquals(ExerciseMediaKind.VIDEO, repo.get(id)!!.mediaKind)
+        assertEquals("a.mp4", repo.get(id)!!.mediaValue)
+
+        repo.setMedia(id, null, null)
+
+        assertNull(repo.get(id)!!.mediaKind)
+        assertNull(repo.get(id)!!.mediaValue)
+        // Quem apaga o arquivo é quem trocou a mídia, depois de a transação dele terminar.
+        assertTrue(file.exists())
+    }
+
+    /** Lançar faz o commit do arquivo desfazer: gravar em nada deixaria o arquivo órfão e apagaria o anterior. */
+    @Test
+    fun setMedia_withoutAnExerciseToHoldIt_throws() = runBlocking<Unit> {
+        val deleted = repo.create(draft(name = "Meu"))
+        insertHistory(insertWorkout(), deleted)
+        repo.delete(deleted)
+
+        assertFailsWith<IllegalArgumentException> { repo.setMedia(999, ExerciseMediaKind.VIDEO, "a.mp4") }
+        assertFailsWith<IllegalArgumentException> { repo.setMedia(deleted, ExerciseMediaKind.VIDEO, "a.mp4") }
+
+        assertNull(repo.get(deleted)!!.mediaValue)
+    }
+
+    @Test
+    fun setMedia_kindAndValueGoTogether() = runBlocking<Unit> {
+        val id = repo.create(draft(name = "Meu"))
+
+        assertFailsWith<IllegalArgumentException> { repo.setMedia(id, ExerciseMediaKind.VIDEO, null) }
+        assertFailsWith<IllegalArgumentException> { repo.setMedia(id, null, "a.mp4") }
+        assertFailsWith<IllegalArgumentException> { repo.setMedia(id, ExerciseMediaKind.PHOTO, "../a.jpg") }
+    }
+
+    @Test
+    fun delete_ownWithHistory_removesMediaKeepsHistory() = runBlocking {
+        val id = repo.create(draft(name = "Meu"))
+        insertHistory(insertWorkout(), id)
+        val file = mediaFile("a.mp4")
+        repo.setMedia(id, ExerciseMediaKind.VIDEO, "a.mp4")
+        val historyBefore = history()
+
+        repo.delete(id)
+
+        assertFalse(file.exists())
+        assertTrue(repo.get(id)!!.archived)
+        assertNull(repo.get(id)!!.mediaKind)
+        assertNull(repo.get(id)!!.mediaValue)
+        assertEquals(historyBefore, history())
+    }
+
+    @Test
+    fun delete_ownWithoutHistory_removesMediaFile() = runBlocking {
+        val id = repo.create(draft(name = "Meu"))
+        val file = mediaFile("a.jpg")
+        val other = mediaFile("b.jpg")
+        repo.setMedia(id, ExerciseMediaKind.PHOTO, "a.jpg")
+
+        repo.delete(id)
+
+        assertFalse(file.exists())
+        assertTrue(other.exists())
+    }
+
+    @Test
+    fun setHidden_keepsMedia() = runBlocking {
+        repo.ensureCatalog()
+        val id = idOf("supino_reto")
+        val file = mediaFile("a.mp4")
+        repo.setMedia(id, ExerciseMediaKind.VIDEO, "a.mp4")
+
+        repo.setHidden(id, true)
+
+        assertTrue(file.exists())
+        assertEquals("a.mp4", repo.get(id)!!.mediaValue)
+    }
+
+    @Test
+    fun delete_withLink_deletesNoFile() = runBlocking {
+        val id = repo.create(draft(name = "Meu"))
+        insertHistory(insertWorkout(), id)
+        val file = mediaFile("a.mp4")
+        repo.setMedia(id, ExerciseMediaKind.LINK, "https://exemplo.test/a.mp4")
+
+        repo.delete(id)
+
+        assertTrue(file.exists())
+        assertNull(repo.get(id)!!.mediaValue)
+    }
+
+    private fun mediaFile(name: String): File = media.exerciseFile(name).apply {
+        parentFile!!.mkdirs()
+        writeText("x")
     }
 
     private fun draft(

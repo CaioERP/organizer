@@ -2,10 +2,12 @@ package com.personalorganizer.data.repo
 
 import androidx.room.withTransaction
 import com.personalorganizer.core.text.normalizeKey
+import com.personalorganizer.data.backup.BackupArchive
 import com.personalorganizer.data.catalog.ExerciseCatalog
 import com.personalorganizer.data.catalog.ExerciseTemplate
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.ExerciseEntity
+import com.personalorganizer.data.media.WorkoutMediaStore
 import com.personalorganizer.domain.workout.DEFAULT_REST_SECONDS
 import com.personalorganizer.domain.workout.Equipment
 import com.personalorganizer.domain.workout.ExerciseMediaKind
@@ -14,9 +16,11 @@ import com.personalorganizer.domain.workout.MuscleGroup
 import com.personalorganizer.domain.workout.defaultLoadStepGrams
 import com.personalorganizer.domain.workout.defaultTarget
 import com.personalorganizer.domain.workout.removeItemsKeepingBlocks
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withContext
 import java.time.Clock
 
 data class Exercise(
@@ -54,6 +58,7 @@ class ExerciseRepository(
     private val db: AppDatabase,
     private val clock: Clock,
     private val catalog: List<ExerciseTemplate> = ExerciseCatalog.all,
+    private val media: WorkoutMediaStore? = null,
 ) {
     private val dao = db.exercises()
 
@@ -116,18 +121,44 @@ class ExerciseRepository(
         }
     }
 
-    /** Sai dos treinos montados. Com histórico, a linha fica arquivada para o histórico continuar válido. */
-    suspend fun delete(id: Long) {
+    /**
+     * Grava ou, com os dois nulos, tira a mídia: um link em [value], ou o nome de um arquivo da pasta de mídia
+     * dos exercícios. Só mexe no banco: o arquivo anterior sai pelo `replacing` de
+     * [WorkoutMediaStore.commitExercise] ou por [WorkoutMediaStore.deleteExercise], depois de gravado.
+     * Lança se não houver exercício para ficar com ela, o que faz o commit do arquivo se desfazer.
+     */
+    suspend fun setMedia(id: Long, kind: ExerciseMediaKind?, value: String?) {
+        require((kind == null) == (value == null)) { "Tipo e conteúdo da mídia andam juntos" }
+        if (value != null && kind != ExerciseMediaKind.LINK) {
+            require(BackupArchive.isValidPhotoName(value)) { "Nome de arquivo inválido: $value" }
+        }
         db.withTransaction {
-            val current = dao.get(id) ?: return@withTransaction
+            val current = requireNotNull(dao.get(id)) { "Exercício não encontrado" }
+            val deleted = current.catalogKey == null && current.archivedAt != null
+            require(kind == null || !deleted) { "O exercício foi apagado" }
+            dao.update(current.copy(mediaKind = kind, mediaValue = value))
+        }
+    }
+
+    /**
+     * Sai dos treinos montados e leva a mídia junto. Com histórico, a linha fica arquivada para o histórico
+     * continuar válido. O arquivo só sai depois de gravado.
+     */
+    suspend fun delete(id: Long) = withContext(NonCancellable) {
+        val file = db.withTransaction {
+            val current = dao.get(id) ?: return@withTransaction null
             require(current.catalogKey == null) { "Um exercício pronto não pode ser apagado, só escondido" }
             removeFromWorkouts(id)
             if (dao.hasHistory(id)) {
-                dao.update(current.copy(archivedAt = clock.millis()))
+                dao.update(current.copy(archivedAt = clock.millis(), mediaKind = null, mediaValue = null))
             } else {
                 dao.delete(current)
             }
+            current.mediaValue.takeIf {
+                current.mediaKind == ExerciseMediaKind.PHOTO || current.mediaKind == ExerciseMediaKind.VIDEO
+            }
         }
+        if (file != null) media?.deleteExercise(file)
     }
 
     private suspend fun resetBuiltItems(exercise: ExerciseEntity) {
