@@ -816,4 +816,35 @@
         <item quantity="one">%d medida</item>
         <item quantity="other">%d medidas</item>
     </plurals>
+
+    <!-- Treino: fotos de progresso -->
+    <string name="progress_photos_title">Fotos de progresso</string>
+    <plurals name="progress_photos_count">
+        <item quantity="one">%d foto</item>
+        <item quantity="other">%d fotos</item>
+    </plurals>
+    <string name="progress_photos_summary">%1$s, última em %2$s</string>
+    <string name="progress_photos_empty">Tire uma foto de vez em quando, na mesma luz e posição, para comparar depois.</string>
+    <string name="progress_photos_add">Adicionar fotos</string>
+    <string name="progress_photos_camera">Câmera</string>
+    <string name="progress_photos_gallery">Galeria</string>
+    <string name="progress_photos_compare">Comparar</string>
+    <string name="progress_photos_selection_count">%1$d de 2</string>
+    <string name="progress_photos_cell_cd">Foto de %1$s, %2$d de %3$d</string>
+    <string name="progress_photos_day_year">%1$d de %2$s de %3$d</string>
+    <string name="progress_photos_day">%1$d de %2$s</string>
+    <string name="progress_photos_storage_footer">%1$d MB de 1 GB usados por fotos e vídeos do treino</string>
+    <plurals name="progress_photos_add_failed">
+        <item quantity="one">%d foto não pôde ser adicionada</item>
+        <item quantity="other">%d fotos não puderam ser adicionadas</item>
+    </plurals>
+    <string name="progress_photos_quota_exceeded">As mídias do treino chegaram a 1 GB. Apague vídeos ou fotos para adicionar outras.</string>
+    <string name="progress_photos_no_space">O celular está sem espaço</string>
+    <string name="progress_photos_camera_absent">Nenhum app de câmera encontrado</string>
+    <string name="progress_photo_move_day">Mudar data</string>
+    <string name="progress_photo_delete">Apagar</string>
+    <string name="progress_photo_deleted_message">Foto apagada</string>
+    <string name="progress_photo_missing">Esta foto não está neste aparelho</string>
+    <string name="progress_photo_compare_cd">Foto de %1$s</string>
+    <string name="photo_viewer_image_cd">Foto da nota</string>
 </resources>

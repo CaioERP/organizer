@@ -252,7 +252,7 @@ fun MeasurementSheet(
 }
 
 @Composable
-private fun DayRow(day: LocalDate, today: LocalDate, onClick: () -> Unit) {
+internal fun DayRow(day: LocalDate, today: LocalDate, onClick: () -> Unit) {
     val short = formatShortDayMonth(day)
     val label = when {
         day == today -> stringResource(R.string.brain_day_today, short)
@@ -293,7 +293,7 @@ private fun DayRow(day: LocalDate, today: LocalDate, onClick: () -> Unit) {
 /** Seletor de data do Material, sem dias depois de hoje. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DayPickerDialog(
+internal fun DayPickerDialog(
     day: LocalDate,
     today: LocalDate,
     onDismiss: () -> Unit,

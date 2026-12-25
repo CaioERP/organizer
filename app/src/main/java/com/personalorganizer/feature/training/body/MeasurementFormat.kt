@@ -5,6 +5,7 @@ import com.personalorganizer.R
 import com.personalorganizer.data.repo.Measurement
 import com.personalorganizer.domain.workout.BodyMetric
 import com.personalorganizer.domain.workout.formatMeasurement
+import com.personalorganizer.feature.today.monthPtBr
 import com.personalorganizer.feature.training.labelRes
 import com.personalorganizer.ui.common.LinePoint
 import java.time.LocalDate
@@ -36,6 +37,16 @@ internal fun inputText(metric: BodyMetric, value: Int): String =
 /** "18/12"; de outro ano, "18/12/2025". */
 internal fun formatRowDate(day: LocalDate, today: LocalDate): String =
     (if (day.year == today.year) DayMonth else FullDate).format(day)
+
+/** "18 de dezembro"; de outro ano, "18 de dezembro de 2025". */
+internal fun formatPhotoDay(day: LocalDate, today: LocalDate): String = if (day.year == today.year) {
+    "${day.dayOfMonth} de ${monthPtBr(day.month)}"
+} else {
+    "${day.dayOfMonth} de ${monthPtBr(day.month)} de ${day.year}"
+}
+
+/** "18/12/2026". */
+internal fun formatFullDate(day: LocalDate): String = FullDate.format(day)
 
 internal fun chartPoints(measurements: List<Measurement>): List<LinePoint> =
     measurements.map { LinePoint(it.day, it.value.toFloat() / it.metric.storedPerUnit) }

@@ -58,8 +58,7 @@ fun BodyScreen(
     container: AppContainer,
     onBack: () -> Unit,
     onOpenMetric: (BodyMetric) -> Unit,
-    // Para a linha "Fotos de progresso", que entra junto com a tela de fotos.
-    @Suppress("UNUSED_PARAMETER") onOpenPhotos: () -> Unit,
+    onOpenPhotos: () -> Unit,
 ) {
     val vm: BodyViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
@@ -71,7 +70,13 @@ fun BodyScreen(
     val state by vm.state.collectAsState()
     var registering by rememberSaveable { mutableStateOf(false) }
 
-    BodyContent(state = state, onBack = onBack, onOpenMetric = onOpenMetric, onRegister = { registering = true })
+    BodyContent(
+        state = state,
+        onBack = onBack,
+        onOpenMetric = onOpenMetric,
+        onRegister = { registering = true },
+        onOpenPhotos = onOpenPhotos,
+    )
 
     if (registering) {
         val today = container.logicalDay.today()
@@ -91,6 +96,7 @@ fun BodyContent(
     onBack: () -> Unit,
     onOpenMetric: (BodyMetric) -> Unit,
     onRegister: () -> Unit,
+    onOpenPhotos: () -> Unit = {},
 ) {
     BodyScaffold(title = stringResource(R.string.body_title), onBack = onBack) {
         if (!state.loaded) return@BodyScaffold
@@ -111,11 +117,43 @@ fun BodyContent(
             } else {
                 Measurements(state, onOpenMetric)
             }
+            HorizontalDivider(color = MaterialTheme.organizerColors.line)
+            ProgressPhotosRow(
+                photoCount = state.photoCount,
+                latestDay = state.latestPhotoDay,
+                today = state.today,
+                onClick = onOpenPhotos,
+            )
         }
         if (!empty) {
             RegisterButton(onRegister, Modifier.padding(horizontal = Space.screen, vertical = Space.m))
         }
     }
+}
+
+@Composable
+private fun ProgressPhotosRow(
+    photoCount: Int,
+    latestDay: LocalDate?,
+    today: LocalDate,
+    onClick: () -> Unit,
+) {
+    val resources = LocalResources.current
+    val supporting = if (photoCount > 0 && latestDay != null) {
+        val countText = resources.getQuantityString(R.plurals.progress_photos_count, photoCount, photoCount)
+        stringResource(R.string.progress_photos_summary, countText, formatRowDate(latestDay, today))
+    } else {
+        null
+    }
+    ListItemRow(
+        icon = OrganizerIcons.Photo,
+        title = stringResource(R.string.progress_photos_title),
+        supporting = supporting,
+        onClick = onClick,
+        trailing = {
+            Icon(OrganizerIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.organizerColors.soft)
+        },
+    )
 }
 
 @Composable

@@ -22,6 +22,8 @@ data class BodyUiState(
     val latest: Map<BodyMetric, Measurement> = emptyMap(),
     /** Mais antiga primeiro. */
     val weight: List<Measurement> = emptyList(),
+    val photoCount: Int = 0,
+    val latestPhotoDay: LocalDate? = null,
 )
 
 data class MeasurementHistoryUiState(
@@ -46,8 +48,16 @@ class BodyViewModel(
     val state: StateFlow<BodyUiState> = combine(
         body.observeLatest(),
         body.observe(BodyMetric.WEIGHT),
-    ) { latest, weight ->
-        BodyUiState(loaded = true, today = logicalDay.today(), latest = latest, weight = weight)
+        body.observePhotos(),
+    ) { latest, weight, photos ->
+        BodyUiState(
+            loaded = true,
+            today = logicalDay.today(),
+            latest = latest,
+            weight = weight,
+            photoCount = photos.size,
+            latestPhotoDay = photos.firstOrNull()?.day,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),

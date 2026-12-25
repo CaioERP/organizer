@@ -128,6 +128,8 @@ class BodyScreenTest {
         today = today,
         latest = mapOf(BodyMetric.WEIGHT to weight.last(), BodyMetric.WAIST to waist),
         weight = weight,
+        photoCount = 12,
+        latestPhotoDay = dec18,
     )
 
     private val anyChart = SemanticsMatcher("descrição de gráfico") { node ->
@@ -347,6 +349,8 @@ class BodyScreenTest {
         listOf("Medidas", "Peso", "82,5 kg, 18/12", "Registrar medidas").forEach { assertFits(it) }
         composeRule.onNodeWithText("Cintura").performScrollTo()
         listOf("Cintura", "91 cm, 18/12").forEach { assertFits(it) }
+        composeRule.onNodeWithText("Fotos de progresso").performScrollTo()
+        listOf("Fotos de progresso", "12 fotos, última em 18/12").forEach { assertFits(it) }
         val button = composeRule.onNodeWithText("Registrar medidas").getBoundsInRoot()
         assertTrue(button.bottom - button.top >= 56.dp, "botão de 56 dp: ${button.bottom - button.top}")
     }

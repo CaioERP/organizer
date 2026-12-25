@@ -88,7 +88,40 @@ class WorkoutMediaStore(
      * [source] precisa informar o tipo, como os URIs `content://` do seletor e da câmera: sem tipo é
      * [StageResult.Unreadable]. A foto sai reduzida e em JPEG; o vídeo é copiado como está.
      */
-    suspend fun stage(source: Uri, resolver: ContentResolver): StageResult {
+    suspend fun stage(source: Uri, resolver: ContentResolver): StageResult = stageInWork { work ->
+        val type = resolver.getType(source).orEmpty()
+        when {
+            type.startsWith("image/") ->
+                StageWork.FileReady(copyPhotoStream(work) { openSource(source, resolver) }, ExerciseMediaKind.PHOTO)
+            type.startsWith("video/") -> {
+                val copy = File(work, "video.${videoExtension(type)}")
+                when {
+                    !copyVideo(source, resolver, copy) -> StageWork.Failure(StageResult.VideoTooLarge)
+                    !hasVideoTrack(copy) -> StageWork.Failure(StageResult.Unreadable)
+                    else -> StageWork.FileReady(copy, ExerciseMediaKind.VIDEO)
+                }
+            }
+            else -> StageWork.Failure(StageResult.Unreadable)
+        }
+    }
+
+    /**
+     * Como [stage], mas para uma foto já gravada em arquivo local (como a saída da câmera em `cacheDir/camera`).
+     */
+    suspend fun stagePhotoFile(sourceFile: File): StageResult = stageInWork { work ->
+        if (!sourceFile.isFile) {
+            StageWork.Failure(StageResult.Unreadable)
+        } else {
+            StageWork.FileReady(copyPhotoStream(work) { sourceFile.inputStream() }, ExerciseMediaKind.PHOTO)
+        }
+    }
+
+    private sealed interface StageWork {
+        data class FileReady(val file: File, val kind: ExerciseMediaKind) : StageWork
+        data class Failure(val result: StageResult) : StageWork
+    }
+
+    private suspend fun stageInWork(prepare: suspend (work: File) -> StageWork): StageResult {
         // Fora do withContext: um cancelamento na volta dele ainda precisa apagar o rascunho pronto.
         var draft: File? = null
         try {
@@ -97,22 +130,15 @@ class WorkoutMediaStore(
                 val work = File(draftDir, "work-${UUID.randomUUID()}")
                 try {
                     if (!work.mkdirs()) throw IOException("Não foi possível criar ${work.path}")
-                    val type = resolver.getType(source).orEmpty()
-                    val (file, kind) = when {
-                        type.startsWith("image/") -> copyPhoto(source, resolver, work) to ExerciseMediaKind.PHOTO
-                        type.startsWith("video/") -> {
-                            val copy = File(work, "video.${videoExtension(type)}")
-                            if (!copyVideo(source, resolver, copy)) return@withContext StageResult.VideoTooLarge
-                            if (!hasVideoTrack(copy)) return@withContext StageResult.Unreadable
-                            copy to ExerciseMediaKind.VIDEO
-                        }
-                        else -> return@withContext StageResult.Unreadable
+                    val prepared = when (val result = prepare(work)) {
+                        is StageWork.FileReady -> result
+                        is StageWork.Failure -> return@withContext result.result
                     }
                     ensureActive()
-                    val ready = File(draftDir, "${UUID.randomUUID()}.${file.extension}")
-                    if (!file.renameTo(ready)) throw IOException("Não foi possível guardar o rascunho")
+                    val ready = File(draftDir, "${UUID.randomUUID()}.${prepared.file.extension}")
+                    if (!prepared.file.renameTo(ready)) throw IOException("Não foi possível guardar o rascunho")
                     draft = ready
-                    StageResult.Ready(StagedMedia(ready.absolutePath, kind, ready.length()))
+                    StageResult.Ready(StagedMedia(ready.absolutePath, prepared.kind, ready.length()))
                 } finally {
                     work.deleteRecursively()
                 }
@@ -229,9 +255,9 @@ class WorkoutMediaStore(
         File(filesDir, PendingRestore.STAGING_DIR).exists() ||
             filesDir.listFiles().orEmpty().any { it.isDirectory && it.name.endsWith(".bak") }
 
-    private suspend fun copyPhoto(source: Uri, resolver: ContentResolver, work: File): File {
+    private suspend fun copyPhotoStream(work: File, openStream: () -> InputStream): File {
         val context = currentCoroutineContext()
-        val open = { CancellableInputStream(openSource(source, resolver), context) }
+        val open = { CancellableInputStream(openStream(), context) }
         val stored = open().use { input -> PhotoStore(work).save(input) { open() } }
         return File(work, stored.fileName)
     }

@@ -94,11 +94,11 @@ open class AppContainer(
     val lists: ListRepository = ListRepository(db, logicalDay)
     val watchItems: WatchRepository = WatchRepository(db, tags, logicalDay)
     val debts: DebtRepository = DebtRepository(db, logicalDay)
-    val workoutMedia = WorkoutMediaStore(appContext.filesDir, appContext.cacheDir)
-    val body = BodyRepository(db, workoutMedia, clock)
-    val exercises: ExerciseRepository = ExerciseRepository(db, clock, media = workoutMedia)
-    val workouts: WorkoutRepository = WorkoutRepository(db, clock, exercises)
-    val sessions: SessionRepository = SessionRepository(db, logicalDay, exercises)
+    open val workoutMedia: WorkoutMediaStore by lazy { WorkoutMediaStore(appContext.filesDir, appContext.cacheDir) }
+    open val body: BodyRepository by lazy { BodyRepository(db, workoutMedia, clock) }
+    val exercises: ExerciseRepository by lazy { ExerciseRepository(db, clock, media = workoutMedia) }
+    val workouts: WorkoutRepository by lazy { WorkoutRepository(db, clock, exercises) }
+    val sessions: SessionRepository by lazy { SessionRepository(db, logicalDay, exercises) }
     val history: HistoryRepository = HistoryRepository(db, logicalDay)
     val restAlertPlayer: RestAlertPlayer by lazy {
         RestAlertPlayer(appContext, { settings.settings.first().workoutAlert }, appScope)

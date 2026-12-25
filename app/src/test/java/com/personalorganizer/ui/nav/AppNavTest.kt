@@ -42,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runBlocking
@@ -534,5 +535,87 @@ class AppNavTest {
         // O link entrou por cima da pilha restaurada, não de uma nova.
         composeRule.onNodeWithContentDescription("Fechar").performClick()
         composeRule.waitForText("Nova categoria")
+    }
+
+    @Test
+    fun body_opensProgressPhotos_andDeleteFromOpenedPhotoReturnsToGrid() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val provider = com.personalorganizer.testing.FakeMediaProvider.install()
+        val shot = File(tempFolder.newFolder("nav_photo"), "shot.jpg")
+        val bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.RGB_565)
+        bmp.eraseColor(android.graphics.Color.BLUE)
+        shot.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        bmp.recycle()
+        val dec18 = LocalDate.of(2026, 12, 18)
+        runBlocking {
+            container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+            val uri = provider.add("p.jpg", "image/jpeg", shot)
+            val staged = (container.workoutMedia.stage(uri, context.contentResolver) as com.personalorganizer.data.media.StageResult.Ready).media
+            container.body.addPhoto(dec18, staged)
+        }
+
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Medidas")
+        composeRule.onNodeWithText("Medidas").performScrollTo().performClick()
+        composeRule.waitForText("1 foto, última em 18/12")
+
+        composeRule.onNodeWithText("Fotos de progresso").performClick()
+        composeRule.waitForText("18 de dezembro")
+        composeRule.onNodeWithContentDescription("Foto de 18 de dezembro, 1 de 1").performClick()
+        composeRule.waitForText("18 de dezembro")
+
+        // Apagar na foto aberta volta para a grade, some na hora e oferece Desfazer.
+        composeRule.onNodeWithContentDescription("Mais opções").performClick()
+        composeRule.onNodeWithText("Apagar").performClick()
+
+        composeRule.waitForText("Foto apagada")
+        composeRule.onNodeWithContentDescription("Foto de 18 de dezembro, 1 de 1").assertDoesNotExist()
+        composeRule.onNodeWithText("Desfazer").performClick()
+        composeRule.waitForText("18 de dezembro")
+        composeRule.onNodeWithContentDescription("Foto de 18 de dezembro, 1 de 1").assertExists()
+    }
+
+    @Test
+    fun progressPhoto_removedFromDb_returnsToGrid() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val provider = com.personalorganizer.testing.FakeMediaProvider.install()
+        val shot = File(tempFolder.newFolder("nav_photo_gone"), "shot.jpg")
+        val bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.RGB_565)
+        bmp.eraseColor(android.graphics.Color.RED)
+        shot.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        bmp.recycle()
+        val dec18 = LocalDate.of(2026, 12, 18)
+        val photoId = runBlocking {
+            container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+            val uri = provider.add("p2.jpg", "image/jpeg", shot)
+            val staged = (container.workoutMedia.stage(uri, context.contentResolver) as com.personalorganizer.data.media.StageResult.Ready).media
+            container.body.addPhoto(dec18, staged)
+            container.db.body().observePhotos().first { it.isNotEmpty() }.first().id
+        }
+
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Medidas")
+        composeRule.onNodeWithText("Medidas").performScrollTo().performClick()
+        composeRule.waitForText("Fotos de progresso")
+        composeRule.onNodeWithText("Fotos de progresso").performClick()
+        composeRule.waitForText("18 de dezembro")
+        composeRule.onNodeWithContentDescription("Foto de 18 de dezembro, 1 de 1").performClick()
+        composeRule.waitForText("18 de dezembro")
+
+        // Some do banco enquanto está aberta: volta para a grade sem tela vazia.
+        runBlocking { container.body.deletePhoto(photoId) }
+        composeRule.waitForText("Tire uma foto de vez em quando, na mesma luz e posição, para comparar depois.")
     }
 }

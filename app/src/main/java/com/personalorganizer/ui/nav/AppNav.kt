@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.Dp
 import com.personalorganizer.domain.workout.BodyMetric
 import com.personalorganizer.feature.training.body.BodyScreen
 import com.personalorganizer.feature.training.body.MeasurementHistoryScreen
+import com.personalorganizer.feature.training.body.PhotoCompareScreen
+import com.personalorganizer.feature.training.body.ProgressPhotoScreen
+import com.personalorganizer.feature.training.body.ProgressPhotosScreen
 import com.personalorganizer.ui.common.CONTENT_MAX_WIDTH
 import com.personalorganizer.ui.common.usesNavigationRail
 import androidx.compose.foundation.layout.Box
@@ -135,6 +138,17 @@ object BodyRoute
 
 @Serializable
 data class MeasurementHistoryRoute(val metric: BodyMetric)
+
+@Serializable
+object ProgressPhotosRoute
+
+@Serializable
+data class ProgressPhotoRoute(val id: Long)
+
+@Serializable
+data class PhotoCompareRoute(val firstId: Long, val secondId: Long)
+
+private const val DELETE_PHOTO_ID_KEY = "delete_progress_photo_id"
 
 @Serializable
 object ExercisesRoute
@@ -514,13 +528,53 @@ fun AppNav(
                                 container = container,
                                 onBack = { navController.popBackStack() },
                                 onOpenMetric = { navController.navigate(MeasurementHistoryRoute(it)) },
-                                onOpenPhotos = {},
+                                onOpenPhotos = { navController.navigate(ProgressPhotosRoute) },
                             )
                         }
                         screen<MeasurementHistoryRoute> { entry ->
                             MeasurementHistoryScreen(
                                 container = container,
                                 metric = entry.toRoute<MeasurementHistoryRoute>().metric,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        screen<ProgressPhotosRoute> { entry ->
+                            val deletedId by entry.savedStateHandle
+                                .getStateFlow<Long?>(DELETE_PHOTO_ID_KEY, null)
+                                .collectAsState()
+                            ProgressPhotosScreen(
+                                container = container,
+                                onBack = { navController.popBackStack() },
+                                onOpenPhoto = { id -> navController.navigate(ProgressPhotoRoute(id)) },
+                                onCompare = { firstId, secondId ->
+                                    navController.navigate(PhotoCompareRoute(firstId, secondId))
+                                },
+                                deletedPhotoId = deletedId,
+                                onConsumeDeletedPhoto = {
+                                    entry.savedStateHandle[DELETE_PHOTO_ID_KEY] = null
+                                },
+                            )
+                        }
+                        screen<ProgressPhotoRoute>(fullWidth = true) { entry ->
+                            val route = entry.toRoute<ProgressPhotoRoute>()
+                            ProgressPhotoScreen(
+                                photoId = route.id,
+                                container = container,
+                                onBack = { navController.popBackStack() },
+                                onDeleted = { id ->
+                                    navController.previousBackStackEntry
+                                        ?.savedStateHandle
+                                        ?.set(DELETE_PHOTO_ID_KEY, id)
+                                    navController.popBackStack()
+                                },
+                            )
+                        }
+                        screen<PhotoCompareRoute>(fullWidth = true) { entry ->
+                            val route = entry.toRoute<PhotoCompareRoute>()
+                            PhotoCompareScreen(
+                                firstId = route.firstId,
+                                secondId = route.secondId,
+                                container = container,
                                 onBack = { navController.popBackStack() },
                             )
                         }

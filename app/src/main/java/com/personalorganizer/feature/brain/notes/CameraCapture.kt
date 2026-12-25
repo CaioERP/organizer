@@ -1,23 +1,6 @@
 package com.personalorganizer.feature.brain.notes
 
 import java.io.File
-import java.util.UUID
-
-private const val CAMERA_DIR = "camera"
-private const val STALE_AFTER_MS = 24L * 60 * 60 * 1000
-
-/**
- * Creates the temp file the camera app writes into. Leftovers from a process that died mid-capture
- * (older than a day) are swept here, so cleanup never depends on `deleteOnExit`.
- */
-internal fun newCameraFile(cacheDir: File): File {
-    val dir = File(cacheDir, CAMERA_DIR).apply { mkdirs() }
-    val cutoff = System.currentTimeMillis() - STALE_AFTER_MS
-    dir.listFiles().orEmpty()
-        .filter { it.isFile && it.lastModified() < cutoff }
-        .forEach { it.delete() }
-    return File(dir, "${UUID.randomUUID()}.jpg")
-}
 
 /**
  * Handles the camera result for the temp file at [path] (a String so it survives activity
