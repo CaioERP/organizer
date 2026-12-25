@@ -732,4 +732,33 @@
     <string name="rest_timer_next_set">Hora da próxima série</string>
 
     <string name="line_chart_value_date">%1$s, %2$s</string>
+    <string name="rest_timer_close">Fechar</string>
+    <string name="rest_timer_started">Descanso de %1$s</string>
+    <string name="session_finish">Finalizar</string>
+    <string name="session_elapsed">%1$d min</string>
+    <string name="session_empty">Nenhum exercício ainda. Toque em Adicionar exercício.</string>
+    <string name="session_add_set">Adicionar série</string>
+    <string name="session_add_exercise">Adicionar exercício</string>
+    <string name="session_confirm">Confirmar série</string>
+    <string name="session_done_editing">Concluir edição</string>
+    <string name="session_set_of">Série %1$d de %2$d</string>
+    <string name="session_warmup_of">Aquecimento %1$d de %2$d</string>
+    <string name="session_warmup_short">Aquec. %1$d</string>
+    <string name="session_set_spoken">Série %1$d</string>
+    <string name="session_warmup_spoken">Aquecimento %1$d</string>
+    <string name="session_load">Carga</string>
+    <string name="session_load_spoken">carga</string>
+    <string name="session_reps">Reps</string>
+    <string name="session_reps_spoken">repetições</string>
+    <string name="session_kg">kg</string>
+    <string name="session_add_load">Adicionar carga</string>
+    <string name="session_error_load">Informe a carga</string>
+    <string name="session_error_reps">Informe as repetições</string>
+    <string name="session_error_time">Informe o tempo</string>
+    <string name="session_error_load_range">A carga vai até 1.000 kg</string>
+    <string name="session_save_failed">Não foi possível salvar</string>
+    <string name="session_retry">Tentar de novo</string>
+    <string name="session_record_badge">Recorde</string>
+    <string name="session_remove_set">Remover série</string>
+    <string name="session_edit">Editar</string>
 </resources>

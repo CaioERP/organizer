@@ -127,6 +127,11 @@ class RestTimer(
         }
     }
 
+    /** Traz de volta o serviço e a notificação de uma contagem restaurada do disco. Inofensivo se já estão de pé. */
+    fun ensureVisible() {
+        synchronized(lock) { (state.value as? TimerState.Running)?.run?.let(platform::showRunning) }
+    }
+
     fun remainingMs(run: TimerRun): Long = (run.endsAtElapsed - elapsedRealtime()).coerceAtLeast(0)
 
     /** Há quanto tempo o prazo venceu; 0 enquanto não vence. */

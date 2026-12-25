@@ -56,7 +56,8 @@ class StringsCopyTest {
     fun recordAlwaysUsesTheSameFormat() {
         val format = Regex("""^Recorde: %(\d\$)?d dias$""")
         val offenders = entries()
-            .filter { it.value.contains("recorde", ignoreCase = true) }
+            // O selo de uma série (recorde de carga, repetições...) não é a sequência de dias.
+            .filter { it.value.contains("recorde", ignoreCase = true) && it.name != "session_record_badge" }
             .filterNot { format.matches(it.value) }
             .map { "${it.name}: \"${it.value}\"" }
         assertEquals(emptyList(), offenders)

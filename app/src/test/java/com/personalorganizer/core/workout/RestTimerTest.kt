@@ -123,6 +123,44 @@ class RestTimerTest {
     }
 
     @Test
+    fun ensureVisible_showsOnlyARunningCount() {
+        val timer = timer()
+        timer.ensureVisible()
+        assertNull(platform.shown)
+
+        timer.start(TimerKind.REST, 3, 9, 90)
+        val run = timer.run()
+        platform.hide()
+        platform.cancelBackup()
+        elapsed += 10_000
+
+        timer.ensureVisible()
+
+        assertEquals(run, platform.shown)
+        assertEquals(TimerState.Running(run), timer.state.value)
+        assertNull(platform.backup)
+
+        elapsed += 80_000
+        assertTrue(timer.finishIfDue(run.token, fromBackup = false))
+        platform.hide()
+        timer.ensureVisible()
+        assertNull(platform.shown)
+    }
+
+    @Test
+    fun ensureVisible_afterRestart_bringsTheServiceBack() {
+        timer().start(TimerKind.REST, 3, 9, 90)
+        val saved = platform.shown
+        platform.hide()
+
+        val restored = timer()
+        assertNull(platform.shown)
+        restored.ensureVisible()
+
+        assertEquals(saved, platform.shown)
+    }
+
+    @Test
     fun addSeconds_movesDeadlineAndBackup() {
         val timer = timer()
         timer.start(TimerKind.REST, 3, 9, 90)
