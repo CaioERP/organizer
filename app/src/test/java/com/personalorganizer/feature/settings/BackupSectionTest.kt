@@ -157,7 +157,7 @@ class BackupSectionTest {
     fun explainsAnExportThatIsTooLarge() {
         render(BackupUiState(message = BackupMessage.TooLarge))
         composeRule.onNodeWithText(
-            "O backup ficou grande demais e não poderia ser restaurado. Apague vídeos de exercícios ou fotos e tente de novo.",
+            "O backup ficou grande demais e não poderia ser restaurado. Apague fotos e tente de novo.",
         ).assertIsDisplayed()
     }
 

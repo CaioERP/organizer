@@ -27,11 +27,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
@@ -996,5 +1002,37 @@ class SessionEditorScreenTest {
         assertEquals(1, consumed)
         composeRule.onNodeWithText("Agachamento").assertDoesNotExist()
         composeRule.onNodeWithText("Não foi possível adicionar o exercício").assertDoesNotExist()
+    }
+
+    @Test
+    fun editor_pickerRows_haveSingleFocusTargetEach() {
+        val id = runBlocking { createFinishedSession() }
+        lateinit var focusManager: FocusManager
+
+        composeRule.setContent {
+            focusManager = LocalFocusManager.current
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SessionEditorScreen(sessionId = id, container = container, onClose = {})
+            }
+        }
+        composeRule.waitForText("Supino reto")
+
+        val dataRow = composeRule.onNode(hasClickAction() and hasText("Data"))
+        val startRow = composeRule.onNode(hasClickAction() and hasText("Início"))
+        val endRow = composeRule.onNode(hasClickAction() and hasText("Fim"))
+
+        dataRow.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        dataRow.assertIsFocused()
+
+        composeRule.runOnUiThread { focusManager.moveFocus(FocusDirection.Next) }
+        composeRule.waitForIdle()
+        startRow.assertIsFocused()
+        dataRow.assertIsNotFocused()
+
+        composeRule.runOnUiThread { focusManager.moveFocus(FocusDirection.Next) }
+        composeRule.waitForIdle()
+        endRow.assertIsFocused()
+        startRow.assertIsNotFocused()
     }
 }

@@ -2,12 +2,14 @@ package com.personalorganizer.feature.training.evolution
 
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -37,7 +40,13 @@ import com.personalorganizer.domain.workout.StartResult
 import com.personalorganizer.feature.training.session.SessionScreen
 import com.personalorganizer.testing.CloseAfterUiRule
 import com.personalorganizer.testing.waitForText
+import com.personalorganizer.ui.common.ChartLabel
 import com.personalorganizer.ui.common.LineChartDateLabels
+import com.personalorganizer.ui.common.LineChartPoints
+import com.personalorganizer.ui.common.LineChartRecordIndex
+import com.personalorganizer.ui.common.LineChartRecordLabel
+import com.personalorganizer.ui.common.LineChartTickLabels
+import com.personalorganizer.ui.common.LinePoint
 import com.personalorganizer.ui.theme.OrganizerTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -174,10 +183,12 @@ class ExerciseEvolutionScreenTest {
             val id = createExercise("Supino reto")
             at(2026, 12, 10, 10)
             finishWorkout(id, listOf(false to SetValues(loadGrams = 40_000, reps = 10)))
-            at(2026, 12, 18, 9)
-            finishWorkout(id, listOf(false to SetValues(loadGrams = 45_000, reps = 6)))
-            at(2026, 12, 18, 18)
+            at(2026, 12, 15, 9)
             finishWorkout(id, listOf(false to SetValues(loadGrams = 45_000, reps = 8)))
+            at(2026, 12, 15, 18)
+            finishWorkout(id, listOf(false to SetValues(loadGrams = 42_500, reps = 8)))
+            at(2026, 12, 20, 10)
+            finishWorkout(id, listOf(false to SetValues(loadGrams = 41_000, reps = 10)))
             id
         }
 
@@ -185,9 +196,36 @@ class ExerciseEvolutionScreenTest {
         composeRule.waitForText("Supino reto")
 
         composeRule.onAllNodesWithText("45 kg × 8").onFirst().assertIsDisplayed()
-        composeRule.onAllNodesWithText("18/12").assertCountEquals(3)
-        // Mesmo com dois treinos no dia 18/12, o gráfico junta por dia e destaca o recorde no índice certo.
-        composeRule.onNode(SemanticsMatcher.keyIsDefined(LineChartDateLabels), useUnmergedTree = true).assertExists()
+        composeRule.onAllNodesWithText("15/12").onFirst().assertIsDisplayed()
+
+        val chartCanvas = composeRule.onNode(
+            SemanticsMatcher.keyIsDefined(LineChartPoints),
+            useUnmergedTree = true,
+        )
+        val semantics = chartCanvas.fetchSemanticsNode().config
+        assertEquals(
+            listOf(
+                LinePoint(LocalDate.of(2026, 12, 10), 40f),
+                LinePoint(LocalDate.of(2026, 12, 15), 45f),
+                LinePoint(LocalDate.of(2026, 12, 20), 41f),
+            ),
+            semantics[LineChartPoints],
+        )
+        assertEquals(1, semantics[LineChartRecordIndex])
+        assertEquals("45 kg", semantics[LineChartRecordLabel]?.text)
+
+        val chartCard = composeRule.onNode(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.ContentDescription,
+                semantics.let {
+                    listOf(
+                        "Maior carga por treino. De 40 kg em 10/12 a 41 kg em 20/12, 4 treinos. Recorde 45 kg em 15/12. Último, 41 kg.",
+                    )
+                },
+            ),
+        )
+        chartCard.performTouchInput { click(Offset(width * 0.55f, height * 0.6f)) }
+        composeRule.onNodeWithText("45 kg, 15/12/2026", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -352,6 +390,13 @@ class ExerciseEvolutionScreenTest {
 
         openExercise(exId)
         composeRule.waitForText("400 kg × 8")
+        composeRule.onNodeWithText("506,67 kg").assertIsDisplayed()
+        composeRule.onNodeWithText("400 kg, 18/12/2026", useUnmergedTree = true).assertExists()
+        assertEquals(
+            listOf(LinePoint(LocalDate.of(2026, 12, 18), 400f)),
+            composeRule.onNode(SemanticsMatcher.keyIsDefined(LineChartPoints), useUnmergedTree = true)
+                .fetchSemanticsNode().config[LineChartPoints],
+        )
 
         runBlocking {
             val draft = container.history.draftOf(sessionId)!!
@@ -367,6 +412,15 @@ class ExerciseEvolutionScreenTest {
 
         composeRule.waitForText("40 kg × 8")
         composeRule.onNodeWithText("400 kg × 8").assertDoesNotExist()
+        composeRule.onNodeWithText("50,67 kg").assertIsDisplayed()
+        composeRule.onNodeWithText("506,67 kg").assertDoesNotExist()
+        composeRule.onNodeWithText("40 kg, 18/12/2026", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("400 kg, 18/12/2026", useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(
+            listOf(LinePoint(LocalDate.of(2026, 12, 18), 40f)),
+            composeRule.onNode(SemanticsMatcher.keyIsDefined(LineChartPoints), useUnmergedTree = true)
+                .fetchSemanticsNode().config[LineChartPoints],
+        )
     }
 
     @Test
@@ -425,5 +479,59 @@ class ExerciseEvolutionScreenTest {
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("10/12"))
         val sessionBounds = composeRule.onNodeWithText("10/12").getBoundsInRoot()
         assertTrue(sessionBounds.right <= 360.dp, "sessão cortada: $sessionBounds")
+        assertChartLabelsFitAndNoOverlap()
+    }
+
+    @Test
+    fun font13_at360dp_chartLabelsFitAndNoOverlap() {
+        val exId = runBlocking {
+            val id = createExercise("Supino reto inclinado com halteres")
+            at(2026, 10, 2, 10)
+            finishWorkout(id, listOf(false to SetValues(loadGrams = 35_000, reps = 10)))
+            at(2026, 11, 5, 10)
+            finishWorkout(id, listOf(false to SetValues(loadGrams = 42_500, reps = 8)))
+            at(2026, 11, 25, 10)
+            finishWorkout(id, listOf(false to SetValues(loadGrams = 47_500, reps = 6)))
+            at(2026, 12, 18, 10)
+            finishWorkout(id, listOf(false to SetValues(loadGrams = 45_000, reps = 8)))
+            id
+        }
+
+        openExercise(exId, fontScale = 1.3f, theme = ThemeMode.LIGHT)
+        composeRule.waitForText("Supino reto inclinado com halteres")
+        assertChartLabelsFitAndNoOverlap()
+    }
+
+    private fun assertChartLabelsFitAndNoOverlap() {
+        val canvas = composeRule.onNode(
+            SemanticsMatcher.keyIsDefined(LineChartDateLabels),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode()
+        val width = canvas.size.width.toFloat()
+        val config = canvas.config
+
+        val dates: List<ChartLabel> = config[LineChartDateLabels]
+        assertEquals(2, dates.size, "fonte grande deve manter só primeira e última data: $dates")
+        dates.forEach { label ->
+            assertTrue(label.left >= 0f && label.right <= width, "data cortada: $label em largura $width")
+        }
+        for (i in 0 until dates.lastIndex) {
+            assertTrue(dates[i].right < dates[i + 1].left, "datas sobrepostas: $dates")
+        }
+
+        val ticks: List<ChartLabel> = config[LineChartTickLabels]
+        assertTrue(ticks.isNotEmpty())
+        val maxTickRight = ticks.maxOf { it.right }
+        ticks.forEach { label ->
+            assertTrue(label.left >= 0f && label.right <= width, "rótulo Y cortado: $label em largura $width")
+        }
+
+        val recordLabel: ChartLabel? = config[LineChartRecordLabel]
+        if (recordLabel != null) {
+            assertTrue(
+                recordLabel.left >= maxTickRight && recordLabel.right <= width,
+                "rótulo do recorde fora ou sobreposto ao eixo Y ($maxTickRight): $recordLabel em largura $width",
+            )
+        }
     }
 }

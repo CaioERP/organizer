@@ -73,6 +73,10 @@ internal data class ChartLabel(val text: String, val left: Float, val right: Flo
 
 /** Só para testes: o texto do Canvas não aparece na árvore de acessibilidade. */
 internal val LineChartDateLabels = SemanticsPropertyKey<List<ChartLabel>>("LineChartDateLabels")
+internal val LineChartPoints = SemanticsPropertyKey<List<LinePoint>>("LineChartPoints")
+internal val LineChartRecordIndex = SemanticsPropertyKey<Int?>("LineChartRecordIndex")
+internal val LineChartTickLabels = SemanticsPropertyKey<List<ChartLabel>>("LineChartTickLabels")
+internal val LineChartRecordLabel = SemanticsPropertyKey<ChartLabel?>("LineChartRecordLabel")
 
 /**
  * Gráfico de um valor ao longo do tempo. [points] vem em ordem de data e [recordIndex] aponta o
@@ -169,7 +173,13 @@ private fun Plot(
             Modifier
                 .fillMaxWidth()
                 .height(height)
-                .semantics { this[LineChartDateLabels] = geometry.dateLabels.map { it.bounds } }
+                .semantics {
+                    this[LineChartDateLabels] = geometry.dateLabels.map { it.bounds }
+                    this[LineChartPoints] = points
+                    this[LineChartRecordIndex] = recordIndex
+                    this[LineChartTickLabels] = geometry.ticks.mapNotNull { it.label?.bounds }
+                    this[LineChartRecordLabel] = geometry.record?.label?.bounds
+                }
                 .pointerInput(geometry, onSelect) {
                     detectTapGestures { tap ->
                         geometry.dots.keys.minByOrNull { abs(geometry.dots.getValue(it).x - tap.x) }

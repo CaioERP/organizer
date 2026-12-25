@@ -496,7 +496,7 @@ class HistoryScreenTest {
                     onBack = { backCalls++ },
                     onEdit = {},
                     onDeleted = { deletedCalls++ },
-                    confirmDelete = true,
+                    confirmDelete = { true },
                 )
             }
         }
@@ -538,7 +538,7 @@ class HistoryScreenTest {
                     onBack = { backCalls++ },
                     onEdit = {},
                     onDeleted = null,
-                    confirmDelete = true,
+                    confirmDelete = { true },
                 )
             }
         }

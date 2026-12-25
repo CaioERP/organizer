@@ -35,10 +35,7 @@ class EvolutionViewModel(
         history.observeWeekSets(),
         history.observeExercisesDone(),
     ) { weekMap, exercises ->
-        val weekRows = weekMap.entries
-            .filter { it.value > 0 }
-            .sortedWith(compareByDescending<Map.Entry<MuscleGroup, Int>> { it.value }.thenBy { it.key.ordinal })
-            .map { MuscleWeekSetsUi(it.key, it.value) }
+        val weekRows = weekMuscleRows(weekMap)
         EvolutionUiState(
             loaded = true,
             today = logicalDay.today(),
@@ -54,3 +51,9 @@ class EvolutionViewModel(
             initialValue = EvolutionUiState(today = logicalDay.today()),
         )
 }
+
+internal fun weekMuscleRows(weekMap: Map<MuscleGroup, Int>): List<MuscleWeekSetsUi> =
+    weekMap.entries
+        .filter { it.value > 0 }
+        .sortedWith(compareByDescending<Map.Entry<MuscleGroup, Int>> { it.value }.thenBy { it.key.ordinal })
+        .map { MuscleWeekSetsUi(it.key, it.value) }

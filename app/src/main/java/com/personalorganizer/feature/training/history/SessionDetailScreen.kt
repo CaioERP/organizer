@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -78,7 +77,7 @@ fun SessionDetailScreen(
     onEdit: () -> Unit,
     onOpenExercise: ((Long) -> Unit)? = null,
     onDeleted: ((Long) -> Unit)? = null,
-    confirmDelete: Boolean = false,
+    confirmDelete: () -> Boolean = { false },
 ) {
     val sessionState by produceState<Pair<Boolean, WorkoutSession?>>(
         initialValue = false to null,
@@ -105,15 +104,7 @@ fun SessionDetailScreen(
         if (onDeleted != null) {
             onDeleted(sessionId)
         } else {
-            container.appScope.launch {
-                try {
-                    withContext(NonCancellable) { container.history.delete(sessionId) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    Log.e("SessionDetail", "Falha ao apagar treino", e)
-                }
-            }
+            deleteSessionInBackground(container, sessionId)
             onBack()
         }
     }
@@ -176,7 +167,7 @@ fun SessionDetailScreen(
                                 text = { Text(stringResource(R.string.history_delete), color = colors.alert) },
                                 onClick = {
                                     menuOpen = false
-                                    if (confirmDelete) {
+                                    if (confirmDelete()) {
                                         confirmingDelete = true
                                     } else {
                                         performDelete()
@@ -379,4 +370,16 @@ private data class DetailSetPosition(val warmup: Boolean, val number: Int)
 private fun detailPositionOf(exercise: SessionExercise, set: SessionSet): DetailSetPosition {
     val same = exercise.sets.filter { it.warmup == set.warmup }
     return DetailSetPosition(set.warmup, same.indexOfFirst { it.id == set.id } + 1)
+}
+
+internal fun deleteSessionInBackground(container: AppContainer, sessionId: Long) {
+    container.appScope.launch {
+        try {
+            withContext(NonCancellable) { container.history.delete(sessionId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.e("SessionDetail", "Falha ao apagar treino", e)
+        }
+    }
 }

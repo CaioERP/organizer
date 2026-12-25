@@ -1170,7 +1170,7 @@ class AppNavTest {
         composeRule.onNodeWithText("Histórico").performClick()
         composeRule.waitForText("sex., 18/12, 30 min")
 
-        // Histórico -> primeiro treino (18/12) -> evolução (Supino reto) -> segundo treino (19/12).
+        // Histórico -> treino mais recente (19/12) -> evolução (Supino reto) -> treino anterior (18/12).
         composeRule.onAllNodesWithText("Treino A").onFirst().performClick()
         composeRule.waitForText("Editar")
         composeRule.onNodeWithText("Supino reto").performClick()
@@ -1191,5 +1191,135 @@ class AppNavTest {
             runBlocking { container.history.observeEntries().first().map { it.id } == listOf(secondId) }
         }
         kotlin.test.assertTrue(firstId != secondId)
+    }
+
+    @Test
+    fun history_deleteFromDetail_afterReturningFromSubscreenRestore_stillUsesUndo() {
+        runBlocking { createFinishedWorkout() }
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Começar")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Histórico"))
+        composeRule.onNodeWithText("Histórico").performClick()
+        composeRule.waitUntilIdle { composeRule.onAllNodesWithText("Montar treino").fetchSemanticsNodes().isEmpty() && composeRule.onAllNodesWithText("Exercícios").fetchSemanticsNodes().isEmpty() }
+        composeRule.waitForText("Treino A")
+        composeRule.onNodeWithText("Treino A").performClick()
+        composeRule.waitForText("Editar")
+
+        composeRule.onNodeWithText("Editar").performClick()
+        composeRule.waitForText("Salvar")
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForText("Salvar")
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForText("Editar")
+
+        composeRule.onNodeWithContentDescription("Mais opções").performClick()
+        composeRule.onNodeWithText("Apagar").performClick()
+
+        composeRule.waitForText("Treino apagado")
+        composeRule.onNodeWithText("Apagar treino?").assertDoesNotExist()
+        composeRule.onNodeWithText("Desfazer").performClick()
+        composeRule.waitForText("Treino A")
+    }
+
+    @Test
+    fun days_deleteSessionFromDetail_asksConfirmation_andDeletesImmediately() {
+        val sessionId = runBlocking {
+            container.settings.completeOnboarding(LocalDate.of(2026, 12, 1))
+            container.exercises.ensureCatalog()
+            val bench = container.exercises.observeVisible().first().first { it.catalogKey == "supino_reto" }
+            val workoutId = container.workouts.create("Treino A")
+            container.workouts.addExercises(workoutId, listOf(bench.id))
+            val sId = (container.sessions.start(workoutId) as com.personalorganizer.domain.workout.StartResult.Started).id
+            val setId = container.sessions.observeSession(sId).first()!!.exercises.first().sets.first().id
+            container.sessions.updateValues(setId, com.personalorganizer.domain.workout.SetValues(loadGrams = 40_000, reps = 10))
+            container.sessions.confirm(setId)
+            container.sessions.finish(sId)
+            val pastDay = LocalDate.of(2026, 12, 17)
+            container.history.save(
+                container.history.draftOf(sId)!!.copy(
+                    day = pastDay,
+                    start = java.time.LocalTime.of(18, 40),
+                    end = java.time.LocalTime.of(19, 32),
+                ),
+            )
+            sId
+        }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Dias")
+        composeRule.onNodeWithText("Dias").performClick()
+        composeRule.waitForText("Treino feito")
+
+        composeRule.onNodeWithContentDescription("17 de dezembro, treino feito").performClick()
+        composeRule.waitForText("Abrir o dia")
+        composeRule.onNodeWithContentDescription("17 de dezembro, treino feito").performScrollTo().performClick()
+        composeRule.waitForText("Quinta, 17 de dezembro")
+
+        composeRule.onNodeWithText("Treino A").performClick()
+        composeRule.waitForText("18:40 às 19:32")
+
+        composeRule.onNodeWithContentDescription("Mais opções").performClick()
+        composeRule.onNodeWithText("Apagar").performClick()
+
+        composeRule.waitForText("Apagar treino?")
+        composeRule.onNodeWithText("Ele sai do histórico e da evolução. Não dá para desfazer.").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancelar").performClick()
+        composeRule.onNodeWithText("Apagar treino?").assertDoesNotExist()
+        kotlin.test.assertEquals(1, runBlocking { container.history.observeEntries().first().size })
+
+        composeRule.onNodeWithContentDescription("Mais opções").performClick()
+        composeRule.onNodeWithText("Apagar").performClick()
+        composeRule.waitForText("Apagar treino?")
+        composeRule.onNodeWithText("Apagar").performClick()
+
+        composeRule.waitForText("Quinta, 17 de dezembro")
+        composeRule.onNodeWithText("Desfazer").assertDoesNotExist()
+        composeRule.waitUntilIdle(timeoutMillis = 2_000) {
+            runBlocking { container.history.observeEntries().first().none { it.id == sessionId } }
+        }
+        composeRule.onNodeWithText("Treino A").assertDoesNotExist()
+    }
+
+    @Test
+    fun evolution_deleteSessionFailure_doesNotCrash() {
+        val sessionId = runBlocking { createFinishedWorkout() }
+        container.db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_delete BEFORE DELETE ON workout_sessions BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Começar")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Evolução"))
+        composeRule.onNodeWithText("Evolução").performClick()
+        composeRule.waitForText("Supino reto")
+        composeRule.onNodeWithText("Supino reto").performClick()
+        composeRule.waitForText("Recorde")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Treinos"))
+        composeRule.onAllNodesWithText("19/12").onLast().performScrollTo().performClick()
+        composeRule.waitForText("Editar")
+
+        composeRule.onNodeWithContentDescription("Mais opções").performClick()
+        composeRule.onNodeWithText("Apagar").performClick()
+        composeRule.waitForText("Apagar treino?")
+        composeRule.onNodeWithText("Apagar").performClick()
+
+        composeRule.waitForText("Treinos")
+        composeRule.waitForIdle()
+        kotlin.test.assertEquals(listOf(sessionId), runBlocking { container.history.observeEntries().first().map { it.id } })
     }
 }

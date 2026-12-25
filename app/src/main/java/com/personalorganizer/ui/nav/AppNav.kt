@@ -98,14 +98,12 @@ import com.personalorganizer.feature.training.exercises.ExercisePick
 import com.personalorganizer.feature.training.history.HistoryScreen
 import com.personalorganizer.feature.training.history.SessionDetailScreen
 import com.personalorganizer.feature.training.history.SessionEditorScreen
+import com.personalorganizer.feature.training.history.deleteSessionInBackground
 import com.personalorganizer.feature.training.session.SessionScreen
 import com.personalorganizer.feature.training.session.WorkoutSummaryScreen
 import com.personalorganizer.feature.training.history.WorkoutDaySection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import android.util.Log
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -662,9 +660,6 @@ fun AppNav(
                         }
                         screen<SessionDetailRoute> { entry ->
                             val route = entry.toRoute<SessionDetailRoute>()
-                            val previousIsHistory = remember(entry) {
-                                navController.previousBackStackEntry?.destination?.hasRoute<HistoryRoute>() == true
-                            }
                             SessionDetailScreen(
                                 sessionId = route.id,
                                 container = container,
@@ -681,22 +676,18 @@ fun AppNav(
                                         launchSingleTop = true
                                     }
                                 },
-                                confirmDelete = !previousIsHistory,
+                                confirmDelete = {
+                                    navController.previousBackStackEntry?.destination?.hasRoute<HistoryRoute>() != true
+                                },
                                 onDeleted = { id ->
                                     if (navController.currentBackStackEntry?.id == entry.id) {
+                                        val previousIsHistory =
+                                            navController.previousBackStackEntry?.destination?.hasRoute<HistoryRoute>() == true
                                         if (previousIsHistory) {
                                             navController.getBackStackEntry<HistoryRoute>()
                                                 .savedStateHandle[DELETE_HISTORY_SESSION_ID_KEY] = id
                                         } else {
-                                            container.appScope.launch {
-                                                try {
-                                                    withContext(NonCancellable) { container.history.delete(id) }
-                                                } catch (e: CancellationException) {
-                                                    throw e
-                                                } catch (e: Throwable) {
-                                                    Log.e("SessionDetail", "Falha ao apagar treino", e)
-                                                }
-                                            }
+                                            deleteSessionInBackground(container, id)
                                         }
                                         navController.popBackStack()
                                     }

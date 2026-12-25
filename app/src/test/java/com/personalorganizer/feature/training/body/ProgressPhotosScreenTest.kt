@@ -377,7 +377,7 @@ class ProgressPhotosScreenTest {
         composeRule.onNodeWithText("Galeria").performClick()
         registry.completeGallery(listOf(uri))
 
-        composeRule.waitForText("As mídias do treino chegaram a 1 GB. Apague vídeos ou fotos para adicionar outras.")
+        composeRule.waitForText("As fotos do treino chegaram a 1 GB. Apague algumas para adicionar outras.")
         val photos = runBlocking { container.body.observePhotos().first() }
         assertEquals(0, photos.size)
     }
@@ -414,7 +414,7 @@ class ProgressPhotosScreenTest {
         registry.completeGallery(listOf(u1, u2, u3))
 
         composeRule.waitForText(
-            "As mídias do treino chegaram a 1 GB. Apague vídeos ou fotos para adicionar outras. 2 fotos não puderam ser adicionadas",
+            "As fotos do treino chegaram a 1 GB. Apague algumas para adicionar outras. 2 fotos não puderam ser adicionadas",
         )
         val photos = runBlocking { container.body.observePhotos().first() }
         assertEquals(1, photos.size)
@@ -571,7 +571,7 @@ class ProgressPhotosScreenTest {
         showScreen(
             deletedPhotoId = { deletedId },
             onConsumeDeletedPhoto = { deletedId = null },
-            undoTimeoutMs = 400L,
+            undoTimeoutMs = 2_000L,
         )
         composeRule.waitForText("18 de dezembro")
 
@@ -582,8 +582,8 @@ class ProgressPhotosScreenTest {
 
         composeRule.onNodeWithText("Desfazer").performClick()
         composeRule.waitForText("18 de dezembro")
-        // Espera além do prazo curto do Desfazer para garantir que o arquivo continua intacto.
-        runBlocking { delay(700) }
+        // Espera além do prazo de 2 s do Desfazer para garantir que o arquivo continua intacto.
+        runBlocking { delay(2_300) }
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Foto de 18 de dezembro, 1 de 1").assertExists()
         assertTrue(file.isFile)
@@ -767,7 +767,7 @@ class ProgressPhotosScreenTest {
         composeRule.waitForText("18 de dezembro")
 
         listOf("Fotos de progresso", "Comparar", "18 de dezembro", "Adicionar fotos").forEach { assertFits(it) }
-        composeRule.onNodeWithText("0 MB de 1 GB usados por fotos e vídeos do treino").assertExists()
+        composeRule.onNodeWithText("0 MB de 1 GB usados por fotos do treino").assertExists()
         val button = composeRule.onNodeWithText("Adicionar fotos").getBoundsInRoot()
         assertTrue(button.bottom - button.top >= 56.dp, "botão de 56 dp: ${button.bottom - button.top}")
     }
