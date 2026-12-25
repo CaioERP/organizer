@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.training.history
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,7 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +63,10 @@ import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.organizerColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -71,6 +78,7 @@ fun SessionDetailScreen(
     onEdit: () -> Unit,
     onOpenExercise: ((Long) -> Unit)? = null,
     onDeleted: ((Long) -> Unit)? = null,
+    confirmDelete: Boolean = false,
 ) {
     val sessionState by produceState<Pair<Boolean, WorkoutSession?>>(
         initialValue = false to null,
@@ -82,10 +90,30 @@ fun SessionDetailScreen(
     }
     val (loaded, session) = sessionState
     var popped by remember { mutableStateOf(false) }
+    var confirmingDelete by rememberSaveable { mutableStateOf(false) }
 
     fun backOnce() {
         if (!popped) {
             popped = true
+            onBack()
+        }
+    }
+
+    fun performDelete() {
+        if (popped) return
+        popped = true
+        if (onDeleted != null) {
+            onDeleted(sessionId)
+        } else {
+            container.appScope.launch {
+                try {
+                    withContext(NonCancellable) { container.history.delete(sessionId) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.e("SessionDetail", "Falha ao apagar treino", e)
+                }
+            }
             onBack()
         }
     }
@@ -148,12 +176,10 @@ fun SessionDetailScreen(
                                 text = { Text(stringResource(R.string.history_delete), color = colors.alert) },
                                 onClick = {
                                     menuOpen = false
-                                    popped = true
-                                    if (onDeleted != null) {
-                                        onDeleted(sessionId)
+                                    if (confirmDelete) {
+                                        confirmingDelete = true
                                     } else {
-                                        container.appScope.launch { container.history.delete(sessionId) }
-                                        onBack()
+                                        performDelete()
                                     }
                                 },
                             )
@@ -225,6 +251,33 @@ fun SessionDetailScreen(
                 }
             }
         }
+    }
+
+    if (confirmingDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmingDelete = false },
+            title = { Text(stringResource(R.string.history_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.history_delete_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmingDelete = false
+                        performDelete()
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.history_delete), color = colors.alert)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmingDelete = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
     }
 }
 

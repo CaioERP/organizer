@@ -1009,4 +1009,6 @@
     <string name="history_export">Exportar para planilha</string>
     <string name="history_export_done">Histórico exportado</string>
     <string name="history_export_failed">Não foi possível exportar</string>
+    <string name="history_delete_confirm_title">Apagar treino?</string>
+    <string name="history_delete_confirm_body">Ele sai do histórico e da evolução. Não dá para desfazer.</string>
 </resources>

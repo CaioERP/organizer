@@ -11,6 +11,9 @@ import kotlin.math.pow
 /** Um ponto do gráfico de linha. [value] nulo é dado ausente naquele dia, nunca zero. */
 data class LinePoint(val day: LocalDate, val value: Float?)
 
+/** Escala dos passos do eixo Y: numérica decimal ou segundos redondos para tempo. */
+enum class AxisScale { NUMERIC, TIME_SECONDS }
+
 /** Verdadeiro quando o ponto tem valor finito desenhável; `NaN` e infinito contam como ausentes. */
 internal fun LinePoint.hasFiniteValue(): Boolean = value != null && value.isFinite()
 
@@ -23,13 +26,21 @@ private const val MAX_DECIMALS = 2
 /** Passos redondos dentro de uma década. */
 private val NiceSteps = doubleArrayOf(1.0, 2.0, 2.5, 5.0)
 
+/** Passos redondos em segundos: 1, 2, 5, 10, 15, 30 s; 1, 2, 5, 10, 15, 30 min; 1, 2, 5 h. */
+private val BaseTimeStepsSeconds = doubleArrayOf(
+    1.0, 2.0, 5.0, 10.0, 15.0, 30.0,
+    60.0, 120.0, 300.0, 600.0, 900.0, 1_800.0,
+    3_600.0, 7_200.0, 18_000.0,
+)
+private const val TEN_HOURS_SECONDS = 36_000.0
+
 /**
  * Valores redondos (passos 1, 2, 2,5 ou 5 × 10ⁿ), de 3 a 4, cobrindo todos os pontos, nunca
  * negativos. O passo nunca é mais fino que os próprios dados (inteiros não ganham marca quebrada),
  * então quem consegue formatar os valores consegue formatar o eixo sem repetir rótulos.
  * Com todos os valores iguais, o valor fica na marca do meio.
  */
-fun axisTicks(values: List<Float>): List<Float> {
+fun axisTicks(values: List<Float>, scale: AxisScale = AxisScale.NUMERIC): List<Float> {
     val finite = values.filter { it.isFinite() }
     if (finite.isEmpty()) return emptyList()
     val top = max(finite.max(), 0f)
@@ -45,20 +56,20 @@ fun axisTicks(values: List<Float>): List<Float> {
         // Folga de uns 5%. Prefere um passo redondo perto disso que divida o valor para ele ficar
         // na marca do meio; se o valor for quebrado demais, centraliza no passo de ~5%.
         val room = max(smallest, max * 0.05)
-        val candidates = niceSteps(smallest).takeWhile { it <= room * (1 + EPSILON) }.toList()
+        val candidates = stepsFor(scale, smallest).takeWhile { it <= room * (1 + EPSILON) }.toList()
         val exactStep = candidates.lastOrNull { isMultiple(max, it) }
             ?.takeIf { max == 0.0 || it >= room * 0.2 }
         if (exactStep != null) {
             val low = max(0.0, floor(max / exactStep + EPSILON) - 1)
             return List(3) { ((low + it) * exactStep).toFloat() }
         }
-        val step = candidates.lastOrNull() ?: niceSteps(smallest).first()
+        val step = candidates.lastOrNull() ?: stepsFor(scale, smallest).first()
         val midIndex = kotlin.math.round(max / step).toLong()
         val low = max(0.0, (midIndex - 1).toDouble())
         return List(3) { ((low + it) * step).toFloat() }
     }
 
-    for (step in niceSteps(smallest)) {
+    for (step in stepsFor(scale, smallest)) {
         val low = floor(min / step + EPSILON)
         var high = ceil(max / step - EPSILON)
         if (high - low > 3) continue
@@ -77,6 +88,23 @@ private fun isMultiple(value: Double, step: Double): Boolean {
     val times = value / step
     return kotlin.math.abs(times - Math.round(times)) < EPSILON
 }
+
+private fun stepsFor(scale: AxisScale, smallest: Double): Sequence<Double> = when (scale) {
+    AxisScale.NUMERIC -> niceSteps(smallest)
+    AxisScale.TIME_SECONDS -> timeSteps(smallest)
+}
+
+/** Passos de tempo em segundos a partir de [smallest], continuando em múltiplos de 10 h. */
+private fun timeSteps(smallest: Double): Sequence<Double> = sequence {
+    yieldAll(BaseTimeStepsSeconds.asSequence())
+    var decade = TEN_HOURS_SECONDS
+    while (true) {
+        for (multiplier in doubleArrayOf(1.0, 2.0, 5.0)) {
+            yield(multiplier * decade)
+        }
+        decade *= 10.0
+    }
+}.filter { it >= smallest * (1 - EPSILON) }
 
 /** Passos redondos a partir de [smallest], em ordem crescente, só os que são múltiplos dele. */
 private fun niceSteps(smallest: Double): Sequence<Double> {

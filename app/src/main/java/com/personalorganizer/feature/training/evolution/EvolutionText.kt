@@ -92,12 +92,19 @@ fun chartDescription(series: ChartSeries, today: LocalDate): String {
     val last = valid.last()
     val firstText = formatMeasureIntValue(series.measure, checkNotNull(first.value))
     val lastText = formatMeasureIntValue(series.measure, checkNotNull(last.value))
+    val sameMonth = YearMonth.from(first.day) == YearMonth.from(last.day)
     val periodFormatter = when {
-        YearMonth.from(first.day) == YearMonth.from(last.day) ->
-            if (first.day.year == today.year) DayMonth else FullDate
+        sameMonth -> if (first.day.year == today.year) DayMonth else FullDate
         first.day.year == today.year && last.day.year == today.year -> MonthName
         else -> MonthNameYear
     }
+    val endBestValue = if (sameMonth) {
+        valid.filter { it.day == last.day }.maxOf { checkNotNull(it.value) }
+    } else {
+        val lastMonth = YearMonth.from(last.day)
+        valid.filter { YearMonth.from(it.day) == lastMonth }.maxOf { checkNotNull(it.value) }
+    }
+    val endBestText = formatMeasureIntValue(series.measure, endBestValue)
     val recordPoint = series.recordIndex?.let { series.points.getOrNull(it) }?.takeIf { it.value != null }
     val recordSentence = recordPoint?.let {
         val recordValue = formatMeasureIntValue(series.measure, checkNotNull(it.value))
@@ -106,7 +113,7 @@ fun chartDescription(series: ChartSeries, today: LocalDate): String {
     val singleDayHint = if (valid.map { it.day }.distinct().size == 1) " $SINGLE_POINT_HINT_SENTENCE" else ""
 
     return "$title. De $firstText em ${periodFormatter.format(first.day)} " +
-        "a $lastText em ${periodFormatter.format(last.day)}, ${valid.size} treinos." +
+        "a $endBestText em ${periodFormatter.format(last.day)}, ${valid.size} treinos." +
         "$recordSentence Último, $lastText.$singleDayHint"
 }
 

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -475,5 +476,81 @@ class HistoryScreenTest {
 
         composeRule.onNodeWithText("qui., 24/12, 52 min").assertIsDisplayed()
         composeRule.onNodeWithText("qua., 23/12, 1 min").assertIsDisplayed()
+    }
+
+    @Test
+    fun detail_confirmDelete_survivesRotation_doubleTapDeletesOnce_andFailureDoesNotCrash() {
+        val id = runBlocking {
+            val bench = own("Supino")
+            doneWorkout("Treino A", instant(2026, 12, 24, 19, 10), instant(2026, 12, 24, 20, 2), bench, SetValues(loadGrams = 40_000, reps = 10))
+        }
+        val restoration = StateRestorationTester(composeRule)
+        var deletedCalls = 0
+        var backCalls = 0
+
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SessionDetailScreen(
+                    sessionId = id,
+                    container = container,
+                    onBack = { backCalls++ },
+                    onEdit = {},
+                    onDeleted = { deletedCalls++ },
+                    confirmDelete = true,
+                )
+            }
+        }
+
+        composeRule.waitForText("Supino")
+        composeRule.onNodeWithContentDescription("Mais opções").performClick()
+        composeRule.onNodeWithText("Apagar").performClick()
+        composeRule.waitForText("Apagar treino?")
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("Apagar treino?").assertIsDisplayed()
+
+        composeRule.mainClock.autoAdvance = false
+        val confirm = composeRule.onNodeWithText("Apagar")
+        confirm.performClick()
+        confirm.performClick()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertEquals(1, deletedCalls)
+        assertEquals(0, backCalls)
+    }
+
+    @Test
+    fun detail_confirmDeleteFailure_doesNotCrash() {
+        val id = runBlocking {
+            val bench = own("Supino")
+            doneWorkout("Treino A", instant(2026, 12, 24, 19, 10), instant(2026, 12, 24, 20, 2), bench, SetValues(loadGrams = 40_000, reps = 10))
+        }
+        container.db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_delete BEFORE DELETE ON workout_sessions BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+        var backCalls = 0
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SessionDetailScreen(
+                    sessionId = id,
+                    container = container,
+                    onBack = { backCalls++ },
+                    onEdit = {},
+                    onDeleted = null,
+                    confirmDelete = true,
+                )
+            }
+        }
+
+        composeRule.waitForText("Supino")
+        composeRule.onNodeWithContentDescription("Mais opções").performClick()
+        composeRule.onNodeWithText("Apagar").performClick()
+        composeRule.waitForText("Apagar treino?")
+        composeRule.onNodeWithText("Apagar").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, backCalls)
+        assertEquals(1, runBlocking { container.history.observeEntries().first().size })
     }
 }

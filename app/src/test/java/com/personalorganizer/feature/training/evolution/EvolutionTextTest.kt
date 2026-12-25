@@ -37,7 +37,44 @@ class EvolutionTextTest {
         val series = ChartSeries(ChartMeasure.LOAD, points, recordIndex = 10)
 
         assertEquals(
-            "Maior carga por treino. De 35 kg em outubro a 40 kg em dezembro, 12 treinos. Recorde 45 kg em 12/12. Último, 40 kg.",
+            "Maior carga por treino. De 35 kg em outubro a 45 kg em dezembro, 12 treinos. Recorde 45 kg em 12/12. Último, 40 kg.",
+            chartDescription(series, today),
+        )
+    }
+
+    @Test
+    fun description_bestOfLastMonthIsNotRecord() {
+        val series = ChartSeries(
+            measure = ChartMeasure.LOAD,
+            points = listOf(
+                ChartPoint(1L, LocalDate.of(2026, 10, 5), 35_000),
+                ChartPoint(2L, LocalDate.of(2026, 11, 10), 50_000),
+                ChartPoint(3L, LocalDate.of(2026, 12, 5), 42_500),
+                ChartPoint(4L, LocalDate.of(2026, 12, 18), 40_000),
+            ),
+            recordIndex = 1,
+        )
+
+        assertEquals(
+            "Maior carga por treino. De 35 kg em outubro a 42,5 kg em dezembro, 4 treinos. Recorde 50 kg em 10/11. Último, 40 kg.",
+            chartDescription(series, today),
+        )
+    }
+
+    @Test
+    fun description_sameMonth_usesLastDayValue() {
+        val series = ChartSeries(
+            measure = ChartMeasure.LOAD,
+            points = listOf(
+                ChartPoint(1L, LocalDate.of(2026, 12, 2), 35_000),
+                ChartPoint(2L, LocalDate.of(2026, 12, 10), 45_000),
+                ChartPoint(3L, LocalDate.of(2026, 12, 18), 40_000),
+            ),
+            recordIndex = 1,
+        )
+
+        assertEquals(
+            "Maior carga por treino. De 35 kg em 02/12 a 40 kg em 18/12, 3 treinos. Recorde 45 kg em 10/12. Último, 40 kg.",
             chartDescription(series, today),
         )
     }

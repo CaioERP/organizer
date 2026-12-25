@@ -154,4 +154,40 @@ class LineChartGeometryTest {
         val trailingGap = points(*Array(33) { if (it == 32) null else it.toFloat() })
         assertEquals(setOf(31), visibleDots(trailingGap, recordIndex = 32))
     }
+
+    @Test
+    fun timeAxisTicks_roundsToTimeUnits() {
+        assertEquals(
+            listOf(1200f, 1800f, 2400f, 3000f),
+            axisTicks(listOf(1200f, 3000f), AxisScale.TIME_SECONDS),
+        )
+        assertEquals(
+            listOf(1200f, 1500f, 1800f),
+            axisTicks(listOf(1200f, 1800f), AxisScale.TIME_SECONDS),
+        )
+        assertEquals(
+            listOf(1140f, 1200f, 1260f),
+            axisTicks(listOf(1200f), AxisScale.TIME_SECONDS),
+        )
+        assertEquals(
+            listOf(44f, 45f, 46f),
+            axisTicks(listOf(45f), AxisScale.TIME_SECONDS),
+        )
+        assertEquals(
+            listOf(30f, 60f, 90f),
+            axisTicks(listOf(30f, 90f), AxisScale.TIME_SECONDS),
+        )
+        assertEquals(
+            listOf(0f, 1f, 2f),
+            axisTicks(listOf(0f, 1f), AxisScale.TIME_SECONDS),
+        )
+        assertEquals(
+            listOf(36_000f, 54_000f, 72_000f),
+            axisTicks(listOf(36_000f, 72_000f), AxisScale.TIME_SECONDS),
+        )
+        assertEquals(
+            listOf(36_000f, 72_000f, 108_000f, 144_000f),
+            axisTicks(listOf(36_000f, 144_000f), AxisScale.TIME_SECONDS),
+        )
+    }
 }

@@ -45,6 +45,7 @@ import com.personalorganizer.domain.workout.ChartMeasure
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.feature.training.session.SetRow
 import com.personalorganizer.feature.training.session.numericDigits
+import com.personalorganizer.ui.common.AxisScale
 import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.common.LineChart
 import com.personalorganizer.ui.common.OrganizerIconButton
@@ -168,6 +169,11 @@ fun ExerciseEvolutionContent(
                             formatValue = formatValue,
                             description = chart.description,
                             singlePointHint = stringResource(R.string.evolution_single_point_hint),
+                            axisScale = if (chart.measure == ChartMeasure.TIME) {
+                                AxisScale.TIME_SECONDS
+                            } else {
+                                AxisScale.NUMERIC
+                            },
                         )
                     }
 

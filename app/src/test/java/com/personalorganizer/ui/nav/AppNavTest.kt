@@ -29,6 +29,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -1087,5 +1088,108 @@ class AppNavTest {
         composeRule.onNodeWithContentDescription("Voltar").performClick()
         composeRule.waitForText("Quinta, 17 de dezembro")
         composeRule.onNodeWithText("Treinos").assertIsDisplayed()
+    }
+
+    @Test
+    fun evolution_deleteSessionFromDetail_asksConfirmation_andDeletesImmediately() {
+        val sessionId = runBlocking { createFinishedWorkout() }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Começar")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Evolução"))
+        composeRule.onNodeWithText("Evolução").performClick()
+        composeRule.waitForText("Supino reto")
+        composeRule.onNodeWithText("Supino reto").performClick()
+        composeRule.waitForText("Recorde")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Treinos"))
+        composeRule.onAllNodesWithText("19/12").onLast().performScrollTo().performClick()
+        composeRule.waitForText("Editar")
+
+        composeRule.onNodeWithContentDescription("Mais opções").performClick()
+        composeRule.onNodeWithText("Apagar").performClick()
+
+        // Deve abrir confirmação em vez de apagar direto.
+        composeRule.waitForText("Apagar treino?")
+        composeRule.onNodeWithText("Ele sai do histórico e da evolução. Não dá para desfazer.").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancelar").performClick()
+        composeRule.onNodeWithText("Apagar treino?").assertDoesNotExist()
+        kotlin.test.assertEquals(1, runBlocking { container.history.observeEntries().first().size })
+
+        composeRule.onNodeWithContentDescription("Mais opções").performClick()
+        composeRule.onNodeWithText("Apagar").performClick()
+        composeRule.waitForText("Apagar treino?")
+        composeRule.onNodeWithText("Apagar").performClick()
+
+        // Volta para a evolução e apaga do banco na hora, sem snackbar de Desfazer.
+        composeRule.waitForText("Os números aparecem depois do primeiro treino com este exercício.")
+        composeRule.onNodeWithText("Desfazer").assertDoesNotExist()
+        composeRule.waitUntilIdle(timeoutMillis = 2_000) {
+            runBlocking { container.history.observeEntries().first().none { it.id == sessionId } }
+        }
+    }
+
+    @Test
+    fun historyThenEvolution_deleteOtherSession_asksConfirmation_andLeavesFirstIntact() {
+        val (firstId, secondId) = runBlocking {
+            container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+            container.exercises.ensureCatalog()
+            val bench = container.exercises.observeVisible().first().first { it.catalogKey == "supino_reto" }
+            val workoutId = container.workouts.create("Treino A")
+            container.workouts.addExercises(workoutId, listOf(bench.id))
+
+            suspend fun finish(day: LocalDate): Long {
+                val sId = (container.sessions.start(workoutId) as com.personalorganizer.domain.workout.StartResult.Started).id
+                val setId = container.sessions.observeSession(sId).first()!!.exercises.first().sets.first().id
+                container.sessions.updateValues(setId, com.personalorganizer.domain.workout.SetValues(loadGrams = 40_000, reps = 10))
+                container.sessions.confirm(setId)
+                val startMs = day.atTime(10, 0).atZone(sp).toInstant().toEpochMilli()
+                val endMs = day.atTime(10, 30).atZone(sp).toInstant().toEpochMilli()
+                container.sessions.finish(sId, endedAt = endMs)
+                val wdb = container.db.openHelper.writableDatabase
+                wdb.execSQL("UPDATE workout_sessions SET epochDay = ${day.toEpochDay()}, startedAt = $startMs, endedAt = $endMs WHERE id = $sId")
+                return sId
+            }
+
+            finish(LocalDate.of(2026, 12, 18)) to finish(LocalDate.of(2026, 12, 19))
+        }
+
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Começar")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Histórico"))
+        composeRule.onNodeWithText("Histórico").performClick()
+        composeRule.waitForText("sex., 18/12, 30 min")
+
+        // Histórico -> primeiro treino (18/12) -> evolução (Supino reto) -> segundo treino (19/12).
+        composeRule.onAllNodesWithText("Treino A").onFirst().performClick()
+        composeRule.waitForText("Editar")
+        composeRule.onNodeWithText("Supino reto").performClick()
+        composeRule.waitForText("Recorde")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Treinos"))
+        composeRule.onAllNodesWithText("18/12").onLast().performScrollTo().performClick()
+        composeRule.waitForText("Editar")
+
+        composeRule.onNodeWithContentDescription("Mais opções").performClick()
+        composeRule.onNodeWithText("Apagar").performClick()
+
+        // Mesmo com Histórico mais fundo na pilha, quem está logo abaixo é a evolução: pede confirmação.
+        composeRule.waitForText("Apagar treino?")
+        composeRule.onNodeWithText("Apagar").performClick()
+
+        composeRule.waitForText("19/12")
+        composeRule.waitUntilIdle(timeoutMillis = 2_000) {
+            runBlocking { container.history.observeEntries().first().map { it.id } == listOf(secondId) }
+        }
+        kotlin.test.assertTrue(firstId != secondId)
     }
 }

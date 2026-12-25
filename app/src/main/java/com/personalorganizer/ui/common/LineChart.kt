@@ -90,6 +90,7 @@ fun LineChart(
     description: String,
     modifier: Modifier = Modifier,
     singlePointHint: String? = null,
+    axisScale: AxisScale = AxisScale.NUMERIC,
 ) {
     val present = remember(points) { points.indices.filter { points[it].hasFiniteValue() } }
     if (present.isEmpty()) return
@@ -127,6 +128,7 @@ fun LineChart(
                 points = points,
                 recordIndex = recordIndex,
                 formatValue = formatValue,
+                axisScale = axisScale,
                 selected = tapped,
                 onSelect = { tapped = if (single || it == tapped) null else it },
             )
@@ -147,6 +149,7 @@ private fun Plot(
     points: List<LinePoint>,
     recordIndex: Int?,
     formatValue: (Float) -> String,
+    axisScale: AxisScale,
     selected: Int?,
     onSelect: (Int) -> Unit,
 ) {
@@ -159,8 +162,8 @@ private fun Plot(
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = constraints.maxWidth.toFloat()
-        val geometry = remember(points, recordIndex, formatValue, width, height, density, labelStyle) {
-            geometry(points, recordIndex, formatValue, width, height, density, measurer, labelStyle)
+        val geometry = remember(points, recordIndex, formatValue, axisScale, width, height, density, labelStyle) {
+            geometry(points, recordIndex, formatValue, axisScale, width, height, density, measurer, labelStyle)
         }
         Canvas(
             Modifier
@@ -239,6 +242,7 @@ private fun geometry(
     points: List<LinePoint>,
     recordIndex: Int?,
     formatValue: (Float) -> String,
+    axisScale: AxisScale,
     width: Float,
     height: Dp,
     density: Density,
@@ -250,7 +254,7 @@ private fun geometry(
     val present = points.indices.filter { points[it].hasFiniteValue() }
     val single = present.size == 1
     val values = present.map { checkNotNull(points[it].value) }
-    val ticks = axisTicks(values)
+    val ticks = axisTicks(values, axisScale)
     val low = ticks.first()
     val range = ticks.last() - low
 
