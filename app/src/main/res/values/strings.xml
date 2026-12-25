@@ -908,4 +908,33 @@
     <string name="progress_photo_missing">Esta foto não está neste aparelho</string>
     <string name="progress_photo_compare_cd">Foto de %1$s</string>
     <string name="photo_viewer_image_cd">Foto da nota</string>
+
+    <!-- Plano 18: histórico e correção de treinos -->
+    <string name="history_title">Histórico</string>
+    <string name="history_empty">Os treinos que você finalizar aparecem aqui.</string>
+    <string name="history_month_year">%1$s de %2$d</string>
+    <string name="history_deleted_message">Treino apagado</string>
+    <string name="history_edit">Editar</string>
+    <string name="history_delete">Apagar</string>
+    <string name="history_time_range">%1$s às %2$s</string>
+    <string name="history_duration_label">Duração</string>
+    <string name="history_volume_label">Volume</string>
+    <string name="history_duration_minutes">%1$d min</string>
+    <string name="history_duration_hours">%1$d h</string>
+    <string name="history_duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="history_edit_title">Editar treino</string>
+    <string name="history_date_label">Data</string>
+    <string name="history_start_time">Início</string>
+    <string name="history_end_time">Fim</string>
+    <string name="history_ends_next_day">termina no dia seguinte</string>
+    <string name="history_error_future_day">A data não pode ser no futuro</string>
+    <string name="history_error_future_start">O horário ainda não chegou</string>
+    <string name="history_error_no_sets">Deixe pelo menos uma série</string>
+    <string name="history_remove_exercise">Remover exercício</string>
+    <string name="history_save">Salvar</string>
+    <string name="history_discard_title">Descartar as mudanças?</string>
+    <string name="history_discard_body">O que você mudou não foi salvo.</string>
+    <string name="history_discard_action">Descartar</string>
+    <string name="history_keep_editing">Continuar editando</string>
+    <string name="history_session_gone">Este treino não existe mais</string>
 </resources>

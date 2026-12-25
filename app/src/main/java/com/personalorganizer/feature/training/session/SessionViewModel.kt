@@ -16,14 +16,11 @@ import com.personalorganizer.domain.workout.SessionExercise
 import com.personalorganizer.domain.workout.SessionSet
 import com.personalorganizer.domain.workout.SetValues
 import com.personalorganizer.domain.workout.WorkoutSession
-import com.personalorganizer.domain.workout.formatKg
 import com.personalorganizer.domain.workout.missingValue
 import com.personalorganizer.domain.workout.nextSetId
 import com.personalorganizer.domain.workout.recordsOf
 import com.personalorganizer.ui.common.PendingActionQueue
 import com.personalorganizer.ui.common.UNDO_WINDOW_MS
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -41,19 +38,6 @@ import kotlinx.coroutines.sync.withLock
 
 /** Um toque antes disto depois que a série aberta muda (confirmar, concluir edição ou removê-la) é o mesmo toque, não um sobre a série seguinte. */
 internal const val DOUBLE_TAP_MS = 500L
-
-private const val MAX_LOAD_GRAMS = 1_000_000
-private const val MAX_DISTANCE_METERS = 1_000_000
-private const val MAX_REPS = 999
-internal const val MIN_TIME_SECONDS = 5
-internal const val MAX_TIME_SECONDS = 7_200
-internal const val TIME_STEP_SECONDS = 5
-private const val MAX_CARDIO_MINUTES = 1_440
-internal const val LOAD_LENGTH = 7
-internal const val REPS_LENGTH = 3
-internal const val CARDIO_MINUTES_LENGTH = 4
-internal const val CARDIO_SECONDS_LENGTH = 2
-internal const val DISTANCE_LENGTH = 7
 
 private enum class WriteKind { VALUES, CONFIRMATION, TIMED, STOPWATCH, REMOVAL, ADDITION, SUGGESTION, NOTE, EXERCISE_REMOVAL }
 
@@ -286,31 +270,33 @@ class SessionViewModel(
     }
 
     fun typeLoad(setId: Long, text: String) = type(setId) {
-        it.copy(load = text.filter { char -> char.isDigit() || char == ',' || char == '.' }.take(LOAD_LENGTH))
+        it.copy(load = filterLoadInput(text))
     }
 
     fun typeReps(setId: Long, text: String) = type(setId) {
-        it.copy(reps = text.filter(Char::isDigit).take(REPS_LENGTH))
+        it.copy(reps = filterRepsInput(text))
     }
 
     fun stepLoad(setId: Long, up: Boolean) {
         val (exercise, set) = state.value.session?.find(setId) ?: return
-        val typed = mutableState.value.drafts[setId]?.load
-        val current = if (typed != null) loadGramsOf(typed) else set.values.loadGrams?.toLong()
-        if (current == null && !up) return
-        val step = if (up) exercise.loadStepGrams else -exercise.loadStepGrams
-        val next = ((current ?: 0L) + step).coerceIn(0L, MAX_LOAD_GRAMS.toLong()).toInt()
-        typeLoad(setId, formatKg(next).removeSuffix(" kg"))
+        val next = stepLoadText(
+            typedText = mutableState.value.drafts[setId]?.load,
+            storedGrams = set.values.loadGrams,
+            stepGrams = exercise.loadStepGrams,
+            up = up,
+        ) ?: return
+        typeLoad(setId, next)
         commit(setId)
     }
 
     fun stepReps(setId: Long, up: Boolean) {
         val (_, set) = state.value.session?.find(setId) ?: return
-        val typed = mutableState.value.drafts[setId]?.reps
-        val current = if (typed != null) typed.toIntOrNull() else set.values.reps
-        if (current == null && !up) return
-        val next = ((current ?: 0) + if (up) 1 else -1).coerceIn(1, MAX_REPS)
-        typeReps(setId, next.toString())
+        val next = stepRepsText(
+            typedText = mutableState.value.drafts[setId]?.reps,
+            storedReps = set.values.reps,
+            up = up,
+        ) ?: return
+        typeReps(setId, next)
         commit(setId)
     }
 
@@ -320,12 +306,7 @@ class SessionViewModel(
             ?: set.values.seconds
             ?: exercise.targetSeconds
             ?: 30
-        if ((current <= MIN_TIME_SECONDS && !up) || (current >= MAX_TIME_SECONDS && up)) return
-        val next = if (up) {
-            ((current / TIME_STEP_SECONDS + 1) * TIME_STEP_SECONDS).coerceIn(MIN_TIME_SECONDS, MAX_TIME_SECONDS)
-        } else {
-            ((current - 1) / TIME_STEP_SECONDS * TIME_STEP_SECONDS).coerceIn(MIN_TIME_SECONDS, MAX_TIME_SECONDS)
-        }
+        val next = stepTimeSeconds(current, up)
         if (next == current && set.values.seconds != null) return
         type(setId) { it.copy(targetSeconds = next) }
         commit(setId)
@@ -570,13 +551,9 @@ class SessionViewModel(
         val (exercise, set) = found
         var values: SetValues = set.values
         draft.load?.let { text ->
-            val grams = if (text.isBlank()) {
-                null
-            } else {
-                loadGramsOf(text) ?: return reject(setId, FieldErrorKind.MISSING_LOAD)
-            }
-            if (grams != null && grams > MAX_LOAD_GRAMS) return reject(setId, FieldErrorKind.LOAD_RANGE)
-            values = values.copy(loadGrams = grams?.toInt())
+            val (grams, err) = parseLoadGrams(text)
+            if (err != null) return reject(setId, err)
+            values = values.copy(loadGrams = grams)
         }
         draft.reps?.let { text -> values = values.copy(reps = text.toIntOrNull()?.takeIf { it > 0 }) }
         draft.targetSeconds?.let { sec ->
@@ -585,30 +562,18 @@ class SessionViewModel(
         if (draft.minutes != null || draft.seconds != null) {
             val minText = draft.minutes ?: (set.values.seconds?.div(60))?.toString().orEmpty()
             val secText = draft.seconds ?: (set.values.seconds?.rem(60))?.toString().orEmpty()
-            val sec = if (secText.isBlank()) 0 else secText.toIntOrNull() ?: return reject(setId, FieldErrorKind.CARDIO_SECONDS_RANGE)
-            if (sec !in 0..59) return reject(setId, FieldErrorKind.CARDIO_SECONDS_RANGE)
-            val min = if (minText.isBlank()) 0 else minText.toIntOrNull() ?: return reject(setId, FieldErrorKind.CARDIO_TIME_RANGE)
-            if (min > MAX_CARDIO_MINUTES) return reject(setId, FieldErrorKind.CARDIO_TIME_RANGE)
-            val total = min * 60 + sec
-            values = values.copy(seconds = total.takeIf { it > 0 })
+            val (total, err) = parseCardioSeconds(minText, secText)
+            if (err != null) return reject(setId, err)
+            values = values.copy(seconds = total)
         }
         draft.distance?.let { text ->
-            val meters = if (text.isBlank()) {
-                null
-            } else {
-                distanceMetersOf(text) ?: return reject(setId, FieldErrorKind.MISSING_CARDIO)
-            }
-            if (meters != null && meters > MAX_DISTANCE_METERS) return reject(setId, FieldErrorKind.DISTANCE_RANGE)
-            values = values.copy(distanceMeters = meters?.toInt()?.takeIf { it > 0 })
+            val (meters, err) = parseDistanceMeters(text)
+            if (err != null) return reject(setId, err)
+            values = values.copy(distanceMeters = meters)
         }
         if (set.confirmedAt != null) {
             missingValue(exercise.type, values)?.let {
-                val kind = if (exercise.type == ExerciseType.CARDIO && it == MissingValue.TIME) {
-                    FieldErrorKind.MISSING_CARDIO
-                } else {
-                    it.errorKind
-                }
-                return reject(setId, kind)
+                return reject(setId, missingErrorKind(exercise.type, it))
             }
         }
         if (values != set.values) {
@@ -722,44 +687,3 @@ private val MissingValue.errorKind: FieldErrorKind
         MissingValue.REPS -> FieldErrorKind.MISSING_REPS
         MissingValue.TIME -> FieldErrorKind.MISSING_TIME
     }
-
-/** "42,5" ou "42.5" → 42500; null se não é um número. */
-internal fun loadGramsOf(text: String): Long? {
-    val number = text.trim().replace(',', '.').removeSuffix(".")
-    val complete = if (number.startsWith(".")) "0$number" else number
-    return complete.toBigDecimalOrNull()?.movePointRight(3)?.setScale(0, RoundingMode.HALF_UP)?.toLong()
-}
-
-/** "3,25" ou "3.25" → 3250; acima de 1.000 km devolve `MAX_DISTANCE_METERS + 1`; null se não é um número. */
-internal fun distanceMetersOf(text: String): Long? {
-    val number = text.trim().replace(',', '.').removeSuffix(".")
-    if (number.isEmpty()) return null
-    val complete = if (number.startsWith(".")) "0$number" else number
-    val meters = complete.toBigDecimalOrNull()?.movePointRight(3)?.setScale(0, RoundingMode.HALF_UP) ?: return null
-    return if (meters > BigDecimal.valueOf(MAX_DISTANCE_METERS.toLong())) {
-        MAX_DISTANCE_METERS + 1L
-    } else {
-        meters.toLong()
-    }
-}
-
-/** Aceita dígitos, uma vírgula ou ponto, e até duas casas decimais. */
-internal fun filterDistanceInput(text: String): String {
-    val out = StringBuilder()
-    var decimals = -1
-    for (ch in text) {
-        when {
-            ch.isDigit() -> {
-                if (decimals >= 2) continue
-                out.append(ch)
-                if (decimals >= 0) decimals++
-            }
-            (ch == ',' || ch == '.') && decimals < 0 -> {
-                out.append(ch)
-                decimals = 0
-            }
-        }
-        if (out.length >= DISTANCE_LENGTH) break
-    }
-    return out.toString()
-}

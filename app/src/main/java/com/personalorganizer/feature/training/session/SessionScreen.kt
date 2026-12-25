@@ -69,8 +69,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -103,7 +101,6 @@ import com.personalorganizer.ui.common.rememberUndoAnnouncer
 import com.personalorganizer.ui.common.rememberUndoWindow
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.Space
-import com.personalorganizer.ui.theme.appendNumeric
 import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
 import kotlinx.coroutines.delay
@@ -754,17 +751,6 @@ private fun cardioEditorValues(set: SessionSet, state: SessionUiState): CardioEd
     val seconds = draft?.seconds ?: totalSeconds?.rem(60)?.takeIf { it > 0 }?.toString()?.padStart(2, '0').orEmpty()
     val distance = draft?.distance ?: set.values.distanceMeters?.let(::distanceInputText).orEmpty()
     return CardioEditorValues(minutes = minutes, seconds = seconds, distance = distance)
-}
-
-/** Algarismos em `numeric`: o zero da Atkinson é cortado. */
-internal fun numericDigits(text: String): AnnotatedString = buildAnnotatedString {
-    var start = 0
-    for (match in Regex("""\d+(?:[,/]\d+)*""").findAll(text)) {
-        append(text.substring(start, match.range.first))
-        appendNumeric(match.value)
-        start = match.range.last + 1
-    }
-    append(text.substring(start))
 }
 
 /** "Finalizar" fica no topo, longe do polegar de propósito. */

@@ -22,6 +22,7 @@ sealed interface ExercisePick {
     data object Library : ExercisePick
     data class ForWorkout(val workoutId: Long) : ExercisePick
     data class ForSession(val sessionId: Long) : ExercisePick
+    data object ForHistory : ExercisePick
     /** Escolha única, filtrada pelo grupo do exercício atual, "Vale só para hoje". */
     data class Swap(val sessionExerciseId: Long) : ExercisePick
 }
@@ -39,7 +40,7 @@ data class ExerciseListUiState(
     val saving: Boolean = false,
     val closed: Boolean = false,
 ) {
-    val isPicker: Boolean get() = pick is ExercisePick.ForWorkout || pick is ExercisePick.ForSession
+    val isPicker: Boolean get() = pick is ExercisePick.ForWorkout || pick is ExercisePick.ForSession || pick is ExercisePick.ForHistory
     val isSwap: Boolean get() = pick is ExercisePick.Swap
 }
 
@@ -175,9 +176,18 @@ class ExerciseListViewModel(
                 val repo = sessions ?: return
                 { repo.addExercises(pick.sessionId, ids) }
             }
-            ExercisePick.Library, is ExercisePick.Swap -> return
+            ExercisePick.Library, ExercisePick.ForHistory, is ExercisePick.Swap -> return
         }
         commitAndLeave(action, onDone)
+    }
+
+    fun confirmPicked(onPicked: (List<Long>) -> Unit) {
+        if (pick !is ExercisePick.ForHistory) return
+        val ids = selectedIds.value
+        if (ids.isEmpty() || adding) return
+        adding = true
+        saving.value = true
+        onPicked(ids)
     }
 
     fun pickSingle(exerciseId: Long, onDone: () -> Unit) {

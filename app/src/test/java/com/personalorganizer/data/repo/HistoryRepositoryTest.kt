@@ -508,4 +508,38 @@ class HistoryRepositoryTest {
         }
         collecting.cancel()
     }
+
+    @Test
+    fun save_addedSet_doesNotStealExistingRecord() = runBlocking {
+        val e = own("Supino")
+        at(20, 10)
+        done(e to listOf(load(40_000)))
+
+        at(23, 19)
+        val id = startId()
+        sessions.addExercises(id, listOf(e))
+        at(23, 19, 55)
+        fill(id, listOf(load(42_500)))
+        at(23, 20, 0)
+        assertTrue(sessions.finish(id))
+
+        val originalSet = session(id).exercises.single().sets.single()
+        assertEquals(millis(23, 19, 55), originalSet.confirmedAt)
+
+        val result = repo.save(
+            draft(id).copy(end = LocalTime.of(19, 30)).editSets(0) {
+                it + DraftSet(null, warmup = false, load(45_000))
+            },
+        )
+
+        assertEquals(SaveDraftResult.Saved, result)
+        val savedExercise = session(id).exercises.single()
+        val (kept, added) = savedExercise.sets
+        assertEquals(millis(23, 19, 55), kept.confirmedAt)
+        assertEquals(millis(23, 19, 55), added.confirmedAt)
+        assertEquals(
+            mapOf(kept.id to RecordKind.LOAD, added.id to RecordKind.LOAD),
+            recordsOf(savedExercise),
+        )
+    }
 }

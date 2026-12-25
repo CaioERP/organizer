@@ -15,10 +15,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -67,10 +69,29 @@ fun DayPickerDialog(
     initial: LocalDate,
     onDismiss: () -> Unit,
     onConfirm: (LocalDate) -> Unit,
+    maxDay: LocalDate? = null,
 ) {
     // O DatePicker fala em meia-noite UTC: converter em outro fuso faria o dia andar.
     val initialMillis = remember(initial) { initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }
-    val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+    val selectable = remember(maxDay) {
+        if (maxDay == null) {
+            DatePickerDefaults.AllDates
+        } else {
+            val maxMillis = maxDay.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= maxMillis
+                override fun isSelectableYear(year: Int) = year <= maxDay.year
+            }
+        }
+    }
+    val yearRange = remember(maxDay) {
+        if (maxDay == null) DatePickerDefaults.YearRange else DatePickerDefaults.YearRange.first..maxDay.year
+    }
+    val pickerState = rememberDatePickerState(
+        initialSelectedDateMillis = initialMillis,
+        yearRange = yearRange,
+        selectableDates = selectable,
+    )
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {

@@ -71,11 +71,13 @@ fun ExerciseListScreen(
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
     onCreate: ((String?) -> Unit)?,
+    onPicked: ((List<Long>) -> Unit)? = null,
 ) {
     val vmKey = when (pick) {
         ExercisePick.Library -> "exercise_list_library"
         is ExercisePick.ForWorkout -> "exercise_list_workout_${pick.workoutId}"
         is ExercisePick.ForSession -> "exercise_list_session_${pick.sessionId}"
+        ExercisePick.ForHistory -> "exercise_list_history"
         is ExercisePick.Swap -> "exercise_list_swap_${pick.sessionExerciseId}"
     }
     val vm: ExerciseListViewModel = viewModel(
@@ -106,7 +108,13 @@ fun ExerciseListScreen(
         onPickSingle = { vm.pickSingle(it, onBack) },
         onEdit = onEdit,
         onCreate = onCreate,
-        onAddSelected = { vm.addSelected(onBack) },
+        onAddSelected = {
+            if (pick is ExercisePick.ForHistory) {
+                vm.confirmPicked { ids -> onPicked?.invoke(ids) ?: onBack() }
+            } else {
+                vm.addSelected(onBack)
+            }
+        },
     )
 }
 

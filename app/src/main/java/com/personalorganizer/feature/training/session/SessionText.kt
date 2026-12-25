@@ -1,11 +1,14 @@
 package com.personalorganizer.feature.training.session
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.buildAnnotatedString
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.LastTime
 import com.personalorganizer.domain.workout.RecordKind
 import com.personalorganizer.domain.workout.SetValues
 import com.personalorganizer.domain.workout.formatDuration
 import com.personalorganizer.domain.workout.formatKg
+import com.personalorganizer.ui.theme.appendNumeric
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -148,6 +151,17 @@ private fun summary(sets: List<SetValues>, type: ExerciseType): String = when (t
 }
 
 private fun spokenCount(number: String, one: String, many: String) = "$number ${if (number == "1") one else many}"
+
+/** Algarismos em `numeric`: o zero da Atkinson é cortado. */
+fun numericDigits(text: String): AnnotatedString = buildAnnotatedString {
+    var start = 0
+    for (match in Regex("""\d+(?:[,/]\d+)*""").findAll(text)) {
+        append(text.substring(start, match.range.first))
+        appendNumeric(match.value)
+        start = match.range.last + 1
+    }
+    append(text.substring(start))
+}
 
 /** 3200 → "3,2". */
 private fun kilometers(meters: Int): String =

@@ -128,56 +128,18 @@ internal fun CardioSetEditor(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
-                    val minutesField = @Composable { fieldMod: Modifier ->
-                        CardioField(
-                            text = values.minutes,
-                            label = stringResource(R.string.session_cardio_minutes),
-                            description = minutesFieldDescription(values.minutes),
-                            isError = error == FieldErrorKind.MISSING_CARDIO || error == FieldErrorKind.CARDIO_TIME_RANGE,
-                            maxLength = CARDIO_MINUTES_LENGTH,
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Next,
-                            allowed = Char::isDigit,
-                            testTag = "session-cardio-minutes",
-                            focus = focus == FieldErrorKind.MISSING_CARDIO || focus == FieldErrorKind.CARDIO_TIME_RANGE,
-                            onFocused = actions.onFocusHandled,
-                            onChange = { actions.onMinutesChange(setId, it) },
-                            onBlur = { actions.onCommit(setId) },
-                            placeholder = if (values.minutes.isNotEmpty()) "00" else null,
-                            modifier = fieldMod,
-                        )
-                    }
-                    val secondsField = @Composable { fieldMod: Modifier ->
-                        CardioField(
-                            text = values.seconds,
-                            label = stringResource(R.string.session_cardio_seconds),
-                            description = secondsFieldDescription(values.seconds),
-                            isError = error == FieldErrorKind.MISSING_CARDIO || error == FieldErrorKind.CARDIO_SECONDS_RANGE,
-                            maxLength = CARDIO_SECONDS_LENGTH,
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Next,
-                            allowed = Char::isDigit,
-                            testTag = "session-cardio-seconds",
-                            focus = focus == FieldErrorKind.CARDIO_SECONDS_RANGE,
-                            onFocused = actions.onFocusHandled,
-                            onChange = { actions.onSecondsChange(setId, it) },
-                            onBlur = { actions.onCommit(setId) },
-                            placeholder = if (values.minutes.isNotEmpty()) "00" else null,
-                            modifier = fieldMod,
-                        )
-                    }
-                    if (fontScale >= 1.5f) {
-                        minutesField(Modifier.fillMaxWidth())
-                        secondsField(Modifier.fillMaxWidth())
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(Space.s),
-                        ) {
-                            minutesField(Modifier.weight(1f))
-                            secondsField(Modifier.weight(1f))
-                        }
-                    }
+                    CardioTimeFields(
+                        minutes = values.minutes,
+                        seconds = values.seconds,
+                        error = error,
+                        focus = focus,
+                        minutesTag = "session-cardio-minutes",
+                        secondsTag = "session-cardio-seconds",
+                        onFocusHandled = actions.onFocusHandled,
+                        onMinutesChange = { actions.onMinutesChange(setId, it) },
+                        onSecondsChange = { actions.onSecondsChange(setId, it) },
+                        onBlur = { actions.onCommit(setId) },
+                    )
 
                     if (!confirmed) {
                         OrganizerOutlinedButton(
@@ -193,25 +155,14 @@ internal fun CardioSetEditor(
             }
         }
 
-        CardioField(
-            text = values.distance,
-            label = stringResource(R.string.session_cardio_distance),
-            description = distanceFieldDescription(values.distance),
-            isError = error == FieldErrorKind.MISSING_CARDIO || error == FieldErrorKind.DISTANCE_RANGE,
-            errorMessage = error
-                ?.takeIf { it == FieldErrorKind.MISSING_CARDIO || it == FieldErrorKind.DISTANCE_RANGE }
-                ?.let { errorText(it) },
-            maxLength = DISTANCE_LENGTH,
-            keyboardType = KeyboardType.Decimal,
-            imeAction = ImeAction.Done,
-            allowed = { it.isDigit() || it == ',' || it == '.' },
-            transform = ::filterDistanceInput,
+        CardioDistanceField(
+            distance = values.distance,
+            error = error,
+            focus = focus,
             testTag = "session-cardio-distance",
-            focus = focus == FieldErrorKind.DISTANCE_RANGE,
-            onFocused = actions.onFocusHandled,
-            onChange = { actions.onDistanceChange(setId, it) },
+            onFocusHandled = actions.onFocusHandled,
+            onDistanceChange = { actions.onDistanceChange(setId, it) },
             onBlur = { actions.onCommit(setId) },
-            modifier = Modifier.fillMaxWidth(),
         )
 
         if (error != null) {
@@ -289,6 +240,104 @@ private fun StopwatchSection(
             Text(stringResource(R.string.rest_timer_stop))
         }
     }
+}
+
+@Composable
+internal fun CardioTimeFields(
+    minutes: String,
+    seconds: String,
+    error: FieldErrorKind?,
+    focus: FieldErrorKind?,
+    minutesTag: String,
+    secondsTag: String,
+    onFocusHandled: () -> Unit,
+    onMinutesChange: (String) -> Unit,
+    onSecondsChange: (String) -> Unit,
+    onBlur: () -> Unit,
+) {
+    val fontScale = LocalDensity.current.fontScale
+    val minutesField = @Composable { fieldMod: Modifier ->
+        CardioField(
+            text = minutes,
+            label = stringResource(R.string.session_cardio_minutes),
+            description = minutesFieldDescription(minutes),
+            isError = error == FieldErrorKind.MISSING_CARDIO || error == FieldErrorKind.CARDIO_TIME_RANGE,
+            maxLength = CARDIO_MINUTES_LENGTH,
+            keyboardType = KeyboardType.Number,
+            imeAction = ImeAction.Next,
+            allowed = Char::isDigit,
+            testTag = minutesTag,
+            focus = focus == FieldErrorKind.MISSING_CARDIO || focus == FieldErrorKind.CARDIO_TIME_RANGE,
+            onFocused = onFocusHandled,
+            onChange = onMinutesChange,
+            onBlur = onBlur,
+            placeholder = if (minutes.isNotEmpty()) "00" else null,
+            modifier = fieldMod,
+        )
+    }
+    val secondsField = @Composable { fieldMod: Modifier ->
+        CardioField(
+            text = seconds,
+            label = stringResource(R.string.session_cardio_seconds),
+            description = secondsFieldDescription(seconds),
+            isError = error == FieldErrorKind.MISSING_CARDIO || error == FieldErrorKind.CARDIO_SECONDS_RANGE,
+            maxLength = CARDIO_SECONDS_LENGTH,
+            keyboardType = KeyboardType.Number,
+            imeAction = ImeAction.Next,
+            allowed = Char::isDigit,
+            testTag = secondsTag,
+            focus = focus == FieldErrorKind.CARDIO_SECONDS_RANGE,
+            onFocused = onFocusHandled,
+            onChange = onSecondsChange,
+            onBlur = onBlur,
+            placeholder = if (minutes.isNotEmpty()) "00" else null,
+            modifier = fieldMod,
+        )
+    }
+    if (fontScale >= 1.5f) {
+        minutesField(Modifier.fillMaxWidth())
+        secondsField(Modifier.fillMaxWidth())
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
+            minutesField(Modifier.weight(1f))
+            secondsField(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+internal fun CardioDistanceField(
+    distance: String,
+    error: FieldErrorKind?,
+    focus: FieldErrorKind?,
+    testTag: String,
+    onFocusHandled: () -> Unit,
+    onDistanceChange: (String) -> Unit,
+    onBlur: () -> Unit,
+) {
+    CardioField(
+        text = distance,
+        label = stringResource(R.string.session_cardio_distance),
+        description = distanceFieldDescription(distance),
+        isError = error == FieldErrorKind.MISSING_CARDIO || error == FieldErrorKind.DISTANCE_RANGE,
+        errorMessage = error
+            ?.takeIf { it == FieldErrorKind.MISSING_CARDIO || it == FieldErrorKind.DISTANCE_RANGE }
+            ?.let { errorText(it) },
+        maxLength = DISTANCE_LENGTH,
+        keyboardType = KeyboardType.Decimal,
+        imeAction = ImeAction.Done,
+        allowed = { it.isDigit() || it == ',' || it == '.' },
+        transform = ::filterDistanceInput,
+        testTag = testTag,
+        focus = focus == FieldErrorKind.DISTANCE_RANGE,
+        onFocused = onFocusHandled,
+        onChange = onDistanceChange,
+        onBlur = onBlur,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable

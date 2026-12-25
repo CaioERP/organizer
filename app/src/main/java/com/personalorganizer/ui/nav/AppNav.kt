@@ -93,7 +93,11 @@ import com.personalorganizer.feature.training.builder.WorkoutTemplatesScreen
 import com.personalorganizer.feature.training.exercises.ExerciseEditorScreen
 import com.personalorganizer.feature.training.exercises.ExerciseListScreen
 import com.personalorganizer.feature.training.exercises.ExercisePick
+import com.personalorganizer.feature.training.history.HistoryScreen
+import com.personalorganizer.feature.training.history.SessionDetailScreen
+import com.personalorganizer.feature.training.history.SessionEditorScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
@@ -149,6 +153,20 @@ data class ProgressPhotoRoute(val id: Long)
 data class PhotoCompareRoute(val firstId: Long, val secondId: Long)
 
 private const val DELETE_PHOTO_ID_KEY = "delete_progress_photo_id"
+private const val DELETE_HISTORY_SESSION_ID_KEY = "delete_history_session_id"
+private const val HISTORY_PICKED_IDS_KEY = "history_picked_exercise_ids"
+
+@Serializable
+object HistoryRoute
+
+@Serializable
+data class SessionDetailRoute(val id: Long)
+
+@Serializable
+data class SessionEditorRoute(val id: Long)
+
+@Serializable
+object HistoryPickerRoute
 
 @Serializable
 object ExercisesRoute
@@ -521,6 +539,99 @@ fun AppNav(
                                 onOpenTemplates = { navController.navigate(WorkoutTemplatesRoute) },
                                 onOpenExercises = { navController.navigate(ExercisesRoute) },
                                 onOpenBody = { navController.navigate(BodyRoute) },
+                                onOpenHistory = { navController.navigate(HistoryRoute) },
+                            )
+                        }
+                        screen<HistoryRoute> { entry ->
+                            val deletedId by entry.savedStateHandle
+                                .getStateFlow<Long?>(DELETE_HISTORY_SESSION_ID_KEY, null)
+                                .collectAsState()
+                            HistoryScreen(
+                                container = container,
+                                onBack = {
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.popBackStack()
+                                    }
+                                },
+                                onOpenSession = { id ->
+                                    navController.navigate(SessionDetailRoute(id)) { launchSingleTop = true }
+                                },
+                                deletedSessionId = deletedId,
+                                onConsumeDeletedSession = {
+                                    entry.savedStateHandle[DELETE_HISTORY_SESSION_ID_KEY] = null
+                                },
+                            )
+                        }
+                        screen<SessionDetailRoute> { entry ->
+                            val route = entry.toRoute<SessionDetailRoute>()
+                            SessionDetailScreen(
+                                sessionId = route.id,
+                                container = container,
+                                onBack = {
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.popBackStack()
+                                    }
+                                },
+                                onEdit = {
+                                    navController.navigate(SessionEditorRoute(route.id)) { launchSingleTop = true }
+                                },
+                                onDeleted = { id ->
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        val historyEntry = runCatching {
+                                            navController.getBackStackEntry<HistoryRoute>()
+                                        }.getOrNull()
+                                        if (historyEntry != null) {
+                                            historyEntry.savedStateHandle[DELETE_HISTORY_SESSION_ID_KEY] = id
+                                        } else {
+                                            container.appScope.launch { container.history.delete(id) }
+                                        }
+                                        navController.popBackStack()
+                                    }
+                                },
+                            )
+                        }
+                        screen<SessionEditorRoute> { entry ->
+                            val route = entry.toRoute<SessionEditorRoute>()
+                            val pickedIds by entry.savedStateHandle
+                                .getStateFlow<LongArray?>(HISTORY_PICKED_IDS_KEY, null)
+                                .collectAsState()
+                            SessionEditorScreen(
+                                sessionId = route.id,
+                                container = container,
+                                onClose = {
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.popBackStack()
+                                    }
+                                },
+                                onAddExercises = {
+                                    navController.navigate(HistoryPickerRoute) { launchSingleTop = true }
+                                },
+                                pickedExerciseIds = pickedIds?.toList().orEmpty(),
+                                onConsumePickedExercises = {
+                                    entry.savedStateHandle[HISTORY_PICKED_IDS_KEY] = null
+                                },
+                            )
+                        }
+                        screen<HistoryPickerRoute> { entry ->
+                            ExerciseListScreen(
+                                container = container,
+                                pick = ExercisePick.ForHistory,
+                                onBack = {
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.popBackStack()
+                                    }
+                                },
+                                onEdit = { id -> navController.navigate(ExerciseEditorRoute(id = id)) },
+                                onCreate = { name -> navController.navigate(ExerciseEditorRoute(prefillName = name)) },
+                                onPicked = { ids ->
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.previousBackStackEntry?.savedStateHandle?.set(
+                                            HISTORY_PICKED_IDS_KEY,
+                                            ids.toLongArray(),
+                                        )
+                                        navController.popBackStack()
+                                    }
+                                },
                             )
                         }
                         screen<BodyRoute> {

@@ -74,6 +74,7 @@ fun TrainingScreen(
     onOpenTemplates: () -> Unit,
     onOpenExercises: () -> Unit,
     onOpenBody: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
 ) {
     val copySuffix = stringResource(R.string.workout_copy_suffix)
     val vm: TrainingViewModel = viewModel(
@@ -106,6 +107,7 @@ fun TrainingScreen(
         onOpenTemplates = onOpenTemplates,
         onOpenExercises = onOpenExercises,
         onOpenBody = onOpenBody,
+        onOpenHistory = onOpenHistory,
         onCreateWorkout = { name -> vm.create(name, onOpenWorkout) },
         onRenameWorkout = vm::rename,
         onDuplicateWorkout = { vm.duplicate(it, copySuffix) },
@@ -130,6 +132,7 @@ fun TrainingContent(
     onMoveWorkout: (Long, Int) -> Unit,
     onDeleteWorkout: (Long) -> Unit,
     onOpenBody: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
 ) {
     val resources = LocalResources.current
     val colors = MaterialTheme.organizerColors
@@ -259,6 +262,23 @@ fun TrainingContent(
                             icon = OrganizerIcons.Dumbbell,
                             title = stringResource(R.string.exercises_title),
                             onClick = onOpenExercises,
+                            trailing = {
+                                Icon(
+                                    imageVector = OrganizerIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = colors.soft,
+                                )
+                            },
+                        )
+                    }
+                }
+                item(key = "history_entry") {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(color = colors.line)
+                        ListItemRow(
+                            icon = OrganizerIcons.Clock,
+                            title = stringResource(R.string.history_title),
+                            onClick = onOpenHistory,
                             trailing = {
                                 Icon(
                                     imageVector = OrganizerIcons.ChevronRight,

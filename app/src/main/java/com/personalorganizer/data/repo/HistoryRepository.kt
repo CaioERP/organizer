@@ -168,8 +168,10 @@ class HistoryRepository(private val db: AppDatabase, private val logicalDay: Log
         }
 
         val (startedAt, endedAt) = times(session, draft)
+        val lastConfirmedAt = sessions.getSets(session.id).mapNotNull { it.confirmedAt }.maxOrNull()
+        val newSetConfirmedAt = maxOf(endedAt, lastConfirmedAt ?: endedAt)
         sessions.updateSession(session.copy(epochDay = day, startedAt = startedAt, endedAt = endedAt))
-        replaceExercises(rows, kept, confirmedAt = endedAt)
+        replaceExercises(rows, kept, confirmedAt = newSetConfirmedAt)
         SaveDraftResult.Saved
     }
 

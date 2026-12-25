@@ -104,7 +104,12 @@ fun SetRow(
                             }
                         }
                         .heightIn(min = 56.dp)
-                        .padding(start = Space.l, top = Space.xs, bottom = Space.xs),
+                        .padding(
+                            start = Space.l,
+                            end = if (onToggle == null) Space.l else 0.dp,
+                            top = Space.xs,
+                            bottom = Space.xs,
+                        ),
                     verticalArrangement = Arrangement.Center,
                     horizontalArrangement = Arrangement.spacedBy(Space.s),
                     itemVerticalAlignment = Alignment.CenterVertically,
@@ -124,14 +129,16 @@ fun SetRow(
                         if (record != null) RecordBadge()
                     }
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(removeLabel) },
-                        onClick = {
-                            menuOpen = false
-                            onRemove?.invoke()
-                        },
-                    )
+                if (onRemove != null) {
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(removeLabel) },
+                            onClick = {
+                                menuOpen = false
+                                onRemove()
+                            },
+                        )
+                    }
                 }
             }
             if (onToggle != null) {

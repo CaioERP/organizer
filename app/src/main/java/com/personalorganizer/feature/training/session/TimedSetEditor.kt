@@ -221,6 +221,14 @@ private fun IdleContent(
 }
 
 @Composable
+internal fun TimedTargetRow(
+    seconds: Int,
+    onStep: (up: Boolean) -> Unit,
+) {
+    TargetRow(seconds = seconds, onStep = onStep)
+}
+
+@Composable
 private fun TargetRow(
     seconds: Int,
     onStep: (up: Boolean) -> Unit,

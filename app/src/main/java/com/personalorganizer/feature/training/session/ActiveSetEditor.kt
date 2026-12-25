@@ -222,7 +222,7 @@ internal fun errorText(kind: FieldErrorKind): String = stringResource(
 /** "Carga ( − ) 40 kg ( + )". Com fonte grande ou tela estreita, o rótulo vai para cima. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ValueRow(
+internal fun ValueRow(
     label: String,
     spokenName: String,
     text: String,

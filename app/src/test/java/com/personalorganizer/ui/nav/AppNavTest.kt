@@ -17,7 +17,10 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assert
 import com.personalorganizer.ui.lock.LockGate
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -621,5 +624,127 @@ class AppNavTest {
         // Um toque de Voltar sai da grade para Medidas (a grade não foi removida da pilha).
         composeRule.onNodeWithContentDescription("Voltar").performClick()
         composeRule.waitForText("Medidas")
+    }
+
+    private suspend fun createFinishedWorkout(): Long {
+        container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+        container.exercises.ensureCatalog()
+        val bench = container.exercises.observeVisible().first().first { it.catalogKey == "supino_reto" }
+        val workoutId = container.workouts.create("Treino A")
+        container.workouts.addExercises(workoutId, listOf(bench.id))
+        val sessionId = (container.sessions.start(workoutId) as com.personalorganizer.domain.workout.StartResult.Started).id
+        val setId = container.sessions.observeSession(sessionId).first()!!.exercises.first().sets.first().id
+        container.sessions.updateValues(setId, com.personalorganizer.domain.workout.SetValues(loadGrams = 40_000, reps = 10))
+        container.sessions.confirm(setId)
+        container.sessions.finish(sessionId)
+        return sessionId
+    }
+
+    @Test
+    fun history_deleteFromDetail_showsUndoOnHistoryAndLeavingWrites() {
+        runBlocking { createFinishedWorkout() }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Medidas")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Histórico"))
+        composeRule.onNodeWithText("Histórico").performClick()
+        composeRule.waitForText("Treino A")
+        composeRule.onNodeWithText("Treino A").performClick()
+        composeRule.waitForText("Editar")
+
+        composeRule.onNodeWithContentDescription("Mais opções").performClick()
+        composeRule.onNodeWithText("Apagar").performClick()
+
+        composeRule.waitForText("Treino apagado")
+        composeRule.onNodeWithText("Treino A").assertDoesNotExist()
+        composeRule.onNodeWithText("Desfazer").performClick()
+        composeRule.waitForText("Treino A")
+
+        composeRule.onNodeWithText("Treino A").performClick()
+        composeRule.waitForText("Editar")
+        composeRule.onNodeWithContentDescription("Mais opções").performClick()
+        composeRule.onNodeWithText("Apagar").performClick()
+        composeRule.waitForText("Treino apagado")
+
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForText("Treino")
+        composeRule.waitUntilIdle(timeoutMillis = 2_000) { runBlocking { container.history.observeEntries().first().isEmpty() } }
+    }
+
+    @Test
+    fun editor_addExercise_appearsInDraftOnly() {
+        val sessionId = runBlocking { createFinishedWorkout() }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Medidas")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Histórico"))
+        composeRule.onNodeWithText("Histórico").performClick()
+        composeRule.waitForText("Treino A")
+        composeRule.onNodeWithText("Treino A").performClick()
+        composeRule.waitForText("Editar")
+        composeRule.onNodeWithText("Editar").performClick()
+        composeRule.waitForText("Supino reto")
+
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Adicionar exercício"))
+        composeRule.onNodeWithText("Adicionar exercício").performClick()
+        composeRule.waitForText("Crucifixo")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Crucifixo"))
+        composeRule.onNodeWithText("Crucifixo").performClick()
+        composeRule.onNodeWithText("Adicionar 1 exercício").performClick()
+
+        composeRule.waitForText("Crucifixo")
+        composeRule.onNodeWithText("Crucifixo").assertIsDisplayed()
+        val beforeSave = runBlocking { container.sessions.observeSession(sessionId).first()!! }
+        kotlin.test.assertEquals(listOf("Supino reto"), beforeSave.exercises.map { it.name })
+
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.onNodeWithText("Descartar").performClick()
+        composeRule.waitForText("Editar")
+        val afterDiscard = runBlocking { container.sessions.observeSession(sessionId).first()!! }
+        kotlin.test.assertEquals(listOf("Supino reto"), afterDiscard.exercises.map { it.name })
+    }
+
+    @Test
+    fun lockGate_keepsSessionEditorDraft() {
+        runBlocking { createFinishedWorkout() }
+        val restoration = StateRestorationTester(composeRule)
+        var startCovered = false
+        lateinit var covered: MutableState<Boolean>
+        restoration.setContent {
+            covered = remember { mutableStateOf(startCovered) }
+            GatedNav(covered.value, link = null, onConsume = {})
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Medidas")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Histórico"))
+        composeRule.onNodeWithText("Histórico").performClick()
+        composeRule.waitForText("Treino A")
+        composeRule.onNodeWithText("Treino A").performClick()
+        composeRule.waitForText("Editar")
+        composeRule.onNodeWithText("Editar").performClick()
+        composeRule.waitForText("Supino reto")
+
+        composeRule.onNodeWithTag("editor-load-0-0").performScrollTo().performTextReplacement("")
+        composeRule.onNodeWithTag("editor-reps-0-0").performScrollTo().performTextReplacement("14")
+
+        startCovered = true
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("Supino reto").assertDoesNotExist()
+
+        covered.value = false
+        composeRule.waitForText("Supino reto")
+        composeRule.onNodeWithTag("editor-load-0-0").assert(hasText(""))
+        composeRule.onNodeWithTag("editor-reps-0-0").assert(hasText("14"))
     }
 }
