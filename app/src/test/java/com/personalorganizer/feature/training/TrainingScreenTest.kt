@@ -16,19 +16,23 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.AppContainer
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.core.workout.RestTimer
 import com.personalorganizer.core.workout.RestTimerPlatform
@@ -645,6 +649,31 @@ class TrainingScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun staleDialog_title_agreesWithTheHour_aUmaEAsDuas() {
+        var hour by androidx.compose.runtime.mutableIntStateOf(1)
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                val millis = LocalDateTime.of(2026, 12, 24, hour, 0).atZone(sp).toInstant().toEpochMilli()
+                com.personalorganizer.feature.training.session.StaleWorkoutDialog(
+                    info = com.personalorganizer.feature.training.session.StaleWorkoutInfo(1L, millis, millis),
+                    zone = sp,
+                    busy = false,
+                    saveFailed = false,
+                    onFinishAtLastSet = {},
+                    onContinue = {},
+                    onDiscard = {},
+                    onRetry = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForText("Este treino está parado desde a 01:00")
+        hour = 2
+        composeRule.waitForText("Este treino está parado desde as 02:00")
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h360dp-xhdpi")
     fun alreadyRunningDialog_atFont2AndShortHeight_everyButtonIsReachable() {
         showDialogsAtSmallSize {
@@ -818,6 +847,90 @@ class TrainingScreenTest {
             assertEquals(0, composeRule.onAllNodesWithText("Já existe um treino em andamento").fetchSemanticsNodes().size)
         } finally {
             Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun staleDialog_usesSingularAtOneHour_andPluralAtTwoHours() {
+        val oneAm = LocalDateTime.of(2026, 12, 24, 1, 0).atZone(sp).toInstant().toEpochMilli()
+        val twoAm = LocalDateTime.of(2026, 12, 24, 2, 0).atZone(sp).toInstant().toEpochMilli()
+        var timeMillis by mutableStateOf(oneAm)
+
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                com.personalorganizer.feature.training.session.StaleWorkoutDialog(
+                    info = com.personalorganizer.feature.training.session.StaleWorkoutInfo(1L, timeMillis, oneAm),
+                    zone = sp,
+                    busy = false,
+                    saveFailed = false,
+                    onFinishAtLastSet = {},
+                    onContinue = {},
+                    onDiscard = {},
+                    onRetry = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Este treino está parado desde a 01:00").assertIsDisplayed()
+
+        composeRule.runOnUiThread { timeMillis = twoAm }
+        composeRule.waitForText("Este treino está parado desde as 02:00")
+    }
+
+    @Test
+    fun moveWorkout_dismissesUndoSnackbar() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dir = java.nio.file.Files.createTempDirectory("training_undo").toFile()
+        val container = AppContainer(
+            context = context,
+            clock = clock,
+            zone = { sp },
+            db = db,
+            dataStore = PreferenceDataStoreFactory.create(
+                scope = scope,
+                produceFile = { java.io.File(dir, "prefs.preferences_pb") },
+            ),
+            appScope = scope,
+        )
+        try {
+            runBlocking {
+                val bench = container.exercises.create(
+                    ExerciseDraft("Supino", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, null),
+                )
+                val a = container.workouts.create("Treino A")
+                val b = container.workouts.create("Treino B")
+                val c = container.workouts.create("Treino C")
+                val d = container.workouts.create("Treino D")
+                listOf(a, b, c, d).forEach { container.workouts.addExercises(it, listOf(bench)) }
+            }
+
+            composeRule.setContent {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    TrainingScreen(container = container, onOpenWorkout = {}, onOpenTemplates = {}, onOpenExercises = {})
+                }
+            }
+
+            composeRule.waitForText("Treino A")
+            composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Treino D"))
+            composeRule.onNodeWithContentDescription("Mais opções para Treino D").performClick()
+            composeRule.onNodeWithText("Apagar").performClick()
+            composeRule.waitForText("Treino apagado. O histórico continua guardado.")
+            composeRule.onNodeWithText("Desfazer").assertIsDisplayed()
+
+            composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Treino B"))
+            composeRule.onNodeWithContentDescription("Mais opções para Treino B").performClick()
+            composeRule.onNodeWithText("Mover para baixo").performClick()
+
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isEmpty()
+            }
+            composeRule.onNodeWithText("Treino apagado. O histórico continua guardado.").assertDoesNotExist()
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
         }
     }
 }

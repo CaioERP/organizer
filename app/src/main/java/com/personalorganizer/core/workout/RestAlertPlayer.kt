@@ -16,12 +16,12 @@ import com.personalorganizer.R
 import com.personalorganizer.data.settings.WorkoutAlert
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -54,7 +54,7 @@ class RestAlertPlayer(
         scope.launch {
             try {
                 val alert = readPreference()
-                coroutineScope {
+                supervisorScope {
                     if (fromBackup || alert != WorkoutAlert.SOUND) {
                         launch {
                             vibrate()
@@ -62,7 +62,17 @@ class RestAlertPlayer(
                             delay(VIBRATION_MS)
                         }
                     }
-                    if (alert != WorkoutAlert.VIBRATION) sound()
+                    if (alert != WorkoutAlert.VIBRATION) {
+                        launch {
+                            try {
+                                sound()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Throwable) {
+                                Log.e(TAG, "Falha ao tocar o aviso", e)
+                            }
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -110,7 +120,9 @@ class RestAlertPlayer(
     private fun vibrate() {
         try {
             startVibration()
-        } catch (e: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
             Log.e(TAG, "Falha ao vibrar", e)
         }
     }

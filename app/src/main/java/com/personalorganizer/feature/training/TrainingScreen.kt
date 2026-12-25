@@ -103,6 +103,12 @@ fun TrainingScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val undoAnnouncer = rememberUndoAnnouncer(snackbarHostState)
 
+    var hadPendingDeletion by remember { mutableStateOf(false) }
+    LaunchedEffect(state.hasPendingDeletion) {
+        if (hadPendingDeletion && !state.hasPendingDeletion) undoAnnouncer.dismiss()
+        hadPendingDeletion = state.hasPendingDeletion
+    }
+
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         vm.refreshNow()
     }

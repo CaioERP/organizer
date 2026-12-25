@@ -1318,8 +1318,85 @@ class AppNavTest {
         composeRule.waitForText("Apagar treino?")
         composeRule.onNodeWithText("Apagar").performClick()
 
-        composeRule.waitForText("Treinos")
         composeRule.waitForIdle()
         kotlin.test.assertEquals(listOf(sessionId), runBlocking { container.history.observeEntries().first().map { it.id } })
+        composeRule.onNodeWithText("Não foi possível apagar").assertIsDisplayed()
+        composeRule.onNodeWithText("Editar").assertIsDisplayed()
+    }
+
+    private fun doubleTapBackDuringTransition() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onAllNodes(hasContentDescription("Voltar")).onFirst().performClick()
+        composeRule.mainClock.advanceTimeBy(40)
+        composeRule.onAllNodes(hasContentDescription("Voltar")).onFirst().performClick()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun doubleTapBackDuringTransition_popsOnlyCurrentScreen_onFourRoutes() {
+        runBlocking {
+            container.settings.completeOnboarding(LocalDate.of(2026, 12, 1))
+            container.categories.activateFromCatalog(setOf("humor"))
+            container.workouts.create("Treino A")
+            container.body.saveDay(LocalDate.of(2026, 12, 18), mapOf(BodyMetric.WEIGHT to 82_000))
+        }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Dias")
+
+        // 1. Fotos (Treino -> Medidas -> Fotos de progresso -> voltar duas vezes -> fica em Medidas)
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Começar")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Medidas"))
+        composeRule.onNodeWithText("Medidas").performClick()
+        composeRule.waitForText("Fotos de progresso")
+        composeRule.onNodeWithText("Fotos de progresso").performScrollTo().performClick()
+        composeRule.waitForText("Adicionar fotos")
+
+        doubleTapBackDuringTransition()
+        composeRule.onNodeWithText("Registrar medidas").assertIsDisplayed()
+
+        // 2. Histórico de medida (Medidas -> Peso -> voltar duas vezes -> fica em Medidas)
+        composeRule.onNodeWithText("Peso").performScrollTo().performClick()
+        composeRule.waitForText("18/12")
+
+        doubleTapBackDuringTransition()
+        composeRule.onNodeWithText("Registrar medidas").assertIsDisplayed()
+
+        // Volta para Treino normalmente.
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForText("Medidas")
+
+        // 3. Editor de exercício (Treino -> Exercícios -> Novo exercício -> voltar duas vezes -> fica em Exercícios)
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Exercícios"))
+        composeRule.onNodeWithText("Exercícios").performClick()
+        composeRule.waitUntilIdle {
+            composeRule.onAllNodes(hasContentDescription("Novo exercício")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Novo exercício").performClick()
+        composeRule.waitForText("Salvar")
+
+        doubleTapBackDuringTransition()
+        composeRule.onNodeWithText("Exercícios").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Novo exercício").assertIsDisplayed()
+
+        // Volta para Treino -> Hoje -> Ajustes -> Categorias.
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForText("Exercícios")
+        composeRule.onAllNodesWithText("Hoje").onFirst().performClick()
+        composeRule.waitForText("Check-in do dia")
+
+        // 4. Categorias (Hoje -> Ajustes -> Gerenciar categorias -> voltar duas vezes -> fica em Ajustes)
+        composeRule.onNodeWithContentDescription("Ajustes").performClick()
+        composeRule.waitForText("Gerenciar categorias")
+        composeRule.onNodeWithText("Gerenciar categorias").performScrollTo().performClick()
+        composeRule.waitForText("Categorias")
+
+        doubleTapBackDuringTransition()
+        composeRule.onNodeWithText("Gerenciar categorias").assertIsDisplayed()
     }
 }

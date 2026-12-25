@@ -70,4 +70,58 @@ class TrainingViewModelTest {
         assertEquals(listOf(b to true), after.workouts.map { it.id to it.suggested })
         job.cancel()
     }
+
+    @Test
+    fun renameFailure_setsActionFailedWithoutCrashing() = runBlocking {
+        val a = workouts.create("A")
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_rename BEFORE UPDATE ON workouts BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+        val vm = TrainingViewModel(workouts, LogicalDay(clock) { sp })
+        val job = launch { vm.state.collect {} }
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+
+        vm.rename(a, "Novo nome")
+
+        withTimeout(5_000) { vm.state.first { it.actionFailed } }
+        assertEquals("A", workouts.observeSummaries().first().single().name)
+        job.cancel()
+    }
+
+    @Test
+    fun duplicateFailure_setsActionFailedWithoutCrashing() = runBlocking {
+        val a = workouts.create("A")
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_dup BEFORE INSERT ON workouts BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+        val vm = TrainingViewModel(workouts, LogicalDay(clock) { sp })
+        val job = launch { vm.state.collect {} }
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+
+        vm.duplicate(a, " (cópia)")
+
+        withTimeout(5_000) { vm.state.first { it.actionFailed } }
+        assertEquals(1, workouts.observeSummaries().first().size)
+        job.cancel()
+    }
+
+    @Test
+    fun moveWorkoutFailure_setsActionFailedWithoutCrashing() = runBlocking {
+        val a = workouts.create("A")
+        val b = workouts.create("B")
+        val c = workouts.create("C")
+        val vm = TrainingViewModel(workouts, LogicalDay(clock) { sp })
+        val job = launch { vm.state.collect {} }
+        withTimeout(5_000) { vm.state.first { it.loaded && it.workouts.size == 3 } }
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_move BEFORE UPDATE ON workouts BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+
+        // b e c não são o treino sugerido (a está no topo como sugerido), então b pode descer para c.
+        vm.moveWorkout(b, +1)
+
+        withTimeout(5_000) { vm.state.first { it.actionFailed } }
+        assertEquals(listOf(a, b, c), workouts.observeSummaries().first().map { it.id })
+        job.cancel()
+    }
 }

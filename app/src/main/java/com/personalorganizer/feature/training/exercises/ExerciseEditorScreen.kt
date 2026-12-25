@@ -25,6 +25,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -91,6 +93,7 @@ fun ExerciseEditorScreen(
         onSave = { vm.save(onClose) },
         onToggleHidden = { vm.toggleHidden(onClose) },
         onDelete = { vm.delete(onClose) },
+        onActionErrorShown = vm::clearActionError,
     )
 }
 
@@ -108,8 +111,10 @@ fun ExerciseEditorContent(
     onSave: () -> Unit,
     onToggleHidden: () -> Unit,
     onDelete: () -> Unit,
+    onActionErrorShown: () -> Unit = {},
 ) {
     val colors = MaterialTheme.organizerColors
+    val snackbarHostState = remember { SnackbarHostState() }
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     var showDiscardConfirm by rememberSaveable { mutableStateOf(false) }
 
@@ -120,11 +125,22 @@ fun ExerciseEditorContent(
     LaunchedEffect(state.notFound) {
         if (state.notFound) onClose()
     }
+    val actionErrorMessage = state.actionErrorRes?.let { stringResource(it) }
+    LaunchedEffect(state.actionErrorRes) {
+        if (actionErrorMessage != null) {
+            try {
+                snackbarHostState.showSnackbar(actionErrorMessage)
+            } finally {
+                onActionErrorShown()
+            }
+        }
+    }
 
     Scaffold(
         modifier = Modifier.imePadding(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Row(
                 modifier = Modifier

@@ -133,6 +133,28 @@ class WorkoutSummaryScreenTest {
     }
 
     @Test
+    fun summary_usesHistoryDurationAndVolumeFormatters() {
+        val data = WorkoutSummaryData(
+            durationMinutes = 75,
+            volumeGrams = 4_250_000L,
+            records = emptyList(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                WorkoutSummaryContent(
+                    data = data,
+                    workoutName = "Treino A",
+                    skippedSets = 0,
+                    onDone = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("1 h 15 min").assertIsDisplayed()
+        composeRule.onNodeWithText("4.250 kg").assertIsDisplayed()
+    }
+
+    @Test
     fun summary_doneDoubleTap_callsOnce() {
         var doneCount = 0
         composeRule.setContent {

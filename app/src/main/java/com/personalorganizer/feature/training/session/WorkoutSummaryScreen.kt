@@ -49,10 +49,11 @@ import com.personalorganizer.domain.workout.RecordKind
 import com.personalorganizer.domain.workout.SessionSet
 import com.personalorganizer.domain.workout.SetValues
 import com.personalorganizer.domain.workout.WorkoutSession
-import com.personalorganizer.domain.workout.formatKg
 import com.personalorganizer.domain.workout.recordsOf
 import com.personalorganizer.domain.workout.volumeGrams
 import com.personalorganizer.domain.workout.workoutMinutes
+import com.personalorganizer.feature.training.history.formatVolumeKg
+import com.personalorganizer.feature.training.history.formatWorkoutDuration
 import com.personalorganizer.ui.common.SectionTitle
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.OrganizerTextStyles
@@ -233,12 +234,12 @@ fun WorkoutSummaryContent(
             ) {
                 SummaryMetric(
                     label = stringResource(R.string.summary_duration_label),
-                    value = stringResource(R.string.session_elapsed, data.durationMinutes),
+                    value = formatWorkoutDuration(data.durationMinutes),
                 )
                 if (data.volumeGrams > 0L) {
                     SummaryMetric(
                         label = stringResource(R.string.summary_volume_label),
-                        value = formatKg(data.volumeGrams),
+                        value = formatVolumeKg(data.volumeGrams),
                     )
                 }
             }

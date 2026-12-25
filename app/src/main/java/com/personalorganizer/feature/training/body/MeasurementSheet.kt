@@ -79,7 +79,7 @@ fun MeasurementSheet(
     today: LocalDate,
     initialDay: LocalDate,
     loadDay: suspend (LocalDate) -> DayMeasurements,
-    onSave: (LocalDate, Map<BodyMetric, Int?>) -> Unit,
+    onSave: suspend (LocalDate, Map<BodyMetric, Int?>) -> Boolean,
     onDismiss: () -> Unit,
 ) {
     var epochDay by rememberSaveable { mutableStateOf(initialDay.toEpochDay()) }
@@ -104,6 +104,8 @@ fun MeasurementSheet(
     }
 
     var saved by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var saveFailed by rememberSaveable { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
     var focused by remember { mutableStateOf<BodyMetric?>(null) }
@@ -115,7 +117,9 @@ fun MeasurementSheet(
 
     ModalBottomSheet(
         onDismissRequest = {
-            if (dirty && !saved) {
+            if (saving) {
+                scope.launch { sheetState.show() }
+            } else if (dirty && !saved) {
                 confirmDiscard = true
                 // A folha já saiu da tela quando este aviso chega: volta com o que foi digitado.
                 scope.launch { sheetState.show() }
@@ -156,6 +160,7 @@ fun MeasurementSheet(
                 OutlinedTextField(
                     value = text,
                     onValueChange = { new ->
+                        saveFailed = false
                         // Voltar ao que está gravado é o mesmo que não ter mexido; enquanto o dia carrega,
                         // apagar o campo também não pode virar exclusão quando o valor antigo chegar.
                         typed = if ((data != null && new == storedText(metric)) || (data == null && new.isBlank())) {
@@ -195,18 +200,37 @@ fun MeasurementSheet(
                     shape = MaterialTheme.shapes.medium,
                 )
             }
+            if (saveFailed) {
+                Text(
+                    text = stringResource(R.string.session_save_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.alert,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             Button(
                 onClick = {
-                    if (!saved) {
-                        saved = true
-                        onSave(day, changes)
-                        onDismiss()
+                    if (!saving && !saved) {
+                        saving = true
+                        saveFailed = false
+                        val snapshotDay = day
+                        val snapshotChanges = changes
+                        scope.launch {
+                            val ok = onSave(snapshotDay, snapshotChanges)
+                            saving = false
+                            if (ok) {
+                                saved = true
+                                onDismiss()
+                            } else {
+                                saveFailed = true
+                            }
+                        }
                     }
                 },
-                enabled = data != null && invalid.isEmpty() && changes.isNotEmpty(),
+                enabled = !saving && data != null && invalid.isEmpty() && changes.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             ) {
-                Text(stringResource(R.string.body_save))
+                Text(stringResource(if (saveFailed) R.string.session_retry else R.string.body_save))
             }
         }
     }

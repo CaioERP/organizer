@@ -57,6 +57,7 @@ data class WorkoutBuilderUiState(
     val workoutId: Long = 0L,
     val name: String = "",
     val blocks: List<List<WorkoutItem>> = emptyList(),
+    val hasPendingRemoval: Boolean = false,
     val announcement: MovedBlock? = null,
 )
 
@@ -92,6 +93,7 @@ class WorkoutBuilderViewModel(
                 workoutId = workout.id,
                 name = workout.name,
                 blocks = visibleBlocks,
+                hasPendingRemoval = hidden.isNotEmpty(),
                 announcement = announced,
             )
         }

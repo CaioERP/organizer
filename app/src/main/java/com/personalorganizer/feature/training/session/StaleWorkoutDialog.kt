@@ -61,12 +61,14 @@ fun StaleWorkoutDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = MaterialTheme.organizerColors
+    val localTime = Instant.ofEpochMilli(info.timeMillis).atZone(zone).toLocalTime()
     val timeText = formatStaleTime(info.timeMillis, zone)
+    val titleRes = if (localTime.hour == 1) R.string.stale_workout_title_one else R.string.stale_workout_title
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(numericDigits(stringResource(R.string.stale_workout_title, timeText)))
+            Text(numericDigits(stringResource(titleRes, timeText)))
         },
         // Texto e botões vão juntos no corpo, que rola: com fonte grande ou em paisagem nada fica cortado.
         text = {

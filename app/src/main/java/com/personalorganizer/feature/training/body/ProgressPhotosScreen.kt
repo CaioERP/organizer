@@ -3,6 +3,7 @@ package com.personalorganizer.feature.training.body
 import android.content.ActivityNotFoundException
 import android.content.res.Resources
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -95,8 +96,12 @@ import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.organizerColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 private const val MAX_COMPARE_SELECTION = 2
@@ -709,69 +714,95 @@ fun ProgressPhotoScreen(
     val resources = LocalResources.current
     var menuOpen by remember { mutableStateOf(false) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
+    var moveFailed by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val inComposition = remember { AtomicBoolean(true) }
     val colors = MaterialTheme.organizerColors
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-    ) {
-        Row(
+    DisposableEffect(Unit) {
+        inComposition.set(true)
+        onDispose { inComposition.set(false) }
+    }
+
+    val moveFailedMessage = stringResource(R.string.session_save_failed)
+    LaunchedEffect(moveFailed) {
+        if (moveFailed) {
+            try {
+                snackbarHostState.showSnackbar(moveFailedMessage)
+            } finally {
+                moveFailed = false
+            }
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.navigationBarsPadding()) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { innerPadding ->
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Space.s, vertical = Space.s),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(innerPadding),
         ) {
-            OrganizerIconButton(
-                icon = OrganizerIcons.Back,
-                contentDescription = stringResource(R.string.common_back),
-                onClick = onBack,
-            )
-            Text(
-                text = photo?.let { resources.formatPhotoDay(it.day, today) }.orEmpty(),
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.ink,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            if (photo != null) {
-                Box {
-                    OrganizerIconButton(
-                        icon = OrganizerIcons.More,
-                        contentDescription = stringResource(R.string.action_more),
-                        onClick = { menuOpen = true },
-                    )
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.progress_photo_move_day)) },
-                            onClick = {
-                                menuOpen = false
-                                showPicker = true
-                            },
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Space.s, vertical = Space.s),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                OrganizerIconButton(
+                    icon = OrganizerIcons.Back,
+                    contentDescription = stringResource(R.string.common_back),
+                    onClick = onBack,
+                )
+                Text(
+                    text = photo?.let { resources.formatPhotoDay(it.day, today) }.orEmpty(),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.ink,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                if (photo != null) {
+                    Box {
+                        OrganizerIconButton(
+                            icon = OrganizerIcons.More,
+                            contentDescription = stringResource(R.string.action_more),
+                            onClick = { menuOpen = true },
                         )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.progress_photo_delete)) },
-                            onClick = {
-                                menuOpen = false
-                                popped = true
-                                onDeleted(photo.id)
-                            },
-                        )
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.progress_photo_move_day)) },
+                                onClick = {
+                                    menuOpen = false
+                                    showPicker = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.progress_photo_delete)) },
+                                onClick = {
+                                    menuOpen = false
+                                    popped = true
+                                    onDeleted(photo.id)
+                                },
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        if (photo != null) {
-            val fullDate = formatFullDate(photo.day)
-            ZoomableImage(
-                file = container.workoutMedia.progressFile(photo.fileName),
-                description = stringResource(R.string.progress_photo_compare_cd, fullDate),
-                missingText = stringResource(R.string.progress_photo_missing),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
+            if (photo != null) {
+                val fullDate = formatFullDate(photo.day)
+                ZoomableImage(
+                    file = container.workoutMedia.progressFile(photo.fileName),
+                    description = stringResource(R.string.progress_photo_compare_cd, fullDate),
+                    missingText = stringResource(R.string.progress_photo_missing),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
         }
     }
 
@@ -783,7 +814,20 @@ fun ProgressPhotoScreen(
             onSelect = { picked ->
                 showPicker = false
                 container.appScope.launch {
-                    container.body.movePhoto(photo.id, picked)
+                    val failed = try {
+                        container.body.movePhoto(photo.id, picked)
+                        false
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Log.e("ProgressPhoto", "Falha ao mudar a data da foto", e)
+                        true
+                    }
+                    if (failed) {
+                        withContext(Dispatchers.Main.immediate) {
+                            if (inComposition.get()) moveFailed = true
+                        }
+                    }
                 }
             },
         )

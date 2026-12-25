@@ -313,14 +313,15 @@ class HistoryRepository(private val db: AppDatabase, private val logicalDay: Log
     ): List<CsvRow> = db.withTransaction {
         val rows = dao.getExportSets()
         var lastExerciseId = -1L
-        var setNumber = 0
+        var warmupNumber = 0
+        var workNumber = 0
         rows.map { row ->
             if (row.sessionExerciseId != lastExerciseId) {
                 lastExerciseId = row.sessionExerciseId
-                setNumber = 1
-            } else {
-                setNumber++
+                warmupNumber = 0
+                workNumber = 0
             }
+            val setNumber = if (row.warmup) ++warmupNumber else ++workNumber
             CsvRow(
                 day = LocalDate.ofEpochDay(row.epochDay),
                 workout = row.workoutName,

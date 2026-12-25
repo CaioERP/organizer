@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.training.body
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.time.LogicalDay
@@ -8,13 +9,19 @@ import com.personalorganizer.data.repo.Measurement
 import com.personalorganizer.domain.workout.BodyMetric
 import com.personalorganizer.ui.common.PendingActionQueue
 import com.personalorganizer.ui.common.UNDO_WINDOW_MS
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
+
+private const val TAG = "BodyViewModel"
 
 data class BodyUiState(
     val loaded: Boolean = false,
@@ -66,9 +73,20 @@ class BodyViewModel(
 
     suspend fun loadDay(day: LocalDate): DayMeasurements = body.dayMeasurements(day)
 
-    fun save(day: LocalDate, values: Map<BodyMetric, Int?>) {
-        appScope.launch { body.saveDay(day, values) }
-    }
+    suspend fun save(day: LocalDate, values: Map<BodyMetric, Int?>): Boolean =
+        appScope.async {
+            withContext(NonCancellable) {
+                try {
+                    body.saveDay(day, values)
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.e(TAG, "Falha ao salvar medidas", e)
+                    false
+                }
+            }
+        }.await()
 }
 
 class MeasurementHistoryViewModel(
@@ -112,12 +130,21 @@ class MeasurementHistoryViewModel(
         return body.dayMeasurements(day)
     }
 
-    fun save(day: LocalDate, values: Map<BodyMetric, Int?>) {
-        appScope.launch {
-            pendingQueue.flush()
-            body.saveDay(day, values)
-        }
-    }
+    suspend fun save(day: LocalDate, values: Map<BodyMetric, Int?>): Boolean =
+        appScope.async {
+            withContext(NonCancellable) {
+                pendingQueue.flush()
+                try {
+                    body.saveDay(day, values)
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.e(TAG, "Falha ao salvar correção de medida", e)
+                    false
+                }
+            }
+        }.await()
 
     private fun key(day: LocalDate): String = "measurement_${day.toEpochDay()}"
 }

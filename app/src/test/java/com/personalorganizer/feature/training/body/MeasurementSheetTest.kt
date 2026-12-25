@@ -45,6 +45,7 @@ class MeasurementSheetTest {
     private val today = LocalDate.of(2026, 12, 24)
     private val stored = mutableMapOf<LocalDate, Map<BodyMetric, Int>>()
     private val saved = mutableListOf<Pair<LocalDate, Map<BodyMetric, Int?>>>()
+    private var saveResult = true
     private var dismissed = 0
 
     private var loadDayOverride: (suspend (LocalDate) -> DayMeasurements)? = null
@@ -62,7 +63,10 @@ class MeasurementSheetTest {
                 today = today,
                 initialDay = today,
                 loadDay = { loadDayOverride?.invoke(it) ?: load(it) },
-                onSave = { day, values -> saved += day to values },
+                onSave = { day, values ->
+                    if (saveResult) saved += day to values
+                    saveResult
+                },
                 onDismiss = { dismissed++ },
             )
         }
@@ -242,6 +246,29 @@ class MeasurementSheetTest {
         save().performSemanticsAction(SemanticsActions.OnClick)
         save().performSemanticsAction(SemanticsActions.OnClick)
         composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(today to mapOf<BodyMetric, Int?>(BodyMetric.WEIGHT to 82_500)), saved)
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun sheet_saveFailure_keepsTypedValuesAndOffersRetry() {
+        saveResult = false
+        show()
+        type("Peso (kg)", "82,5")
+
+        save().performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Não foi possível salvar").assertExists()
+        composeRule.onNodeWithText("Tentar de novo").assertExists()
+        field("Peso (kg)").assert(hasText("82,5"))
+        assertEquals(0, dismissed)
+        assertTrue(saved.isEmpty())
+
+        saveResult = true
+        composeRule.onNodeWithText("Tentar de novo").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
         assertEquals(listOf(today to mapOf<BodyMetric, Int?>(BodyMetric.WEIGHT to 82_500)), saved)

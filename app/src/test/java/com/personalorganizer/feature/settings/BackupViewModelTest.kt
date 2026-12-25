@@ -170,4 +170,56 @@ class BackupViewModelTest {
         vm.stageRestore { readError }
         assertEquals(BackupMessage.ReadFailed, withTimeout(10_000) { vm.state.first { it.message == BackupMessage.ReadFailed } }.message)
     }
+
+    @Test
+    fun confirmRestore_writeFailure_closesPromptAndKeepsCurrentDataIntact() = runBlocking {
+        env.prefs.setAutoEnabled(true)
+        val zipBytes = ByteArrayOutputStream().also { env.service().exportTo(it) }.toByteArray()
+        val vm = viewModel()
+        vm.stageRestore { ByteArrayInputStream(zipBytes) }
+        withTimeout(10_000) { vm.state.first { it.prompt != null } }
+
+        // Torna READY uma pasta existente para simular falha de escrita ao confirmar.
+        File(env.context.filesDir, "restore_pending/READY").mkdirs()
+
+        vm.confirmRestore()
+
+        val state = withTimeout(10_000) { vm.state.first { it.prompt == null && it.message != null } }
+        assertEquals(BackupMessage.ReadFailed, state.message)
+        assertFalse(state.restartRequested)
+        assertTrue(env.prefs.state.first().autoEnabled)
+    }
+
+    @Test
+    fun confirmRestore_noSpaceFailure_closesPromptAndReportsNoSpace() = runBlocking {
+        env.prefs.setAutoEnabled(true)
+        val real = env.service()
+        val failingConfirmService = object : com.personalorganizer.data.backup.BackupService(
+            context = env.context,
+            db = env.db,
+            prefs = env.prefs,
+            appVersion = "1.0",
+            clock = env.clock,
+            folder = env.folder,
+            io = Dispatchers.IO,
+        ) {
+            override suspend fun confirmStagedRestore(): Boolean {
+                throw java.io.IOException(
+                    "sem espaço",
+                    android.system.ErrnoException("write", android.system.OsConstants.ENOSPC),
+                )
+            }
+        }
+        val zipBytes = ByteArrayOutputStream().also { real.exportTo(it) }.toByteArray()
+        val vm = BackupViewModel(failingConfirmService, env.prefs, io = Dispatchers.IO)
+        vm.stageRestore { ByteArrayInputStream(zipBytes) }
+        withTimeout(10_000) { vm.state.first { it.prompt != null } }
+
+        vm.confirmRestore()
+
+        val state = withTimeout(10_000) { vm.state.first { it.prompt == null && it.message != null } }
+        assertEquals(BackupMessage.NoSpace, state.message)
+        assertFalse(state.restartRequested)
+        assertTrue(env.prefs.state.first().autoEnabled)
+    }
 }

@@ -157,6 +157,41 @@ class WorkoutWidgetTest {
         onNode(hasText("Abrir")).assertExists()
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun empty_small1x_showsShortTitleWithButtonAndFullDescription() {
+        val expectedDesc = "Monte seu treino, Treino, Abrir"
+        runGlanceAppWidgetUnitTest {
+            setContext(ApplicationProvider.getApplicationContext<Context>())
+            setAppWidgetSize(smallSize)
+            provideComposable {
+                WorkoutWidgetContent(
+                    model = WorkoutWidgetModel.Empty,
+                    today = today,
+                    startTime = null,
+                )
+            }
+            onNode(hasText("Sem treinos")).assertExists()
+            onNode(hasText("Abrir")).assertExists()
+            onNode(hasClickAction()).assertHasContentDescriptionEqualTo(expectedDesc)
+        }
+
+        val (container, textViews) = renderWidgetAtScale(
+            size = smallSize,
+            fontScale = 1.0f,
+            model = WorkoutWidgetModel.Empty,
+        )
+        val byText = textViews.associateBy { it.text.toString() }
+        val titleView = byText["Sem treinos"]
+        assertTrue(titleView != null, "Missing 'Sem treinos', found=${byText.keys}")
+        assertTrue(byText["Abrir"] != null, "Missing 'Abrir', found=${byText.keys}")
+        val layout = titleView.layout
+        if (layout != null && layout.lineCount > 0) {
+            assertEquals(0, layout.getEllipsisCount(0), "Title 'Sem treinos' should not ellipsize")
+        }
+        assertTrue(expectedDesc in collectDescriptions(container))
+    }
+
     private fun bundlesEqual(a: Bundle?, b: Bundle?): Boolean {
         if (a == null && b == null) return true
         if (a == null || b == null) return false
@@ -367,8 +402,13 @@ class WorkoutWidgetTest {
                     "Subtitle should be hidden at 2x for $model at $size, found=${byText.keys}",
                 )
 
-                val titleView = byText[expectedTitle]
-                assertTrue(titleView != null, "Missing title '$expectedTitle' for $model at $size, found=${byText.keys}")
+                val displayedTitle = if (model == WorkoutWidgetModel.Empty && size == smallSize) {
+                    "Sem treinos"
+                } else {
+                    expectedTitle
+                }
+                val titleView = byText[displayedTitle]
+                assertTrue(titleView != null, "Missing title '$displayedTitle' for $model at $size, found=${byText.keys}")
                 val titleBounds = rectInContainer(container, titleView)
                 assertTrue(
                     titleBounds.top >= 0 && titleBounds.bottom <= container.height &&
@@ -501,15 +541,20 @@ class WorkoutWidgetTest {
                     }
 
                     val byText = textViews.associateBy { it.text.toString() }
-                    val titleView = byText[expectedTitle]
-                    assertTrue(titleView != null, "Missing title '$expectedTitle' at scale=$scale size=$size model=$model")
-                    if (model != WorkoutWidgetModel.Empty) {
+                    val displayedTitle = if (model == WorkoutWidgetModel.Empty && size == smallSize) {
+                        "Sem treinos"
+                    } else {
+                        expectedTitle
+                    }
+                    val titleView = byText[displayedTitle]
+                    assertTrue(titleView != null, "Missing title '$displayedTitle' at scale=$scale size=$size model=$model")
+                    if (model != WorkoutWidgetModel.Empty || (size == smallSize && scale <= 1.15f)) {
                         val titleLayout = titleView.layout
                         if (titleLayout != null && titleLayout.lineCount > 0) {
                             assertEquals(
                                 0,
                                 titleLayout.getEllipsisCount(0),
-                                "Title '$expectedTitle' ellipsized at scale=$scale size=$size model=$model",
+                                "Title '$displayedTitle' ellipsized at scale=$scale size=$size model=$model",
                             )
                         }
                     }
@@ -547,10 +592,11 @@ class WorkoutWidgetTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun emptyState_mediumFont115_doesNotShrinkTitleBelow1x() {
         for (size in listOf(smallSize, largeSize)) {
+            val expectedTitle = if (size == smallSize) "Sem treinos" else "Monte seu treino"
             val (_, views1x) = renderWidgetAtScale(size = size, fontScale = 1.0f, model = WorkoutWidgetModel.Empty)
             val (_, views115x) = renderWidgetAtScale(size = size, fontScale = 1.15f, model = WorkoutWidgetModel.Empty)
-            val title1x = views1x.first { it.text.toString() == "Monte seu treino" }
-            val title115x = views115x.first { it.text.toString() == "Monte seu treino" }
+            val title1x = views1x.first { it.text.toString() == expectedTitle }
+            val title115x = views115x.first { it.text.toString() == expectedTitle }
             assertTrue(
                 title115x.textSize >= title1x.textSize,
                 "Empty title shrank at 1.15x in $size: 1x=${title1x.textSize}px, 1.15x=${title115x.textSize}px",

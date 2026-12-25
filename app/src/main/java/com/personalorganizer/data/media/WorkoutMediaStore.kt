@@ -197,7 +197,10 @@ class WorkoutMediaStore(
             val files = mediaFiles()
             if (files.isNotEmpty()) {
                 val keep = cited()
-                files.filterNot { it.name in keep }.forEach { it.delete() }
+                // Se o banco não cita nenhuma mídia enquanto a pasta tem arquivos (ex.: banco recém-criado após corrupção), preserva os arquivos.
+                if (keep.isNotEmpty()) {
+                    files.filterNot { it.name in keep }.forEach { it.delete() }
+                }
             }
             val cutoff = System.currentTimeMillis() - DRAFT_MAX_AGE_MILLIS
             draftDir.listFiles().orEmpty().filter { it.lastModified() < cutoff }.forEach { it.deleteRecursively() }

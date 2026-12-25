@@ -9,7 +9,6 @@
     <string name="tab_brain">Cérebro</string>
     <string name="tab_progress">Progresso</string>
     <string name="tab_settings">Ajustes</string>
-    <string name="coming_soon">Em breve</string>
 
     <!-- Onboarding -->
     <string name="onboarding_welcome_title">Vamos montar seu dia</string>
@@ -32,11 +31,8 @@
     <string name="checkin_skip">Pular</string>
     <string name="action_back">Voltar</string>
     <string name="action_close">Fechar</string>
-    <string name="action_previous">Anterior</string>
-    <string name="action_next">Próximo</string>
     <string name="action_more">Mais opções</string>
     <string name="action_remove">Remover</string>
-    <string name="action_add">Adicionar</string>
     <string name="checkin_next">Próximo</string>
     <string name="checkin_complete">Concluir o dia</string>
     <string name="checkin_yes">Sim</string>
@@ -940,6 +936,7 @@
     <string name="finish_discard_confirm">Descartar</string>
 
     <string name="stale_workout_title">Este treino está parado desde as %1$s</string>
+    <string name="stale_workout_title_one">Este treino está parado desde a %1$s</string>
     <string name="stale_finish_at_time">Finalizar com esse horário</string>
     <string name="stale_continue">Continuar</string>
 
@@ -966,7 +963,7 @@
     <string name="evolution_exercises_header">Exercícios</string>
     <string name="evolution_exercises_empty">Os exercícios que você fizer aparecem aqui.</string>
     <string name="evolution_last_done">última vez %1$s</string>
-    <string name="evolution_row_supporting">%1$s, %2$s</string>
+    <string name="evolution_row_supporting">Recorde %1$s, %2$s</string>
     <string name="evolution_exercise_empty">Os números aparecem depois do primeiro treino com este exercício.</string>
     <string name="evolution_record_distance_label">Maior distância</string>
     <string name="evolution_record_time_label">Maior tempo</string>
@@ -1001,6 +998,7 @@
     <string name="widget_workout_start">Começar</string>
     <string name="widget_workout_empty_title">Treino</string>
     <string name="widget_workout_empty_subtitle">Monte seu treino</string>
+    <string name="widget_workout_empty_short">Sem treinos</string>
     <string name="widget_workout_open">Abrir</string>
     <string name="widget_workout_preview_subtitle">Próximo treino, último há 3 dias</string>
     <string name="widget_workout_preview_title">Treino A: peito e tríceps</string>
@@ -1014,4 +1012,7 @@
 
     <!-- Plano 17 Task 8: treino com o app bloqueado -->
     <string name="lock_action_return_workout">Voltar ao treino</string>
+
+    <!-- Revisão final, onda 1: falhas de exclusão -->
+    <string name="history_delete_failed">Não foi possível apagar</string>
 </resources>

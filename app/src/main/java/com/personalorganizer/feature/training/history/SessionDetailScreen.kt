@@ -27,15 +27,19 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,10 +67,12 @@ import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.organizerColors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -89,30 +95,71 @@ fun SessionDetailScreen(
     }
     val (loaded, session) = sessionState
     var popped by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteFailed by remember { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val currentOnBack by rememberUpdatedState(onBack)
+    val inComposition = remember { AtomicBoolean(true) }
+
+    DisposableEffect(Unit) {
+        inComposition.set(true)
+        onDispose { inComposition.set(false) }
+    }
 
     fun backOnce() {
         if (!popped) {
             popped = true
-            onBack()
+            currentOnBack()
         }
     }
 
     fun performDelete() {
-        if (popped) return
-        popped = true
+        if (popped || deleting) return
         if (onDeleted != null) {
+            popped = true
             onDeleted(sessionId)
-        } else {
-            deleteSessionInBackground(container, sessionId)
-            onBack()
+            return
+        }
+        deleting = true
+        deleteFailed = false
+        container.appScope.launch {
+            val deleted = try {
+                withContext(NonCancellable) { container.history.delete(sessionId) }
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e("SessionDetail", "Falha ao apagar treino", e)
+                false
+            }
+            withContext(Dispatchers.Main.immediate) {
+                if (!inComposition.get()) return@withContext
+                deleting = false
+                if (deleted) {
+                    backOnce()
+                } else {
+                    deleteFailed = true
+                }
+            }
+        }
+    }
+
+    val deleteFailedText = stringResource(R.string.history_delete_failed)
+    LaunchedEffect(deleteFailed) {
+        if (deleteFailed) {
+            try {
+                snackbarHostState.showSnackbar(deleteFailedText)
+            } finally {
+                deleteFailed = false
+            }
         }
     }
 
     LaunchedEffect(loaded, session) {
         if (loaded && (session == null || session.endedAt == null) && !popped) {
             popped = true
-            onBack()
+            currentOnBack()
         }
     }
 
@@ -122,6 +169,7 @@ fun SessionDetailScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.navigationBarsPadding()) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { innerPadding ->
         Column(
@@ -370,16 +418,4 @@ private data class DetailSetPosition(val warmup: Boolean, val number: Int)
 private fun detailPositionOf(exercise: SessionExercise, set: SessionSet): DetailSetPosition {
     val same = exercise.sets.filter { it.warmup == set.warmup }
     return DetailSetPosition(set.warmup, same.indexOfFirst { it.id == set.id } + 1)
-}
-
-internal fun deleteSessionInBackground(container: AppContainer, sessionId: Long) {
-    container.appScope.launch {
-        try {
-            withContext(NonCancellable) { container.history.delete(sessionId) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            Log.e("SessionDetail", "Falha ao apagar treino", e)
-        }
-    }
 }

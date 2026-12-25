@@ -548,9 +548,36 @@ class HistoryScreenTest {
         composeRule.onNodeWithText("Apagar").performClick()
         composeRule.waitForText("Apagar treino?")
         composeRule.onNodeWithText("Apagar").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitForText("Não foi possível apagar")
 
-        assertEquals(1, backCalls)
+        assertEquals(0, backCalls)
+        assertEquals(1, runBlocking { container.history.observeEntries().first().size })
+    }
+
+    @Test
+    fun history_deleteFailure_showsSnackbarAndRestoresRow() {
+        val id = runBlocking {
+            val bench = own("Supino")
+            doneWorkout("Treino A", instant(2026, 12, 24, 19, 10), instant(2026, 12, 24, 20, 2), bench, SetValues(loadGrams = 40_000, reps = 10))
+        }
+        container.db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_delete BEFORE DELETE ON workout_sessions BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+        var show by mutableStateOf(true)
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                if (show) {
+                    HistoryScreen(container = container, onBack = {}, onOpenSession = {}, deletedSessionId = id)
+                }
+            }
+        }
+        composeRule.waitForText("Treino apagado")
+
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+
+        composeRule.waitForText("Não foi possível apagar")
+        composeRule.waitForText("Treino A")
         assertEquals(1, runBlocking { container.history.observeEntries().first().size })
     }
 }

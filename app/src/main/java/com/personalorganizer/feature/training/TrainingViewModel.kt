@@ -71,6 +71,7 @@ data class TrainingUiState(
     val starting: Boolean = false,
     val staleBusy: Boolean = false,
     val staleSaveFailed: Boolean = false,
+    val hasPendingDeletion: Boolean = false,
     /** Começar ou criar um treino não gravou: a tela avisa uma vez. */
     val actionFailed: Boolean = false,
 )
@@ -152,6 +153,7 @@ class TrainingViewModel(
             starting = flags.starting,
             staleBusy = flags.staleBusy,
             staleSaveFailed = flags.staleSaveFailed,
+            hasPendingDeletion = hidden.isNotEmpty(),
             actionFailed = flags.actionFailed,
         )
     }.stateIn(
@@ -278,11 +280,11 @@ class TrainingViewModel(
     fun rename(id: Long, name: String) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
-        viewModelScope.launch { workouts.rename(id, trimmed) }
+        launchAction { workouts.rename(id, trimmed) }
     }
 
     fun duplicate(id: Long, copySuffix: String) {
-        viewModelScope.launch { workouts.duplicate(id, copySuffix) }
+        launchAction { workouts.duplicate(id, copySuffix) }
     }
 
     fun moveWorkout(id: Long, delta: Int) {
@@ -290,9 +292,21 @@ class TrainingViewModel(
         // O vizinho é o do cartão: o treino sugerido sobe para o topo, mas não tira ninguém do lugar na ordem.
         val visible = state.value.workouts.filterNot { it.suggested }
         val neighbour = visible.getOrNull(visible.indexOfFirst { it.id == id } + delta)?.id ?: return
-        viewModelScope.launch {
+        launchAction {
             pendingQueue.flush()
             workouts.swapWorkouts(id, neighbour)
+        }
+    }
+
+    private fun launchAction(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                actionFailed.value = true
+            }
         }
     }
 

@@ -104,6 +104,12 @@ fun WorkoutBuilderScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val undoAnnouncer = rememberUndoAnnouncer(snackbarHostState)
 
+    var hadPendingRemoval by remember { mutableStateOf(false) }
+    LaunchedEffect(state.hasPendingRemoval) {
+        if (hadPendingRemoval && !state.hasPendingRemoval) undoAnnouncer.dismiss()
+        hadPendingRemoval = state.hasPendingRemoval
+    }
+
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         vm.flushPending()
     }

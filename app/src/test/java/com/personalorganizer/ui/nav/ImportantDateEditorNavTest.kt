@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -137,8 +139,17 @@ class ImportantDateEditorNavTest {
             Thread.sleep(10)
         }
         assertEquals(1, rescheduleCount.get())
-        shadowOf(Looper.getMainLooper()).idle()
-        composeRule.mainClock.advanceTimeByFrame()
+        // Garante que withContext(Dispatchers.Main.immediate) já executou o retorno de onClose antes do fim da animação (120 ms).
+        val uiDeadline = System.currentTimeMillis() + 5_000
+        while (
+            composeRule.onAllNodes(hasText("Salvar") and isEnabled()).fetchSemanticsNodes().isEmpty() &&
+            System.currentTimeMillis() < uiDeadline
+        ) {
+            shadowOf(Looper.getMainLooper()).idle()
+            composeRule.mainClock.advanceTimeByFrame()
+            Thread.sleep(10)
+        }
+        assertTrue(composeRule.onAllNodes(hasText("Salvar") and isEnabled()).fetchSemanticsNodes().isNotEmpty())
 
         // Termina a animação: o destino atual deve ser o Cérebro (lista), não Hoje (raiz).
         composeRule.mainClock.autoAdvance = true

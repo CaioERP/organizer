@@ -1,9 +1,11 @@
 package com.personalorganizer.core.workout
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.data.settings.WorkoutAlert
 import kotlinx.coroutines.CompletableDeferred
@@ -100,6 +102,44 @@ class RestAlertPlayerTest {
 
         val request = assertNotNull(audio.lastAudioFocusRequest).audioFocusRequest
         assertEquals(request, audio.lastAbandonedAudioFocusRequest)
+        assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
+    }
+
+    @Test
+    fun both_whenBeepFailsImmediately_stillVibrates() {
+        val player = player(WorkoutAlert.BOTH, beep = { error("sem player") })
+
+        player.play(fromBackup = false)
+
+        assertTrue(vibrator.isVibrating)
+        player.awaitDone()
+        val request = assertNotNull(audio.lastAudioFocusRequest).audioFocusRequest
+        assertEquals(request, audio.lastAbandonedAudioFocusRequest)
+        assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
+    }
+
+    @Test
+    fun both_whenVibrationFailsImmediately_stillPlaysSound() {
+        val failingContext = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+            override fun getSystemService(name: String): Any? = when (name) {
+                Context.VIBRATOR_MANAGER_SERVICE, Context.VIBRATOR_SERVICE -> null
+                else -> super.getSystemService(name)
+            }
+        }
+        val player = RestAlertPlayer(
+            failingContext,
+            { WorkoutAlert.BOTH },
+            CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        ) { used ->
+            beeps++
+            attributes = used
+        }
+
+        player.play(fromBackup = false)
+        player.awaitDone()
+
+        assertEquals(1, beeps)
         assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
     }
 }

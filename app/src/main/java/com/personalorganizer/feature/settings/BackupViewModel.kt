@@ -8,6 +8,7 @@ import com.personalorganizer.data.backup.BackupPreferences
 import com.personalorganizer.data.backup.BackupService
 import com.personalorganizer.data.backup.BackupTooLargeException
 import com.personalorganizer.data.backup.RestoreCheck
+import com.personalorganizer.data.backup.isNoSpaceError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -169,7 +170,20 @@ class BackupViewModel(
 
     fun confirmRestore() {
         viewModelScope.launch {
-            if (!service.confirmStagedRestore()) {
+            val confirmed = try {
+                service.confirmStagedRestore()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                local.update {
+                    it.copy(
+                        prompt = null,
+                        message = if (isNoSpaceError(e)) BackupMessage.NoSpace else BackupMessage.ReadFailed,
+                    )
+                }
+                return@launch
+            }
+            if (!confirmed) {
                 local.update { it.copy(prompt = null, message = BackupMessage.ReadFailed) }
             } else {
                 restartConfirmed = true

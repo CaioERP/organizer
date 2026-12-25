@@ -451,6 +451,17 @@ class WorkoutMediaStoreTest {
     }
 
     @Test
+    fun sweep_whenCitedEmpty_deletesNothingInFolders() = runBlocking {
+        val media = exerciseMedia("a.mp4", 1)
+        val photo = progressPhoto("b.jpg", 1)
+
+        store.sweep { emptySet() }
+
+        assertEquals(listOf(media), exerciseFiles())
+        assertEquals(listOf(photo), progressFiles())
+    }
+
+    @Test
     fun sweep_removesOnlyOldDrafts() = runBlocking {
         val old = File(draft(1).path)
         val recent = File(draft(1).path)

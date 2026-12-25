@@ -243,4 +243,63 @@ class ExerciseEditorViewModelTest {
 
         assertTrue(state.notFound)
     }
+
+    @Test
+    fun saveFailure_keepsTypedDataAndShowsError() = runBlocking {
+        val vm = ExerciseEditorViewModel(exerciseId = null, repo = repo)
+        vm.setName("Meu exercício")
+        vm.setNote("Cotovelos para dentro")
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_insert BEFORE INSERT ON exercises BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+        var done = 0
+
+        vm.save { done++ }
+        withTimeout(5_000) { vm.state.first { it.actionErrorRes != null } }
+
+        assertEquals(0, done)
+        assertFalse(vm.state.value.saving)
+        assertEquals("Meu exercício", vm.state.value.name)
+        assertEquals("Cotovelos para dentro", vm.state.value.note)
+        assertEquals(R.string.session_save_failed, vm.state.value.actionErrorRes)
+    }
+
+    @Test
+    fun hideFailure_showsErrorWithoutClosing() = runBlocking {
+        repo.ensureCatalog()
+        val supino = repo.observeVisible().first().first { it.catalogKey == "supino_reto" }
+        val vm = ExerciseEditorViewModel(exerciseId = supino.id, repo = repo)
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_hide BEFORE UPDATE ON exercises BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+        var done = 0
+
+        vm.toggleHidden { done++ }
+        withTimeout(5_000) { vm.state.first { it.actionErrorRes != null } }
+
+        assertEquals(0, done)
+        assertEquals(R.string.session_save_failed, vm.state.value.actionErrorRes)
+        assertFalse(repo.get(supino.id)!!.archived)
+    }
+
+    @Test
+    fun deleteFailure_showsErrorWithoutClosing() = runBlocking {
+        val id = repo.create(
+            ExerciseDraft("Meu", MuscleGroup.ABS, ExerciseType.BODYWEIGHT, null, 2_500, null),
+        )
+        val vm = ExerciseEditorViewModel(exerciseId = id, repo = repo)
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_del BEFORE DELETE ON exercises BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+        var done = 0
+
+        vm.delete { done++ }
+        withTimeout(5_000) { vm.state.first { it.actionErrorRes != null } }
+
+        assertEquals(0, done)
+        assertEquals(R.string.history_delete_failed, vm.state.value.actionErrorRes)
+        assertTrue(repo.get(id) != null)
+    }
 }

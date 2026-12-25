@@ -179,7 +179,8 @@ private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, v
 private data class WorkoutWidgetTexts(
     val displaySubtitle: String,
     val fullSubtitle: String,
-    val title: String,
+    val displayTitle: String,
+    val fullTitle: String,
     val actionLabel: String,
 )
 
@@ -198,7 +199,7 @@ fun WorkoutWidgetContent(
     val colors = WidgetColors.current
     val small = LocalSize.current.width < SMALL_WIDTH_THRESHOLD
     val texts = when (model) {
-        WorkoutWidgetModel.NeedsOnboarding -> WorkoutWidgetTexts("", "", "", "")
+        WorkoutWidgetModel.NeedsOnboarding -> WorkoutWidgetTexts("", "", "", "", "")
         is WorkoutWidgetModel.Running -> {
             val time = startTime?.let(::formatClockHHmm).orEmpty()
             val fullSub = if (time.isNotEmpty()) {
@@ -207,19 +208,24 @@ fun WorkoutWidgetContent(
                 context.getString(R.string.widget_workout_running_short)
             }
             val displaySub = if (small) context.getString(R.string.widget_workout_running_short) else fullSub
-            WorkoutWidgetTexts(displaySub, fullSub, model.name, context.getString(R.string.widget_workout_continue))
+            WorkoutWidgetTexts(displaySub, fullSub, model.name, model.name, context.getString(R.string.widget_workout_continue))
         }
         is WorkoutWidgetModel.Suggested -> {
             val last = lastDoneText(context.resources, model.lastDoneDay, today)
             val fullSub = context.getString(R.string.widget_workout_next_full, last)
             val displaySub = if (small) context.getString(R.string.widget_workout_next_short) else fullSub
-            WorkoutWidgetTexts(displaySub, fullSub, model.name, context.getString(R.string.widget_workout_start))
+            WorkoutWidgetTexts(displaySub, fullSub, model.name, model.name, context.getString(R.string.widget_workout_start))
         }
         WorkoutWidgetModel.Empty -> {
             val emptyTitle = context.getString(R.string.widget_workout_empty_title)
-            val emptySubtitle = context.getString(R.string.widget_workout_empty_subtitle)
+            val fullEmptySubtitle = context.getString(R.string.widget_workout_empty_subtitle)
+            val displayEmptyTitle = if (small) {
+                context.getString(R.string.widget_workout_empty_short)
+            } else {
+                fullEmptySubtitle
+            }
             val open = context.getString(R.string.widget_workout_open)
-            WorkoutWidgetTexts(emptyTitle, emptyTitle, emptySubtitle, open)
+            WorkoutWidgetTexts(emptyTitle, emptyTitle, displayEmptyTitle, fullEmptySubtitle, open)
         }
     }
 
@@ -229,15 +235,23 @@ fun WorkoutWidgetContent(
     val layout = workoutWidgetLayout(
         size = size,
         fontScale = fontScale,
-        title = texts.title,
+        title = texts.displayTitle,
         actionLabel = texts.actionLabel,
         isEmpty = model == WorkoutWidgetModel.Empty,
     )
     val actionVerticalPadding = buttonVerticalPadding(size, layout.verticalPadding, fontScale)
+    val fullDescription = listOf(texts.fullTitle, texts.fullSubtitle, texts.actionLabel)
+        .filter { it.isNotBlank() }
+        .joinToString(", ")
 
     if (layout.showSubtitle) {
+        val needsSpokenFallback = texts.displayTitle != texts.fullTitle || texts.displaySubtitle != texts.fullSubtitle
         Row(
-            modifier = widgetContainerModifier(layout.verticalPadding).clickable(actionStartActivity(workoutIntent)),
+            modifier = widgetContainerModifier(layout.verticalPadding)
+                .clickable(actionStartActivity(workoutIntent))
+                .then(
+                    if (needsSpokenFallback) GlanceModifier.semantics { contentDescription = fullDescription } else GlanceModifier,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             WorkoutIcon(colors)
@@ -248,15 +262,12 @@ fun WorkoutWidgetContent(
                     style = TextStyle(color = colors.soft, fontSize = SUBTITLE_SIZE_SP.sp),
                     maxLines = 1,
                 )
-                WorkoutTitle(texts.title, colors, fontSize = layout.titleFontSize)
+                WorkoutTitle(texts.displayTitle, colors, fontSize = layout.titleFontSize)
             }
             Spacer(modifier = GlanceModifier.width(BUTTON_SPACER))
             WorkoutActionButton(texts.actionLabel, colors, actionVerticalPadding)
         }
     } else {
-        val fullDescription = listOf(texts.title, texts.fullSubtitle, texts.actionLabel)
-            .filter { it.isNotBlank() }
-            .joinToString(", ")
         Row(
             modifier = widgetContainerModifier(layout.verticalPadding)
                 .clickable(actionStartActivity(workoutIntent))
@@ -267,7 +278,7 @@ fun WorkoutWidgetContent(
                 WorkoutIcon(colors)
                 Spacer(modifier = GlanceModifier.width(ICON_SPACER))
             }
-            WorkoutTitle(texts.title, colors, GlanceModifier.defaultWeight(), fontSize = layout.titleFontSize)
+            WorkoutTitle(texts.displayTitle, colors, GlanceModifier.defaultWeight(), fontSize = layout.titleFontSize)
             if (layout.showButton) {
                 Spacer(modifier = GlanceModifier.width(BUTTON_SPACER))
                 WorkoutActionButton(texts.actionLabel, colors, actionVerticalPadding)

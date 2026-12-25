@@ -58,7 +58,7 @@ sealed interface AutoBackupResult {
  * Exporta todos os dados para um ZIP, prepara a restauração (staging) e faz os backups automáticos.
  * Também é a [SafetyBackup] usada antes de operações destrutivas.
  */
-class BackupService(
+open class BackupService(
     private val context: Context,
     private val db: AppDatabase,
     private val prefs: BackupPreferences,
@@ -189,7 +189,7 @@ class BackupService(
      * Marca a restauração validada como confirmada pelo usuário; ela é aplicada no próximo início do processo.
      * Devolve false se não houver staging validado.
      */
-    suspend fun confirmStagedRestore(): Boolean = mutex.withLock {
+    open suspend fun confirmStagedRestore(): Boolean = mutex.withLock {
         withContext(io) {
             if (!File(stagingDir, VALIDATED).isFile || !File(stagingDir, BackupArchive.DB_ENTRY).isFile) {
                 false

@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +40,7 @@ data class HistoryUiState(
     val today: LocalDate = LocalDate.now(),
     val groups: List<HistoryMonthGroup> = emptyList(),
     val hasPendingDeletion: Boolean = false,
+    val deleteFailed: Boolean = false,
     val exporting: Boolean = false,
     val exportMessage: HistoryExportMessage? = null,
 )
@@ -50,16 +52,21 @@ class HistoryViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val queueScope = appScope ?: viewModelScope
-    private val pendingQueue = PendingActionQueue(queueScope)
+    private val deleteFailed = MutableStateFlow(false)
+    private val pendingQueue = PendingActionQueue(
+        queueScope,
+        onError = { _ -> deleteFailed.value = true },
+    )
     private val exporting = MutableStateFlow(false)
     private val exportMessage = MutableStateFlow<HistoryExportMessage?>(null)
 
     val state: StateFlow<HistoryUiState> = combine(
         history.observeEntries(),
         pendingQueue.hidden,
+        deleteFailed,
         exporting,
         exportMessage,
-    ) { entries, hidden, isExporting, message ->
+    ) { entries, hidden, failedToDelete, isExporting, message ->
         val visible = entries.filterNot { sessionKey(it.id) in hidden }
         val grouped = visible
             .groupBy { YearMonth.from(it.day) }
@@ -69,6 +76,7 @@ class HistoryViewModel(
             today = logicalDay.today(),
             groups = grouped,
             hasPendingDeletion = hidden.isNotEmpty(),
+            deleteFailed = failedToDelete,
             exporting = isExporting,
             exportMessage = message,
         )
@@ -104,6 +112,16 @@ class HistoryViewModel(
         exportMessage.value = null
         viewModelScope.launch {
             var opened = false
+            suspend fun cleanupIncompleteDocument() {
+                try {
+                    withContext(NonCancellable + io) {
+                        if (opened || documentSize() == 0L) {
+                            deleteDocument()
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+            }
             val outcome = try {
                 withContext(io) {
                     val rows = history.exportRows(muscleLabel, typeLabel)
@@ -113,16 +131,10 @@ class HistoryViewModel(
                 }
                 HistoryExportMessage.Done
             } catch (e: CancellationException) {
+                cleanupIncompleteDocument()
                 throw e
             } catch (_: Throwable) {
-                try {
-                    withContext(io) {
-                        if (opened || documentSize() == 0L) {
-                            deleteDocument()
-                        }
-                    }
-                } catch (_: Throwable) {
-                }
+                cleanupIncompleteDocument()
                 HistoryExportMessage.Failed
             } finally {
                 exporting.value = false
@@ -137,6 +149,10 @@ class HistoryViewModel(
 
     fun consumeExportMessage() {
         exportMessage.value = null
+    }
+
+    fun consumeDeleteFailed() {
+        deleteFailed.value = false
     }
 
     private fun sessionKey(id: Long): String = "history_session_$id"

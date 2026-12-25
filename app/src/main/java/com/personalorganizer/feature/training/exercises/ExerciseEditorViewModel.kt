@@ -13,6 +13,7 @@ import com.personalorganizer.domain.workout.Equipment
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.MuscleGroup
 import com.personalorganizer.domain.workout.defaultLoadStepGrams
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +42,7 @@ data class ExerciseEditorUiState(
     val defaultRestSeconds: Int = DEFAULT_REST_SECONDS,
     @param:StringRes val nameErrorRes: Int? = null,
     @param:StringRes val typeErrorRes: Int? = null,
+    @param:StringRes val actionErrorRes: Int? = null,
     val saving: Boolean = false,
     val dirty: Boolean = false,
     val notFound: Boolean = false,
@@ -190,7 +192,7 @@ class ExerciseEditorViewModel(
         }
         // Só a falha solta a trava: depois de fechar, a tela ainda aceita toques durante a transição.
         inFlight = true
-        _state.update { it.copy(saving = true, nameErrorRes = null, typeErrorRes = null) }
+        _state.update { it.copy(saving = true, nameErrorRes = null, typeErrorRes = null, actionErrorRes = null) }
         val draft = ExerciseDraft(
             name = trimmed,
             muscle = current.muscle,
@@ -212,6 +214,10 @@ class ExerciseEditorViewModel(
                 onDone()
             } catch (_: ExerciseTypeLocked) {
                 _state.update { it.copy(typeErrorRes = R.string.exercise_type_locked_hint, hasHistory = true) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                _state.update { it.copy(actionErrorRes = R.string.session_save_failed) }
             } finally {
                 if (!done) {
                     inFlight = false
@@ -225,6 +231,7 @@ class ExerciseEditorViewModel(
         val id = exerciseId ?: return
         if (inFlight || !_state.value.isReady) return
         inFlight = true
+        _state.update { it.copy(actionErrorRes = null) }
         val targetHidden = !_state.value.archived
         viewModelScope.launch {
             var done = false
@@ -232,6 +239,10 @@ class ExerciseEditorViewModel(
                 repo.setHidden(id, targetHidden)
                 done = true
                 onDone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                _state.update { it.copy(actionErrorRes = R.string.session_save_failed) }
             } finally {
                 if (!done) inFlight = false
             }
@@ -242,15 +253,24 @@ class ExerciseEditorViewModel(
         val id = exerciseId ?: return
         if (inFlight || _state.value.isReady) return
         inFlight = true
+        _state.update { it.copy(actionErrorRes = null) }
         viewModelScope.launch {
             var done = false
             try {
                 repo.delete(id)
                 done = true
                 onDone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                _state.update { it.copy(actionErrorRes = R.string.history_delete_failed) }
             } finally {
                 if (!done) inFlight = false
             }
         }
+    }
+
+    fun clearActionError() {
+        _state.update { it.copy(actionErrorRes = null) }
     }
 }

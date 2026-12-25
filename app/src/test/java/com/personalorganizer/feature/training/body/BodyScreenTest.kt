@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
@@ -353,6 +354,63 @@ class BodyScreenTest {
         listOf("Fotos de progresso", "12 fotos, última em 18/12").forEach { assertFits(it) }
         val button = composeRule.onNodeWithText("Registrar medidas").getBoundsInRoot()
         assertTrue(button.bottom - button.top >= 56.dp, "botão de 56 dp: ${button.bottom - button.top}")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp-xhdpi")
+    fun body_saveFailure_keepsSheetOpenWithTypedValueAndRetry() {
+        container.db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_save BEFORE INSERT ON body_measurements BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                BodyScreen(container = container, onBack = {}, onOpenMetric = {}, onOpenPhotos = {})
+            }
+        }
+        composeRule.waitForText("Registrar medidas")
+
+        composeRule.onNodeWithText("Registrar medidas").performClick()
+        composeRule.onNode(hasSetTextAction() and hasText("Peso (kg)")).performTextInput("82,5")
+        composeRule.onNodeWithText("Salvar").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+
+        composeRule.waitForText("Não foi possível salvar")
+        composeRule.onNodeWithText("Tentar de novo").assertExists()
+        composeRule.onNode(hasSetTextAction() and hasText("Peso (kg)")).assert(androidx.compose.ui.test.hasText("82,5"))
+
+        container.db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_save")
+        composeRule.onNodeWithText("Tentar de novo").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+
+        composeRule.waitForText("82,5 kg, 24/12")
+        assertEquals(mapOf(BodyMetric.WEIGHT to 82_500), runBlocking { container.body.ofDay(today) })
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp-xhdpi")
+    fun history_editFailure_keepsSheetOpenWithTypedValueAndRetry() {
+        seedHistory()
+        showHistory()
+        composeRule.waitForText("18/12")
+
+        composeRule.onNodeWithText("18/12").performClick()
+        composeRule.waitForText("Salvar", timeoutMillis = 2_000)
+
+        val field = composeRule.onNode(hasSetTextAction() and hasText("Peso (kg)")).performScrollTo()
+        field.performTextClearance()
+        field.performTextInput("81,2")
+
+        container.db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_edit BEFORE INSERT ON body_measurements BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+        composeRule.onNodeWithText("Salvar").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+
+        composeRule.waitForText("Não foi possível salvar")
+        composeRule.onNodeWithText("Tentar de novo").assertExists()
+        composeRule.onNode(hasSetTextAction() and hasText("Peso (kg)")).assert(androidx.compose.ui.test.hasText("81,2"))
+
+        container.db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_edit")
+        composeRule.onNodeWithText("Tentar de novo").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+
+        composeRule.waitUntilIdle(timeoutMillis = 2_000) { storedOn18()[BodyMetric.WEIGHT] == 81_200 }
     }
 
     private fun assertFits(text: String) {

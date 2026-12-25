@@ -255,10 +255,55 @@ class EvolutionScreenTest {
         )
 
         composeRule.onNodeWithText("Exercícios").assertIsDisplayed()
-        composeRule.onNodeWithText("45 kg × 6, última vez 18/12").assertIsDisplayed()
-        composeRule.onNodeWithText("50 kg × 8, última vez 05/11/2025").assertIsDisplayed()
+        composeRule.onNodeWithText("Recorde 45 kg × 6, última vez 18/12").assertIsDisplayed()
+        composeRule.onNodeWithText("Recorde 50 kg × 8, última vez 05/11/2025").assertIsDisplayed()
         composeRule.onNodeWithText("Supino reto").performClick()
         assertEquals(listOf(7L), opened)
+    }
+
+    @Test
+    fun exercises_supportingFormatsAllExerciseTypes_andOmitsRecordWhenMissing() {
+        render(
+            EvolutionUiState(
+                loaded = true,
+                today = today,
+                exercises = listOf(
+                    ExerciseHistoryRow(
+                        exerciseId = 1L,
+                        name = "Prancha",
+                        type = ExerciseType.TIME,
+                        lastDay = LocalDate.of(2026, 12, 18),
+                        record = SetValues(seconds = 90),
+                    ),
+                    ExerciseHistoryRow(
+                        exerciseId = 2L,
+                        name = "Corrida",
+                        type = ExerciseType.CARDIO,
+                        lastDay = LocalDate.of(2026, 12, 19),
+                        record = SetValues(seconds = 1_800, distanceMeters = 5_000),
+                    ),
+                    ExerciseHistoryRow(
+                        exerciseId = 3L,
+                        name = "Barra fixa",
+                        type = ExerciseType.BODYWEIGHT,
+                        lastDay = LocalDate.of(2026, 12, 20),
+                        record = SetValues(reps = 12),
+                    ),
+                    ExerciseHistoryRow(
+                        exerciseId = 4L,
+                        name = "Aquecimento",
+                        type = ExerciseType.LOAD_REPS,
+                        lastDay = LocalDate.of(2026, 12, 21),
+                        record = null,
+                    ),
+                ),
+            ),
+        )
+
+        composeRule.onNodeWithText("Recorde 1min30, última vez 18/12").assertIsDisplayed()
+        composeRule.onNodeWithText("Recorde 30min, 5 km, última vez 19/12").assertIsDisplayed()
+        composeRule.onNodeWithText("Recorde 12 reps, última vez 20/12").assertIsDisplayed()
+        composeRule.onNodeWithText("última vez 21/12").assertIsDisplayed()
     }
 
     @Test
@@ -339,5 +384,7 @@ class EvolutionScreenTest {
         assertTrue(muscleBounds.right <= 360.dp, "músculo cortado: $muscleBounds")
         val rowBounds = composeRule.onNodeWithText("Desenvolvimento unilateral alternado com halteres").getBoundsInRoot()
         assertTrue(rowBounds.right <= 360.dp, "exercício cortado: $rowBounds")
+        val supportingBounds = composeRule.onNodeWithText("Recorde 45 kg × 8, última vez 18/12").getBoundsInRoot()
+        assertTrue(supportingBounds.right <= 360.dp, "subtítulo cortado: $supportingBounds")
     }
 }

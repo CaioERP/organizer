@@ -61,6 +61,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -98,7 +99,6 @@ import com.personalorganizer.feature.training.exercises.ExercisePick
 import com.personalorganizer.feature.training.history.HistoryScreen
 import com.personalorganizer.feature.training.history.SessionDetailScreen
 import com.personalorganizer.feature.training.history.SessionEditorScreen
-import com.personalorganizer.feature.training.history.deleteSessionInBackground
 import com.personalorganizer.feature.training.session.SessionScreen
 import com.personalorganizer.feature.training.session.WorkoutSummaryScreen
 import com.personalorganizer.feature.training.history.WorkoutDaySection
@@ -536,11 +536,7 @@ fun AppNav(
                                         popUpTo<DayRoute> { inclusive = true }
                                     }
                                 },
-                                onBack = {
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        navController.popBackStack()
-                                    }
-                                },
+                                onBack = { navController.popOnce(entry) },
                                 extraSections = { sectionDay ->
                                     WorkoutDaySection(
                                         day = sectionDay,
@@ -609,11 +605,7 @@ fun AppNav(
                         screen<EvolutionRoute> { entry ->
                             EvolutionScreen(
                                 container = container,
-                                onBack = {
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        navController.popBackStack()
-                                    }
-                                },
+                                onBack = { navController.popOnce(entry) },
                                 onOpenExercise = { exerciseId ->
                                     navController.navigate(ExerciseEvolutionRoute(exerciseId)) {
                                         launchSingleTop = true
@@ -626,11 +618,7 @@ fun AppNav(
                             ExerciseEvolutionScreen(
                                 exerciseId = route.exerciseId,
                                 container = container,
-                                onBack = {
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        navController.popBackStack()
-                                    }
-                                },
+                                onBack = { navController.popOnce(entry) },
                                 onOpenSession = { sessionId ->
                                     navController.navigate(SessionDetailRoute(sessionId)) {
                                         launchSingleTop = true
@@ -644,11 +632,7 @@ fun AppNav(
                                 .collectAsState()
                             HistoryScreen(
                                 container = container,
-                                onBack = {
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        navController.popBackStack()
-                                    }
-                                },
+                                onBack = { navController.popOnce(entry) },
                                 onOpenSession = { id ->
                                     navController.navigate(SessionDetailRoute(id)) { launchSingleTop = true }
                                 },
@@ -663,11 +647,7 @@ fun AppNav(
                             SessionDetailScreen(
                                 sessionId = route.id,
                                 container = container,
-                                onBack = {
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        navController.popBackStack()
-                                    }
-                                },
+                                onBack = { navController.popOnce(entry) },
                                 onEdit = {
                                     navController.navigate(SessionEditorRoute(route.id)) { launchSingleTop = true }
                                 },
@@ -679,18 +659,16 @@ fun AppNav(
                                 confirmDelete = {
                                     navController.previousBackStackEntry?.destination?.hasRoute<HistoryRoute>() != true
                                 },
-                                onDeleted = { id ->
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        val previousIsHistory =
-                                            navController.previousBackStackEntry?.destination?.hasRoute<HistoryRoute>() == true
-                                        if (previousIsHistory) {
-                                            navController.getBackStackEntry<HistoryRoute>()
+                                onDeleted = if (navController.previousBackStackEntry?.destination?.hasRoute<HistoryRoute>() == true) {
+                                    { id ->
+                                        navController.guardEntry(entry) {
+                                            getBackStackEntry<HistoryRoute>()
                                                 .savedStateHandle[DELETE_HISTORY_SESSION_ID_KEY] = id
-                                        } else {
-                                            deleteSessionInBackground(container, id)
+                                            popBackStack()
                                         }
-                                        navController.popBackStack()
                                     }
+                                } else {
+                                    null
                                 },
                             )
                         }
@@ -702,11 +680,7 @@ fun AppNav(
                             SessionEditorScreen(
                                 sessionId = route.id,
                                 container = container,
-                                onClose = {
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        navController.popBackStack()
-                                    }
-                                },
+                                onClose = { navController.popOnce(entry) },
                                 onAddExercises = {
                                     navController.navigate(HistoryPickerRoute) { launchSingleTop = true }
                                 },
@@ -720,20 +694,16 @@ fun AppNav(
                             ExerciseListScreen(
                                 container = container,
                                 pick = ExercisePick.ForHistory,
-                                onBack = {
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        navController.popBackStack()
-                                    }
-                                },
+                                onBack = { navController.popOnce(entry) },
                                 onEdit = { id -> navController.navigate(ExerciseEditorRoute(id = id)) },
                                 onCreate = { name -> navController.navigate(ExerciseEditorRoute(prefillName = name)) },
                                 onPicked = { ids ->
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        navController.previousBackStackEntry?.savedStateHandle?.set(
+                                    navController.guardEntry(entry) {
+                                        previousBackStackEntry?.savedStateHandle?.set(
                                             HISTORY_PICKED_IDS_KEY,
                                             ids.toLongArray(),
                                         )
-                                        navController.popBackStack()
+                                        popBackStack()
                                     }
                                 },
                             )
@@ -745,9 +715,9 @@ fun AppNav(
                                 container = container,
                                 openDiscard = route.discard,
                                 onBack = {
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        if (!navController.popBackStack()) {
-                                            navController.navigate(TrainingRoute) {
+                                    navController.guardEntry(entry) {
+                                        if (!popBackStack()) {
+                                            navigate(TrainingRoute) {
                                                 popUpTo<WorkoutSessionRoute> { inclusive = true }
                                                 launchSingleTop = true
                                             }
@@ -755,16 +725,16 @@ fun AppNav(
                                     }
                                 },
                                 onFinished = { finishedId, skipped ->
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        navController.navigate(WorkoutSummaryRoute(finishedId, skipped)) {
+                                    navController.guardEntry(entry) {
+                                        navigate(WorkoutSummaryRoute(finishedId, skipped)) {
                                             popUpTo<WorkoutSessionRoute> { inclusive = true }
                                         }
                                     }
                                 },
                                 onDiscard = {
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        if (!navController.popBackStack()) {
-                                            navController.navigate(TrainingRoute) {
+                                    navController.guardEntry(entry) {
+                                        if (!popBackStack()) {
+                                            navigate(TrainingRoute) {
                                                 popUpTo<WorkoutSessionRoute> { inclusive = true }
                                                 launchSingleTop = true
                                             }
@@ -772,15 +742,15 @@ fun AppNav(
                                     }
                                 },
                                 onAddExercise = {
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        navController.navigate(SessionPickerRoute(sessionId = route.id)) {
+                                    navController.guardEntry(entry) {
+                                        navigate(SessionPickerRoute(sessionId = route.id)) {
                                             launchSingleTop = true
                                         }
                                     }
                                 },
                                 onSwapExercise = { sessionExerciseId ->
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        navController.navigate(
+                                    navController.guardEntry(entry) {
+                                        navigate(
                                             SessionPickerRoute(sessionId = route.id, swapId = sessionExerciseId),
                                         ) {
                                             launchSingleTop = true
@@ -796,10 +766,10 @@ fun AppNav(
                                 container = container,
                                 skippedSets = route.skipped,
                                 onDone = {
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        if (!navController.popBackStack<TrainingRoute>(inclusive = false)) {
-                                            navController.navigate(TrainingRoute) {
-                                                popUpTo(navController.graph.findStartDestination().id) {
+                                    navController.guardEntry(entry) {
+                                        if (!popBackStack<TrainingRoute>(inclusive = false)) {
+                                            navigate(TrainingRoute) {
+                                                popUpTo(graph.findStartDestination().id) {
                                                     inclusive = false
                                                 }
                                                 launchSingleTop = true
@@ -816,19 +786,15 @@ fun AppNav(
                             ExerciseListScreen(
                                 container = container,
                                 pick = pick,
-                                onBack = {
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        navController.popBackStack()
-                                    }
-                                },
+                                onBack = { navController.popOnce(entry) },
                                 onEdit = { id -> navController.navigate(ExerciseEditorRoute(id = id)) },
                                 onCreate = { name -> navController.navigate(ExerciseEditorRoute(prefillName = name)) },
                             )
                         }
-                        screen<BodyRoute> {
+                        screen<BodyRoute> { entry ->
                             BodyScreen(
                                 container = container,
-                                onBack = { navController.popBackStack() },
+                                onBack = { navController.popOnce(entry) },
                                 onOpenMetric = { navController.navigate(MeasurementHistoryRoute(it)) },
                                 onOpenPhotos = { navController.navigate(ProgressPhotosRoute) },
                             )
@@ -837,7 +803,7 @@ fun AppNav(
                             MeasurementHistoryScreen(
                                 container = container,
                                 metric = entry.toRoute<MeasurementHistoryRoute>().metric,
-                                onBack = { navController.popBackStack() },
+                                onBack = { navController.popOnce(entry) },
                             )
                         }
                         screen<ProgressPhotosRoute> { entry ->
@@ -846,7 +812,7 @@ fun AppNav(
                                 .collectAsState()
                             ProgressPhotosScreen(
                                 container = container,
-                                onBack = { navController.popBackStack() },
+                                onBack = { navController.popOnce(entry) },
                                 onOpenPhoto = { id ->
                                     navController.navigate(ProgressPhotoRoute(id)) { launchSingleTop = true }
                                 },
@@ -867,12 +833,13 @@ fun AppNav(
                                 photoId = route.id,
                                 container = container,
                                 onBack = {
-                                    navController.popBackStack<ProgressPhotosRoute>(inclusive = false)
+                                    navController.guardEntry(entry) { popBackStack<ProgressPhotosRoute>(inclusive = false) }
                                 },
                                 onDeleted = { id ->
-                                    navController.getBackStackEntry<ProgressPhotosRoute>()
-                                        .savedStateHandle[DELETE_PHOTO_ID_KEY] = id
-                                    navController.popBackStack<ProgressPhotosRoute>(inclusive = false)
+                                    navController.guardEntry(entry) {
+                                        getBackStackEntry<ProgressPhotosRoute>().savedStateHandle[DELETE_PHOTO_ID_KEY] = id
+                                        popBackStack<ProgressPhotosRoute>(inclusive = false)
+                                    }
                                 },
                             )
                         }
@@ -883,15 +850,15 @@ fun AppNav(
                                 secondId = route.secondId,
                                 container = container,
                                 onBack = {
-                                    navController.popBackStack<ProgressPhotosRoute>(inclusive = false)
+                                    navController.guardEntry(entry) { popBackStack<ProgressPhotosRoute>(inclusive = false) }
                                 },
                             )
                         }
-                        screen<ExercisesRoute> {
+                        screen<ExercisesRoute> { entry ->
                             ExerciseListScreen(
                                 container = container,
                                 pick = ExercisePick.Library,
-                                onBack = { navController.popBackStack() },
+                                onBack = { navController.popOnce(entry) },
                                 onEdit = { id -> navController.navigate(ExerciseEditorRoute(id = id)) },
                                 onCreate = { name -> navController.navigate(ExerciseEditorRoute(prefillName = name)) },
                                 onOpenEvolution = { id ->
@@ -904,7 +871,7 @@ fun AppNav(
                             ExerciseListScreen(
                                 container = container,
                                 pick = ExercisePick.ForWorkout(route.workoutId),
-                                onBack = { navController.popBackStack() },
+                                onBack = { navController.popOnce(entry) },
                                 onEdit = { id -> navController.navigate(ExerciseEditorRoute(id = id)) },
                                 onCreate = { name -> navController.navigate(ExerciseEditorRoute(prefillName = name)) },
                             )
@@ -915,7 +882,7 @@ fun AppNav(
                                 id = route.id,
                                 prefillName = route.prefillName,
                                 container = container,
-                                onClose = { navController.popBackStack() },
+                                onClose = { navController.popOnce(entry) },
                             )
                         }
                         screen<WorkoutBuilderRoute> { entry ->
@@ -923,16 +890,16 @@ fun AppNav(
                             WorkoutBuilderScreen(
                                 workoutId = route.id,
                                 container = container,
-                                onBack = { navController.popBackStack() },
+                                onBack = { navController.popOnce(entry) },
                                 onAddExercises = { navController.navigate(ExercisePickerRoute(route.id)) },
                                 onEditExercise = { id -> navController.navigate(ExerciseEditorRoute(id = id)) },
                             )
                         }
-                        screen<WorkoutTemplatesRoute> {
+                        screen<WorkoutTemplatesRoute> { entry ->
                             WorkoutTemplatesScreen(
                                 container = container,
-                                onBack = { navController.popBackStack() },
-                                onCreated = { navController.popBackStack() },
+                                onBack = { navController.popOnce(entry) },
+                                onCreated = { navController.popOnce(entry) },
                             )
                         }
                         screen<BrainRoute> {
@@ -952,17 +919,17 @@ fun AppNav(
                         screen<ProgressRoute> {
                             ProgressScreen(container = container)
                         }
-                        screen<SettingsRoute> {
+                        screen<SettingsRoute> { entry ->
                             SettingsScreen(
                                 container = container,
-                                onBack = { navController.popBackStack() },
+                                onBack = { navController.popOnce(entry) },
                                 onOpenCategories = { navController.navigate(CategoriesRoute) },
                             )
                         }
-                        screen<CategoriesRoute> {
+                        screen<CategoriesRoute> { entry ->
                             CategoriesScreen(
                                 container = container,
-                                onBack = { navController.popBackStack() },
+                                onBack = { navController.popOnce(entry) },
                                 onCreateNew = { navController.navigate(CategoryEditorRoute()) },
                                 onEdit = { id -> navController.navigate(CategoryEditorRoute(id)) },
                             )
@@ -972,7 +939,7 @@ fun AppNav(
                             CategoryEditorScreen(
                                 id = route.id,
                                 container = container,
-                                onClose = { navController.popBackStack() },
+                                onClose = { navController.popOnce(entry) },
                             )
                         }
                         screen<CheckInRoute> { entry ->
@@ -980,7 +947,7 @@ fun AppNav(
                             CheckInScreen(
                                 day = LocalDate.ofEpochDay(route.epochDay),
                                 container = container,
-                                onClose = { navController.popBackStack() },
+                                onClose = { navController.popOnce(entry) },
                                 onAddNote = {
                                     navController.navigate(NoteEditorRoute(epochDay = route.epochDay)) {
                                         popUpTo<CheckInRoute> { inclusive = true }
@@ -997,7 +964,7 @@ fun AppNav(
                                 onOpenPhoto = { fileName ->
                                     navController.navigate(PhotoViewerRoute(fileName))
                                 },
-                                onClose = { navController.popBackStack() },
+                                onClose = { navController.popOnce(entry) },
                             )
                         }
                         screen<PhotoViewerRoute>(fullWidth = true) { entry ->
@@ -1005,7 +972,7 @@ fun AppNav(
                             PhotoViewerScreen(
                                 fileName = route.fileName,
                                 container = container,
-                                onClose = { navController.popBackStack() },
+                                onClose = { navController.popOnce(entry) },
                             )
                         }
                         screen<LinkEditorRoute> { entry ->
@@ -1015,7 +982,7 @@ fun AppNav(
                                 prefillText = route.prefillText,
                                 epochDay = route.epochDay,
                                 container = container,
-                                onClose = { navController.popBackStack() },
+                                onClose = { navController.popOnce(entry) },
                             )
                         }
                         screen<ReminderEditorRoute> { entry ->
@@ -1024,7 +991,7 @@ fun AppNav(
                                 id = route.id,
                                 epochDay = route.epochDay,
                                 container = container,
-                                onClose = { navController.popBackStack() },
+                                onClose = { navController.popOnce(entry) },
                             )
                         }
                         screen<ImportantDateEditorRoute> { entry ->
@@ -1032,11 +999,7 @@ fun AppNav(
                             ImportantDateEditorScreen(
                                 id = route.id,
                                 container = container,
-                                onClose = {
-                                    if (navController.currentBackStackEntry?.id == entry.id) {
-                                        navController.popBackStack()
-                                    }
-                                },
+                                onClose = { navController.popOnce(entry) },
                             )
                         }
                         screen<ListDetailRoute> { entry ->
@@ -1044,7 +1007,7 @@ fun AppNav(
                             ListDetailScreen(
                                 listId = route.id,
                                 container = container,
-                                onClose = { navController.popBackStack() },
+                                onClose = { navController.popOnce(entry) },
                             )
                         }
                     }
@@ -1196,6 +1159,13 @@ internal fun RouteFrame(fullWidth: Boolean, content: @Composable () -> Unit) {
         }
     }
 }
+
+/** Só executa se [entry] ainda for o destino no topo da pilha: evita fechar duas telas no toque duplo. */
+private inline fun NavHostController.guardEntry(entry: NavBackStackEntry, block: NavHostController.() -> Unit) {
+    if (currentBackStackEntry?.id == entry.id) block()
+}
+
+private fun NavHostController.popOnce(entry: NavBackStackEntry) = guardEntry(entry) { popBackStack() }
 
 /** `composable` com a moldura da rota: único ponto onde o limite de largura é aplicado. */
 private inline fun <reified T : Any> NavGraphBuilder.screen(

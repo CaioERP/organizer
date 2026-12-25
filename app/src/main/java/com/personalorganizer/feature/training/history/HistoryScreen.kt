@@ -138,6 +138,17 @@ fun HistoryScreen(
         vm.consumeExportMessage()
     }
 
+    val deleteFailedText = stringResource(R.string.history_delete_failed)
+    LaunchedEffect(state.deleteFailed) {
+        if (state.deleteFailed) {
+            try {
+                snackbarHostState.showSnackbar(deleteFailedText)
+            } finally {
+                vm.consumeDeleteFailed()
+            }
+        }
+    }
+
     HistoryContent(
         state = state,
         snackbarHostState = snackbarHostState,

@@ -21,20 +21,39 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.AppContainer
+import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.repo.Exercise
+import com.personalorganizer.data.repo.ExerciseDraft
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.domain.workout.Equipment
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.MuscleGroup
 import com.personalorganizer.domain.workout.WorkoutItem
 import com.personalorganizer.domain.workout.WorkoutTarget
+import com.personalorganizer.testing.waitForText
 import com.personalorganizer.ui.theme.OrganizerTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.time.Clock
+import java.time.LocalDateTime
+import java.time.ZoneId
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -381,5 +400,92 @@ class WorkoutBuilderScreenTest {
         composeRule.onNodeWithContentDescription("Aumentar Tempo alvo").performClick()
         composeRule.onNodeWithText("Salvar").performClick()
         assertEquals(60, saved?.seconds)
+    }
+
+    @Test
+    fun moveAndJoin_dismissUndoSnackbar() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val sp = ZoneId.of("America/Sao_Paulo")
+        val clock = Clock.fixed(LocalDateTime.of(2026, 12, 24, 12, 0).atZone(sp).toInstant(), sp)
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dir = java.nio.file.Files.createTempDirectory("builder_undo").toFile()
+        val container = AppContainer(
+            context = context,
+            clock = clock,
+            zone = { sp },
+            db = db,
+            dataStore = PreferenceDataStoreFactory.create(
+                scope = scope,
+                produceFile = { File(dir, "prefs.preferences_pb") },
+            ),
+            appScope = scope,
+        )
+        try {
+            val workoutId = runBlocking {
+                val e1 = container.exercises.create(
+                    ExerciseDraft("Supino reto", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, null),
+                )
+                val e2 = container.exercises.create(
+                    ExerciseDraft("Crucifixo", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.DUMBBELL, 2_000, null),
+                )
+                val e3 = container.exercises.create(
+                    ExerciseDraft("Voador", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.MACHINE, 2_500, null),
+                )
+                val e4 = container.exercises.create(
+                    ExerciseDraft("Tríceps corda", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.MACHINE, 2_500, null),
+                )
+                val wId = container.workouts.create("Treino A")
+                container.workouts.addExercises(wId, listOf(e1, e2, e3, e4))
+                wId
+            }
+
+            composeRule.setContent {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    WorkoutBuilderScreen(
+                        workoutId = workoutId,
+                        container = container,
+                        onBack = {},
+                        onAddExercises = {},
+                        onEditExercise = {},
+                    )
+                }
+            }
+
+            composeRule.waitForText("Supino reto")
+            // 1. Remover Tríceps corda -> abre Desfazer -> mover Supino reto fecha o Desfazer.
+            composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Tríceps corda"))
+            composeRule.onNodeWithContentDescription("Mais opções para Tríceps corda").performClick()
+            composeRule.onNodeWithText("Tirar do treino").performClick()
+            composeRule.waitForText("Exercício tirado do treino")
+            composeRule.onNodeWithText("Desfazer").assertIsDisplayed()
+
+            composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Supino reto"))
+            composeRule.onNodeWithContentDescription("Mais opções para Supino reto").performClick()
+            composeRule.onNodeWithText("Mover para baixo").performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isEmpty()
+            }
+            composeRule.onNodeWithText("Exercício tirado do treino").assertDoesNotExist()
+
+            // 2. Remover Voador -> abre Desfazer -> juntar em bi-set fecha o Desfazer.
+            composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Voador"))
+            composeRule.onNodeWithContentDescription("Mais opções para Voador").performClick()
+            composeRule.onNodeWithText("Tirar do treino").performClick()
+            composeRule.waitForText("Exercício tirado do treino")
+            composeRule.onNodeWithText("Desfazer").assertIsDisplayed()
+
+            composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Crucifixo"))
+            composeRule.onNodeWithContentDescription("Mais opções para Crucifixo").performClick()
+            composeRule.onNodeWithText("Juntar com o próximo").performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isEmpty()
+            }
+            composeRule.onNodeWithText("Exercício tirado do treino").assertDoesNotExist()
+        } finally {
+            scope.cancel()
+            db.close()
+            dir.deleteRecursively()
+        }
     }
 }

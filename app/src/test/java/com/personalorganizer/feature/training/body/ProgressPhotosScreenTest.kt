@@ -678,6 +678,34 @@ class ProgressPhotosScreenTest {
     }
 
     @Test
+    fun moveDay_failure_showsSnackbarAndDoesNotCrash() {
+        val id = seedPhoto(dec18)
+        container.db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_move BEFORE UPDATE ON progress_photos BEGIN SELECT RAISE(ABORT, 'falha'); END",
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ProgressPhotoScreen(
+                    photoId = id,
+                    container = container,
+                    onBack = {},
+                    onDeleted = {},
+                )
+            }
+        }
+        composeRule.waitForText("18 de dezembro")
+
+        composeRule.onNodeWithContentDescription("Mais opções").performClick()
+        composeRule.onNodeWithText("Mudar data").performClick()
+        composeRule.onNode(hasText("December 12, 2026", substring = true) or hasContentDescription("December 12, 2026", substring = true))
+            .performClick()
+        composeRule.onNodeWithText("OK").performClick()
+
+        composeRule.waitForText("Não foi possível salvar")
+        assertEquals(dec18, runBlocking { container.body.observePhotos().first().single().day })
+    }
+
+    @Test
     fun compare_hiddenWithOnePhoto() {
         seedPhoto(dec18)
         showScreen()

@@ -18,6 +18,9 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -224,7 +227,7 @@ class HistoryExportTest {
     }
 
     @Test
-    fun export_oldestFirst_andSetNumberStartsAtOnePerExerciseIncludingWarmup() = runBlocking {
+    fun export_oldestFirst_andSetNumberStartsAtOnePerTypeAndExercise() = runBlocking {
         val supino = own("Supino", MuscleGroup.CHEST, ExerciseType.LOAD_REPS)
         val remada = own("Remada", MuscleGroup.BACK, ExerciseType.LOAD_REPS)
         val workoutA = container.workouts.create("Treino A")
@@ -241,14 +244,22 @@ class HistoryExportTest {
         val olderId = assertIs<StartResult.Started>(container.sessions.start(workoutA)).id
         var s = container.sessions.observeSession(olderId).first()!!
         container.sessions.addSet(s.exercises[0].id, warmup = true)
+        container.sessions.addSet(s.exercises[0].id, warmup = true)
+        container.sessions.addSet(s.exercises[0].id, warmup = false)
         s = container.sessions.observeSession(olderId).first()!!
-        val s0Warmup = s.exercises[0].sets[0].id
-        val s0Work = s.exercises[0].sets[1].id
+        val s0Warmup1 = s.exercises[0].sets[0].id
+        val s0Warmup2 = s.exercises[0].sets[1].id
+        val s0Work1 = s.exercises[0].sets[2].id
+        val s0Work2 = s.exercises[0].sets[3].id
         val s1Work = s.exercises[1].sets[0].id
-        container.sessions.updateValues(s0Warmup, SetValues(20_000, 12))
-        container.sessions.confirm(s0Warmup)
-        container.sessions.updateValues(s0Work, SetValues(40_000, 10))
-        container.sessions.confirm(s0Work)
+        container.sessions.updateValues(s0Warmup1, SetValues(20_000, 12))
+        container.sessions.confirm(s0Warmup1)
+        container.sessions.updateValues(s0Warmup2, SetValues(25_000, 8))
+        container.sessions.confirm(s0Warmup2)
+        container.sessions.updateValues(s0Work1, SetValues(40_000, 10))
+        container.sessions.confirm(s0Work1)
+        container.sessions.updateValues(s0Work2, SetValues(42_500, 8))
+        container.sessions.confirm(s0Work2)
         container.sessions.updateValues(s1Work, SetValues(30_000, 10))
         container.sessions.confirm(s1Work)
         container.sessions.finish(olderId, endedAt = now.plusSeconds(2_400).toEpochMilli())
@@ -258,7 +269,9 @@ class HistoryExportTest {
         assertEquals(
             listOf(
                 CsvRow(LocalDate.of(2026, 12, 22), "Treino A", "Supino", "Peito", "Carga e repetições", 1, true, SetValues(20_000, 12)),
-                CsvRow(LocalDate.of(2026, 12, 22), "Treino A", "Supino", "Peito", "Carga e repetições", 2, false, SetValues(40_000, 10)),
+                CsvRow(LocalDate.of(2026, 12, 22), "Treino A", "Supino", "Peito", "Carga e repetições", 2, true, SetValues(25_000, 8)),
+                CsvRow(LocalDate.of(2026, 12, 22), "Treino A", "Supino", "Peito", "Carga e repetições", 1, false, SetValues(40_000, 10)),
+                CsvRow(LocalDate.of(2026, 12, 22), "Treino A", "Supino", "Peito", "Carga e repetições", 2, false, SetValues(42_500, 8)),
                 CsvRow(LocalDate.of(2026, 12, 22), "Treino A", "Remada", "Costas", "Carga e repetições", 1, false, SetValues(30_000, 10)),
                 CsvRow(LocalDate.of(2026, 12, 24), "Treino A", "Supino", "Peito", "Carga e repetições", 1, false, SetValues(50_000, 8)),
             ),
@@ -656,6 +669,66 @@ class HistoryExportTest {
             .assertIsDisplayed()
             .getBoundsInRoot()
         assertTrue(exportBtn.right <= 360.dp, "Export icon clipped: $exportBtn")
+    }
+
+    @Test
+    fun export_cancelledMidWrite_deletesIncompleteFile() {
+        runBlocking { finishWorkout(workoutName = "Treino A", exerciseId = own("Supino")) }
+        val (uri, file) = provider.prepareDocument("cancelado.csv")
+        val writeStarted = CountDownLatch(1)
+        val allowFinish = CountDownLatch(1)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.contentResolver).registerOutputStream(
+            uri,
+            object : OutputStream() {
+                private val backing = file.outputStream()
+
+                override fun write(b: Int) {
+                    backing.write(b)
+                }
+
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    backing.write(b, off, len)
+                    backing.flush()
+                    writeStarted.countDown()
+                    allowFinish.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                }
+
+                override fun close() {
+                    backing.close()
+                }
+            },
+        )
+        registry.autoCompleteWith = { uri }
+
+        val store = ViewModelStore()
+        var show by androidx.compose.runtime.mutableStateOf(true)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalActivityResultRegistryOwner provides registryOwner,
+                LocalViewModelStoreOwner provides object : androidx.lifecycle.ViewModelStoreOwner {
+                    override val viewModelStore: ViewModelStore = store
+                },
+            ) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    if (show) {
+                        HistoryScreen(container = container, onBack = {}, onOpenSession = {})
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForText("Treino A")
+        composeRule.onNodeWithContentDescription("Exportar para planilha").performClick()
+        assertTrue(writeStarted.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+        composeRule.runOnUiThread {
+            show = false
+            store.clear()
+        }
+        allowFinish.countDown()
+        composeRule.waitUntilIdle(timeoutMillis = 3_000) { !file.exists() }
+        assertFalse(file.exists(), "Arquivo incompleto deveria ser apagado ao cancelar a exportação")
     }
 }
 

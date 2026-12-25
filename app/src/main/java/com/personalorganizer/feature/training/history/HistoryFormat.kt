@@ -37,8 +37,12 @@ internal fun formatHistoryRowSupporting(day: LocalDate, startedAt: Long, endedAt
 
 /** "52 min", "1 h", "1 h 15 min". */
 @Composable
-internal fun formatWorkoutDuration(startedAt: Long, endedAt: Long): String {
-    val totalMinutes = workoutMinutes(startedAt, endedAt)
+internal fun formatWorkoutDuration(startedAt: Long, endedAt: Long): String =
+    formatWorkoutDuration(workoutMinutes(startedAt, endedAt))
+
+/** "52 min", "1 h", "1 h 15 min". */
+@Composable
+internal fun formatWorkoutDuration(totalMinutes: Int): String {
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
     return when {
