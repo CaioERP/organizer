@@ -39,6 +39,7 @@ class FakeBackupFolder : BackupFolder {
     var failOnWrite = false
     var onFirstWrite: ((FolderFile) -> Unit)? = null
     val undeletableIds = mutableSetOf<String>()
+    val unreadableIds = mutableSetOf<String>()
     val customIds = mutableMapOf<String, String>()
     val files = linkedMapOf<String, ByteArray>()
 
@@ -84,6 +85,12 @@ class FakeBackupFolder : BackupFolder {
     override fun list(treeUri: String): List<FolderFile> {
         if (failOnList) throw java.io.IOException("pasta indisponível")
         return files.keys.map { FolderFile(it, customIds[it] ?: it) }
+    }
+
+    override fun open(file: FolderFile): java.io.InputStream {
+        if (file.id in unreadableIds) throw java.io.IOException("provedor indisponível")
+        val name = files.keys.first { (customIds[it] ?: it) == file.id }
+        return files.getValue(name).inputStream()
     }
 
     override fun delete(file: FolderFile): Boolean {

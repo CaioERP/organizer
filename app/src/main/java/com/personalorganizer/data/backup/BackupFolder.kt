@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 
 data class FolderFile(val name: String, val id: String)
@@ -20,7 +21,11 @@ interface BackupFolder {
     /** Cria o arquivo na pasta e devolve a saída. Lança [IOException] se não der. */
     fun create(treeUri: String, fileName: String): FolderOutput
 
+    /** Lança [IOException] se a pasta não respondeu: uma lista vazia quer dizer pasta sem arquivos. */
     fun list(treeUri: String): List<FolderFile>
+
+    /** Abre o arquivo para leitura. Lança se não der. */
+    fun open(file: FolderFile): InputStream
 
     fun delete(file: FolderFile): Boolean
 }
@@ -69,7 +74,9 @@ class SafBackupFolder(context: Context) : BackupFolder {
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
         )
         val result = mutableListOf<FolderFile>()
-        resolver.query(children, projection, null, null, null)?.use { cursor ->
+        val answer = resolver.query(children, projection, null, null, null)
+            ?: throw IOException("A pasta não respondeu")
+        answer.use { cursor ->
             while (cursor.moveToNext()) {
                 val docId = cursor.getString(0)
                 val name = cursor.getString(1) ?: continue
@@ -78,6 +85,9 @@ class SafBackupFolder(context: Context) : BackupFolder {
         }
         return result
     }
+
+    override fun open(file: FolderFile): InputStream =
+        resolver.openInputStream(Uri.parse(file.id)) ?: throw IOException("Não deu para abrir ${file.name}")
 
     override fun delete(file: FolderFile): Boolean =
         runCatching { DocumentsContract.deleteDocument(resolver, Uri.parse(file.id)) }.getOrDefault(false)

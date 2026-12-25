@@ -160,6 +160,36 @@ object BackupArchive {
         maxFiles: Int = MAX_FILES,
     ): ExtractResult {
         val root = target.canonicalFile
+        return read(input, maxDbBytes, maxTotalBytes, maxSettingsBytes, maxFiles) { name ->
+            val dest = File(root, name).canonicalFile
+            if (!isInside(root, dest)) return@read null
+            dest.parentFile?.mkdirs()
+            dest.outputStream()
+        }
+    }
+
+    /**
+     * Lê o ZIP inteiro com as mesmas regras de [extract], sem gravar nada. [ExtractResult.Ok] quer dizer que o
+     * arquivo está completo. Erro de leitura que não seja do formato é lançado.
+     */
+    fun verify(input: InputStream): ExtractResult =
+        read(input, MAX_DB_BYTES, MAX_TOTAL_BYTES, MAX_SETTINGS_BYTES, MAX_FILES) { DiscardOutputStream() }
+
+    private class DiscardOutputStream : OutputStream() {
+        override fun write(b: Int) = Unit
+
+        override fun write(b: ByteArray, off: Int, len: Int) = Unit
+    }
+
+    /** [sink] devolve onde gravar cada entrada que não é o manifest, ou null para recusar o arquivo. */
+    private inline fun read(
+        input: InputStream,
+        maxDbBytes: Long,
+        maxTotalBytes: Long,
+        maxSettingsBytes: Long,
+        maxFiles: Int,
+        sink: (name: String) -> OutputStream?,
+    ): ExtractResult {
         val seen = mutableSetOf<String>()
         var manifestBytes: ByteArray? = null
         var total = 0L
@@ -176,9 +206,6 @@ object BackupArchive {
                     manifestBytes = bytes
                     continue
                 }
-                val dest = File(root, name).canonicalFile
-                if (!isInside(root, dest)) return ExtractResult.NotABackup
-                dest.parentFile?.mkdirs()
                 val limit = when (name) {
                     DB_ENTRY -> maxDbBytes
                     SETTINGS_ENTRY -> maxSettingsBytes
@@ -188,7 +215,8 @@ object BackupArchive {
                     counts[prefix] = (counts[prefix] ?: 0) + 1
                     if (counts.values.sum() > maxFiles) return ExtractResult.NotABackup
                 }
-                val written = dest.outputStream().use { out -> copyLimited(zip, out, minOf(limit, maxTotalBytes - total)) }
+                val output = sink(name) ?: return ExtractResult.NotABackup
+                val written = output.use { out -> copyLimited(zip, out, minOf(limit, maxTotalBytes - total)) }
                     ?: return ExtractResult.NotABackup
                 total += written
             }
@@ -198,7 +226,7 @@ object BackupArchive {
             return ExtractResult.Corrupted
         }
         val bytes = manifestBytes ?: return ExtractResult.NotABackup
-        if (!File(root, DB_ENTRY).isFile) return ExtractResult.NotABackup
+        if (DB_ENTRY !in seen) return ExtractResult.NotABackup
         val manifest = runCatching { appJson.decodeFromString<BackupManifest>(bytes.toString(Charsets.UTF_8)) }
             .getOrNull() ?: return ExtractResult.NotABackup
         if (manifest.format != FORMAT) return ExtractResult.NotABackup

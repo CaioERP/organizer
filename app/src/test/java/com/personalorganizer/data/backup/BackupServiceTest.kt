@@ -1033,6 +1033,73 @@ class BackupServiceTest {
         assertEquals(setOf(leftover), env.prefs.snapshot().inProgressDocUris)
     }
 
+    private fun completeBackup(): ByteArray = env.zipOf(
+        BackupArchive.DB_ENTRY to env.buildValidDatabaseFile().readBytes(),
+        BackupArchive.MANIFEST_ENTRY to env.manifestJson(),
+    )
+
+    private val marked = "organizer-backup-2026-12-20-0900.zip"
+
+    @Test
+    fun completeMarkedBackupIsKeptAndOnlyUnmarked() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        val content = completeBackup()
+        env.folder.files[marked] = content
+        env.prefs.addInProgressDoc(marked)
+
+        assertTrue(env.service().create())
+
+        assertContentEquals(content, env.folder.files[marked])
+        assertTrue(env.prefs.snapshot().inProgressDocUris.isEmpty())
+    }
+
+    @Test
+    fun truncatedMarkedBackupIsDeleted() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        val content = completeBackup()
+        env.folder.files[marked] = content.copyOf(content.size / 2)
+        env.prefs.addInProgressDoc(marked)
+
+        assertTrue(env.service().create())
+
+        assertEquals(setOf(justWritten), env.folder.files.keys)
+        assertTrue(env.prefs.snapshot().inProgressDocUris.isEmpty())
+    }
+
+    @Test
+    fun unreadableMarkedBackupIsKeptWithItsMark() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        env.folder.files[marked] = byteArrayOf(0x50, 0x4B)
+        env.folder.unreadableIds += marked
+        env.prefs.addInProgressDoc(marked)
+
+        assertTrue(env.service().create())
+
+        assertTrue(marked in env.folder.files)
+        assertEquals(setOf(marked), env.prefs.snapshot().inProgressDocUris)
+    }
+
+    @Test
+    fun failedWriteThatCannotBeDeletedKeepsItsMark() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        val id = "content://tree/backups/doc/42"
+        env.folder.customIds[justWritten] = id
+        env.folder.undeletableIds += id
+        env.folder.failOnWrite = true
+
+        assertTrue(env.service().create()) // caiu para a cópia interna
+
+        assertTrue(justWritten in env.folder.files)
+        assertEquals(setOf(id), env.prefs.snapshot().inProgressDocUris)
+    }
+
+    @Test
+    fun safListThrowsWhenTheFolderDoesNotAnswer() {
+        val saf = SafBackupFolder(env.context)
+
+        assertFailsWith<java.io.IOException> { saf.list("content://sem.provedor/tree/backups") }
+    }
+
     @Test
     fun foreignOrMissingInProgressUriIsClearedWithoutDeletingAndBackupSucceeds() = runTest {
         env.prefs.setFolder("content://tree/backups")

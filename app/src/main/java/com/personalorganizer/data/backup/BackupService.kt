@@ -364,8 +364,9 @@ class BackupService(
     }
 
     /**
-     * Remove sobras de gravações interrompidas na pasta atual e devolve os IDs que não puderam ser apagados, para
-     * que nunca contem no limite de cópias mantidas.
+     * Resolve as marcas de gravação na pasta atual: um backup marcado que está completo só perde a marca (pode ser
+     * a única cópia); um incompleto é apagado. Devolve os IDs que continuam marcados, para que nunca contem no
+     * limite de cópias mantidas.
      */
     private suspend fun cleanPendingFolderWrites(tree: String): Set<String> {
         val pending = prefs.snapshot().inProgressDocUris
@@ -382,14 +383,22 @@ class BackupService(
                 runCatching { prefs.removeInProgressDoc(uri) }
                 continue
             }
-            val deleted = runCatching { folder.delete(file) }.getOrDefault(false)
-            if (deleted) {
+            val complete = isCompleteBackup(file)
+            if (complete == true || (complete == false && deleteQuietly(file))) {
                 runCatching { prefs.removeInProgressDoc(uri) }
             } else {
                 uncleaned += uri
             }
         }
         return uncleaned
+    }
+
+    /** Null se não deu para saber: o arquivo não pôde ser lido. */
+    private fun isCompleteBackup(file: FolderFile): Boolean? = try {
+        folder.open(file).use { BackupArchive.verify(it) } is ExtractResult.Ok
+    } catch (e: Exception) {
+        Log.e(TAG, "Não deu para conferir o backup ${file.name}", e)
+        null
     }
 
     private suspend fun writeAndPruneInFolder(tree: String, name: String) {
