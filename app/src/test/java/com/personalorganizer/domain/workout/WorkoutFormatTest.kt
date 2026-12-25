@@ -29,4 +29,12 @@ class WorkoutFormatTest {
         assertEquals(2_500, defaultLoadStepGrams(Equipment.OTHER))
         assertEquals(2_500, defaultLoadStepGrams(null))
     }
+
+    @Test
+    fun workoutMinutes_roundsAndNeverZero() {
+        assertEquals(52, workoutMinutes(0L, (51 * 60 + 40) * 1_000L))
+        assertEquals(1, workoutMinutes(0L, 20_000L))
+        assertEquals(53, workoutMinutes(0L, (52 * 60 + 40) * 1_000L))
+        assertEquals(1, workoutMinutes(5_000_000L, 1_000_000L))
+    }
 }

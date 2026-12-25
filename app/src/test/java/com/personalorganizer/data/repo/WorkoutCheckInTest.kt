@@ -14,6 +14,7 @@ import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.domain.model.Frequency
 import com.personalorganizer.domain.model.appJson
+import com.personalorganizer.domain.workout.workoutMinutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After

@@ -2,13 +2,27 @@ package com.personalorganizer.screenshots
 
 import com.personalorganizer.testing.CloseAfterUiRule
 import android.content.Context
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
+import androidx.glance.appwidget.GlanceRemoteViews
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -59,9 +73,14 @@ import com.personalorganizer.feature.training.exercises.ExerciseListScreen
 import com.personalorganizer.feature.training.exercises.ExercisePick
 import com.personalorganizer.feature.training.history.HistoryScreen
 import com.personalorganizer.feature.training.history.SessionDetailScreen
+import com.personalorganizer.feature.training.history.WorkoutDaySection
 import com.personalorganizer.ui.lock.LockScreen
 import com.personalorganizer.ui.nav.AppNav
 import com.personalorganizer.ui.theme.OrganizerTheme
+import com.personalorganizer.ui.theme.Space
+import com.personalorganizer.widget.WidgetTheme
+import com.personalorganizer.widget.WorkoutWidgetContent
+import com.personalorganizer.widget.WorkoutWidgetModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -1071,6 +1090,154 @@ class ReadmeScreenshots {
             composeRule.onAllNodesWithText("Peito").fetchSemanticsNodes().isNotEmpty()
         }
         capture("42-evolucao-fonte-grande")
+    }
+
+    private fun seedDayWorkouts() = runBlocking {
+        val ids = container.workouts.createFromTemplate(WorkoutTemplates.all.single { it.key == "abc" })
+        fun insertDone(workoutId: Long?, name: String, day: LocalDate, hour: Int, minute: Int, durationMin: Long) {
+            val start = ZonedDateTime.of(day, LocalTime.of(hour, minute), sp).toInstant().toEpochMilli()
+            val end = start + durationMin * 60_000L
+            val wId = workoutId?.toString() ?: "NULL"
+            db.openHelper.writableDatabase.execSQL(
+                "INSERT INTO workout_sessions (workoutId, name, epochDay, startedAt, endedAt, lastActivityAt) " +
+                    "VALUES ($wId, '$name', ${day.toEpochDay()}, $start, $end, $end)",
+            )
+        }
+        insertDone(ids[0], "Treino A: peito e tríceps", today.minusDays(6), 18, 30, 52)
+        insertDone(ids[1], "Treino B: costas e bíceps", today.minusDays(4), 19, 0, 48)
+        insertDone(ids[2], "Treino C: pernas e ombros", today.minusDays(2), 18, 15, 55)
+        insertDone(ids[0], "Treino A: peito e tríceps", today, 18, 40, 52)
+        insertDone(null, "Treino avulso", today, 7, 15, 25)
+    }
+
+    @Test
+    fun capture49_diasComTreino() {
+        seedDayWorkouts()
+        show(ThemeMode.LIGHT) {
+            DaysScreen(container = container, onOpenDay = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Treino feito").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("20 de dezembro, hoje, humor Bem, tem lembrete ou data, treino feito")
+            .performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Abrir o dia").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("49-dias-com-treino")
+    }
+
+    @Test
+    fun capture50_diasComTreinoEscuro() {
+        seedDayWorkouts()
+        show(ThemeMode.DARK) {
+            DaysScreen(container = container, onOpenDay = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Treino feito").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("20 de dezembro, hoje, humor Bem, tem lembrete ou data, treino feito")
+            .performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Abrir o dia").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("50-dias-com-treino-escuro")
+    }
+
+    @Test
+    fun capture51_paginaDoDiaComTreino() {
+        seedDayWorkouts()
+        show(ThemeMode.LIGHT) {
+            val vm: DayPageViewModel = viewModel(
+                factory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                        return DayPageViewModel(
+                            day = today,
+                            logicalDay = container.logicalDay,
+                            checkIns = container.checkIns,
+                            categories = container.categories,
+                        ) as T
+                    }
+                },
+            )
+            DayPageScreen(
+                viewModel = vm,
+                onEditCheckIn = {},
+                onNavigateDay = {},
+                extraSections = { sectionDay ->
+                    WorkoutDaySection(day = sectionDay, container = container, onOpenSession = {})
+                    BrainDaySections(
+                        day = sectionDay,
+                        container = container,
+                        onOpenNote = {},
+                        onOpenLink = {},
+                        onOpenPhoto = {},
+                        onAddNote = {},
+                        onAddLink = {},
+                        onEditLink = {},
+                        onAddReminder = {},
+                    )
+                },
+            )
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Treinos").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("51-pagina-do-dia-com-treino")
+    }
+
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    private fun captureWorkoutWidget(name: String, mode: ThemeMode) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val remoteViews = runBlocking {
+            GlanceRemoteViews().compose(
+                context = context,
+                size = DpSize(320.dp, 84.dp),
+            ) {
+                WidgetTheme(mode = mode) {
+                    WorkoutWidgetContent(
+                        model = WorkoutWidgetModel.Suggested(
+                            name = "Treino B: costas e bíceps",
+                            exerciseCount = 6,
+                            lastDoneDay = today.minusDays(6),
+                        ),
+                        today = today,
+                        startTime = null,
+                    )
+                }
+            }.remoteViews
+        }
+        show(mode) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(Space.l),
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        FrameLayout(ctx).apply {
+                            addView(remoteViews.apply(ctx, this))
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(84.dp),
+                )
+            }
+        }
+        capture(name)
+    }
+
+    @Test
+    fun capture52_widgetTreino() {
+        captureWorkoutWidget("52-widget-treino", ThemeMode.LIGHT)
+    }
+
+    @Test
+    fun capture53_widgetTreinoEscuro() {
+        captureWorkoutWidget("53-widget-treino-escuro", ThemeMode.DARK)
     }
 
     private companion object {

@@ -983,4 +983,25 @@
     <string name="exercise_menu_evolution">Ver evolução</string>
     <string name="exercise_menu_edit">Editar</string>
     <string name="exercise_row_menu_cd">Mais opções para %1$s</string>
+
+    <!-- Plano 20: treinos em Dias -->
+    <string name="days_legend_workout">Treino feito</string>
+    <string name="days_cd_workout">treino feito</string>
+    <string name="day_section_workouts">Treinos</string>
+    <string name="day_section_workout_supporting">%1$s, %2$s</string>
+
+    <!-- Plano 20: widget começar treino -->
+    <string name="widget_workout_name">Começar treino</string>
+    <string name="widget_workout_desc">Abre o próximo treino ou continua o que está em andamento</string>
+    <string name="widget_workout_running_short">Treino em andamento</string>
+    <string name="widget_workout_running_full">Treino em andamento, desde %1$s</string>
+    <string name="widget_workout_next_short">Próximo treino</string>
+    <string name="widget_workout_next_full">Próximo treino, %1$s</string>
+    <string name="widget_workout_continue">Continuar</string>
+    <string name="widget_workout_start">Começar</string>
+    <string name="widget_workout_empty_title">Treino</string>
+    <string name="widget_workout_empty_subtitle">Monte seu treino</string>
+    <string name="widget_workout_open">Abrir</string>
+    <string name="widget_workout_preview_subtitle">Próximo treino, último há 3 dias</string>
+    <string name="widget_workout_preview_title">Treino A: peito e tríceps</string>
 </resources>

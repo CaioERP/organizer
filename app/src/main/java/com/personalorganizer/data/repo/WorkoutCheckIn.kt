@@ -5,12 +5,11 @@ import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.domain.model.appJson
+import com.personalorganizer.domain.workout.workoutMinutes
 import java.time.LocalDate
-import kotlin.math.max
 
 private const val EXERCISE_KEY = "exercicio"
 private const val GYM_OPTION = "Academia"
-private const val MILLIS_PER_MINUTE = 60_000L
 
 /** Marca o hábito "Exercício" do check-in quando um treino termina. */
 open class WorkoutCheckIn(
@@ -50,10 +49,6 @@ open class WorkoutCheckIn(
         true
     }
 }
-
-/** Minutos arredondados, no mínimo 1; um relógio atrasado também dá 1. */
-fun workoutMinutes(startedAt: Long, endedAt: Long): Int =
-    max(1L, (endedAt - startedAt + MILLIS_PER_MINUTE / 2).floorDiv(MILLIS_PER_MINUTE)).toInt()
 
 /** Opções da pergunta mais o valor gravado, sem repetir, em ordem crescente quando ele não está na lista. */
 fun numberChoicesWith(choices: List<Int>, current: Int?): List<Int> =

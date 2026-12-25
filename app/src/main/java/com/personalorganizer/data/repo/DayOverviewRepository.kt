@@ -26,6 +26,7 @@ data class CalendarDay(
     val paused: Boolean,
     val hasMarkers: Boolean,
     val isFuture: Boolean,
+    val hasWorkout: Boolean = false,
 )
 
 fun interface DayMarkerSource {
@@ -36,6 +37,7 @@ class DayOverviewRepository(
     private val db: AppDatabase,
     private val logicalDay: LogicalDay,
     private val categories: CategoryRepository,
+    private val workoutSources: () -> List<DayMarkerSource> = { emptyList() },
     private val markerSources: () -> List<DayMarkerSource>,
 ) {
     fun observeMonth(month: YearMonth): Flow<List<CalendarDay>> {
@@ -44,23 +46,16 @@ class DayOverviewRepository(
         val firstEpoch = firstDay.toEpochDay()
         val lastEpoch = lastDay.toEpochDay()
 
-        val sources = markerSources()
-        val markersFlow: Flow<Set<LocalDate>> = if (sources.isEmpty()) {
-            flowOf(emptySet())
-        } else {
-            combine(sources.map { it.observeDaysWithMarkers(firstDay, lastDay) }) { sets ->
-                buildSet {
-                    for (set in sets) addAll(set)
-                }
-            }
-        }
+        val markersFlow = observeSources(markerSources(), firstDay, lastDay)
+        val workoutsFlow = observeSources(workoutSources(), firstDay, lastDay)
 
         return combine(
             db.days().observeAll(),
             db.entries().observeAll(),
             categories.observeAll(),
             markersFlow,
-        ) { allDays, allEntries, allCategories, markerDays ->
+            workoutsFlow,
+        ) { allDays, allEntries, allCategories, markerDays, workoutDays ->
             val today = logicalDay.today()
             val daysByEpoch = allDays.associateBy { it.epochDay }
             val entriesByEpochAndCat = HashMap<Pair<Long, Long>, EntryEntity>()
@@ -116,9 +111,24 @@ class DayOverviewRepository(
                     paused = paused,
                     hasMarkers = date in markerDays,
                     isFuture = isFuture,
+                    hasWorkout = !isFuture && date in workoutDays,
                 )
             }
         }.flowOn(Dispatchers.Default)
+    }
+
+    private fun observeSources(
+        sources: List<DayMarkerSource>,
+        from: LocalDate,
+        to: LocalDate,
+    ): Flow<Set<LocalDate>> = if (sources.isEmpty()) {
+        flowOf(emptySet())
+    } else {
+        combine(sources.map { it.observeDaysWithMarkers(from, to) }) { sets ->
+            buildSet {
+                for (set in sets) addAll(set)
+            }
+        }
     }
 
     suspend fun habitMarks(

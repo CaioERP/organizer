@@ -153,7 +153,7 @@ class WidgetThemeTest {
 
     @Test
     fun widgetIcons_existAsVectorDrawables() {
-        for (name in listOf("ic_widget_flame", "ic_widget_note", "ic_widget_link")) {
+        for (name in listOf("ic_widget_flame", "ic_widget_note", "ic_widget_link", "ic_widget_workout")) {
             val file = res("drawable/$name.xml")
             assertTrue(file.isFile, "falta drawable $name")
             val text = file.readText()
@@ -165,7 +165,7 @@ class WidgetThemeTest {
     @Test
     fun everyProvider_hasPreviewLayoutAndPreviewImage() {
         val infos = providerInfos()
-        assertEquals(4, infos.size)
+        assertEquals(5, infos.size)
         for (info in infos) {
             val text = info.readText()
             val layout = Regex("""android:previewLayout="@layout/(\w+)"""").find(text)?.groupValues?.get(1)

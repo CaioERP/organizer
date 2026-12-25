@@ -1035,4 +1035,57 @@ class AppNavTest {
         composeRule.waitForText("Séries por músculo nesta semana")
         composeRule.onNodeWithText("Séries por músculo nesta semana").assertIsDisplayed()
     }
+
+    @Test
+    fun daySection_tapOpensDetail_andBackReturnsToDay() {
+        runBlocking {
+            container.settings.completeOnboarding(LocalDate.of(2026, 12, 1))
+            container.exercises.ensureCatalog()
+            val bench = container.exercises.observeVisible().first().first { it.catalogKey == "supino_reto" }
+            val workoutId = container.workouts.create("Treino A")
+            container.workouts.addExercises(workoutId, listOf(bench.id))
+            val sessionId = (container.sessions.start(workoutId) as com.personalorganizer.domain.workout.StartResult.Started).id
+            val setId = container.sessions.observeSession(sessionId).first()!!.exercises.first().sets.first().id
+            container.sessions.updateValues(setId, com.personalorganizer.domain.workout.SetValues(loadGrams = 40_000, reps = 10))
+            container.sessions.confirm(setId)
+            container.sessions.finish(sessionId)
+            val pastDay = LocalDate.of(2026, 12, 17)
+            container.history.save(
+                container.history.draftOf(sessionId)!!.copy(
+                    day = pastDay,
+                    start = java.time.LocalTime.of(18, 40),
+                    end = java.time.LocalTime.of(19, 32),
+                ),
+            )
+        }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Dias")
+        composeRule.onNodeWithText("Dias").performClick()
+        composeRule.waitForText("Treino feito")
+
+        // Dia passado sem check-in e só com treino: seleciona no 1º toque, abre no 2º.
+        composeRule.onNodeWithContentDescription("17 de dezembro, treino feito").performClick()
+        composeRule.waitForText("Abrir o dia")
+        composeRule.onNodeWithText("Treino A").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("17 de dezembro, treino feito").performScrollTo().performClick()
+
+        composeRule.waitForText("Quinta, 17 de dezembro")
+        composeRule.onNodeWithText("Treinos").assertIsDisplayed()
+        composeRule.onNodeWithText("18:40, 52 min").assertIsDisplayed()
+
+        // Toque duplo abre uma tela só.
+        composeRule.onNodeWithText("Treino A").performClick()
+        composeRule.onNodeWithText("Treino A").performClick()
+        composeRule.waitForText("18:40 às 19:32")
+        composeRule.onNodeWithText("52 min").assertIsDisplayed()
+
+        // Um único Voltar volta para o mesmo dia.
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForText("Quinta, 17 de dezembro")
+        composeRule.onNodeWithText("Treinos").assertIsDisplayed()
+    }
 }

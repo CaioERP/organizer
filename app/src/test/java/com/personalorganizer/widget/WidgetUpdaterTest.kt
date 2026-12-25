@@ -12,11 +12,17 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.core.reminders.ReminderScheduler
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.repo.CategoryDraft
+import com.personalorganizer.data.repo.ExerciseDraft
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.domain.model.Frequency
 import com.personalorganizer.domain.model.GoalDirection
+import com.personalorganizer.domain.workout.Equipment
+import com.personalorganizer.domain.workout.ExerciseType
+import com.personalorganizer.domain.workout.MuscleGroup
+import com.personalorganizer.domain.workout.SetValues
+import com.personalorganizer.domain.workout.StartResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -261,6 +267,149 @@ class WidgetUpdaterTest {
         container.checkIns.addToNumber(agua.id, 250.0)
         advanceTimeBy(600)
         runCurrent()
+        assertEquals(1, count)
+        job.cancel()
+    }
+
+    private suspend fun setupMountedWorkout(): Pair<Long, Long> {
+        val exId = container.exercises.create(
+            ExerciseDraft(
+                name = "Supino",
+                muscle = MuscleGroup.CHEST,
+                type = ExerciseType.LOAD_REPS,
+                equipment = Equipment.BARBELL,
+                loadStepGrams = 2_500,
+                note = null,
+                defaultRestSeconds = 90,
+            ),
+        )
+        val workoutId = container.workouts.create("Treino A")
+        container.workouts.addExercises(workoutId, listOf(exId))
+        return workoutId to exId
+    }
+
+    @Test
+    fun startWorkout_refreshes() = runTest {
+        val (workoutId, _) = setupMountedWorkout()
+        var count = 0
+        val job = backgroundScope.launch {
+            widgetRefreshTriggers(container).collect { count++ }
+        }
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(0, count)
+
+        container.sessions.start(workoutId)
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(1, count)
+        job.cancel()
+    }
+
+    @Test
+    fun finishWorkout_refreshes() = runTest {
+        val (workoutId, _) = setupMountedWorkout()
+        val sessionId = (container.sessions.start(workoutId) as StartResult.Started).id
+        val setId = container.sessions.observeSession(sessionId).first()!!.exercises.first().sets.first().id
+        container.sessions.updateValues(setId, SetValues(loadGrams = 40_000, reps = 10))
+        container.sessions.confirm(setId)
+
+        var count = 0
+        val job = backgroundScope.launch {
+            widgetRefreshTriggers(container).collect { count++ }
+        }
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(0, count)
+
+        container.sessions.finish(sessionId)
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(1, count)
+        job.cancel()
+    }
+
+    @Test
+    fun discardWorkout_refreshes() = runTest {
+        val (workoutId, _) = setupMountedWorkout()
+        val sessionId = (container.sessions.start(workoutId) as StartResult.Started).id
+
+        var count = 0
+        val job = backgroundScope.launch {
+            widgetRefreshTriggers(container).collect { count++ }
+        }
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(0, count)
+
+        container.sessions.discard(sessionId)
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(1, count)
+        job.cancel()
+    }
+
+    @Test
+    fun renameSuggested_refreshes() = runTest {
+        val (workoutId, _) = setupMountedWorkout()
+
+        var count = 0
+        val job = backgroundScope.launch {
+            widgetRefreshTriggers(container).collect { count++ }
+        }
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(0, count)
+
+        container.workouts.rename(workoutId, "Push")
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(1, count)
+        job.cancel()
+    }
+
+    @Test
+    fun confirmSet_doesNotRefresh() = runTest {
+        val (workoutId, _) = setupMountedWorkout()
+        val sessionId = (container.sessions.start(workoutId) as StartResult.Started).id
+        val setId = container.sessions.observeSession(sessionId).first()!!.exercises.first().sets.first().id
+
+        var count = 0
+        val job = backgroundScope.launch {
+            widgetRefreshTriggers(container).collect { count++ }
+        }
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(0, count)
+
+        container.sessions.updateValues(setId, SetValues(loadGrams = 40_000, reps = 10))
+        container.sessions.confirm(setId)
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(0, count)
+        job.cancel()
+    }
+
+    @Test
+    fun workoutChangeRightAfterWidgetAction_stillRefreshes() = runTest {
+        container.categories.activateFromCatalog(listOf("agua"))
+        val agua = container.categories.observeAll().first().single()
+        val (workoutId, _) = setupMountedWorkout()
+
+        var count = 0
+        val job = backgroundScope.launch {
+            widgetRefreshTriggers(container).collect { count++ }
+        }
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(0, count)
+
+        container.checkIns.addToNumber(agua.id, 250.0)
+        WidgetUpdater.markActionWrite()
+        container.sessions.start(workoutId)
+        advanceTimeBy(600)
+        runCurrent()
+
         assertEquals(1, count)
         job.cancel()
     }

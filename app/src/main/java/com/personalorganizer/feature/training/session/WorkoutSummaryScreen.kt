@@ -52,6 +52,7 @@ import com.personalorganizer.domain.workout.WorkoutSession
 import com.personalorganizer.domain.workout.formatKg
 import com.personalorganizer.domain.workout.recordsOf
 import com.personalorganizer.domain.workout.volumeGrams
+import com.personalorganizer.domain.workout.workoutMinutes
 import com.personalorganizer.ui.common.SectionTitle
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.OrganizerTextStyles
@@ -74,7 +75,7 @@ data class WorkoutSummaryData(
 
 fun summaryOf(session: WorkoutSession): WorkoutSummaryData {
     val end = session.endedAt ?: session.lastActivityAt
-    val durationMinutes = (((end - session.startedAt).coerceAtLeast(0L)) / 60_000L).toInt()
+    val durationMinutes = workoutMinutes(session.startedAt, end)
     val records = session.exercises.mapNotNull { exercise ->
         val recordMap = recordsOf(exercise)
         if (recordMap.isEmpty()) return@mapNotNull null

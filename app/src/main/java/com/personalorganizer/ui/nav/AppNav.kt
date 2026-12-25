@@ -100,6 +100,7 @@ import com.personalorganizer.feature.training.history.SessionDetailScreen
 import com.personalorganizer.feature.training.history.SessionEditorScreen
 import com.personalorganizer.feature.training.session.SessionScreen
 import com.personalorganizer.feature.training.session.WorkoutSummaryScreen
+import com.personalorganizer.feature.training.history.WorkoutDaySection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -534,8 +535,23 @@ fun AppNav(
                                         popUpTo<DayRoute> { inclusive = true }
                                     }
                                 },
-                                onBack = { navController.popBackStack() },
+                                onBack = {
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.popBackStack()
+                                    }
+                                },
                                 extraSections = { sectionDay ->
+                                    WorkoutDaySection(
+                                        day = sectionDay,
+                                        container = container,
+                                        onOpenSession = { sessionId ->
+                                            if (navController.currentBackStackEntry?.id == entry.id) {
+                                                navController.navigate(SessionDetailRoute(sessionId)) {
+                                                    launchSingleTop = true
+                                                }
+                                            }
+                                        },
+                                    )
                                     BrainDaySections(
                                         day = sectionDay,
                                         container = container,

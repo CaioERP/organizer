@@ -34,6 +34,19 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
+/** Texto do último treino ("último hoje", "último ontem", "último há N dias", "ainda não feito"). */
+fun lastDoneText(res: Resources, lastDoneDay: LocalDate?, today: LocalDate): String =
+    if (lastDoneDay == null) {
+        res.getString(R.string.training_meta_never_done)
+    } else {
+        val days = ChronoUnit.DAYS.between(lastDoneDay, today)
+        when {
+            days <= 0L -> res.getString(R.string.training_meta_done_today)
+            days == 1L -> res.getString(R.string.training_meta_done_yesterday)
+            else -> res.getQuantityString(R.plurals.training_meta_done_days_ago, days.toInt(), days.toInt())
+        }
+    }
+
 /** Metadados com vírgula, sem ponto médio. */
 fun workoutMetadata(res: Resources, summary: WorkoutSummary, today: LocalDate): String {
     val count = summary.exerciseCount
@@ -44,16 +57,7 @@ fun workoutMetadata(res: Resources, summary: WorkoutSummary, today: LocalDate): 
     }
     val last = summary.lastDoneDay
     if (last == null && count == 0) return countPart
-    val lastPart = if (last == null) {
-        res.getString(R.string.training_meta_never_done)
-    } else {
-        val days = ChronoUnit.DAYS.between(last, today)
-        when {
-            days <= 0L -> res.getString(R.string.training_meta_done_today)
-            days == 1L -> res.getString(R.string.training_meta_done_yesterday)
-            else -> res.getQuantityString(R.plurals.training_meta_done_days_ago, days.toInt(), days.toInt())
-        }
-    }
+    val lastPart = lastDoneText(res, last, today)
     return res.getString(R.string.training_meta_join, countPart, lastPart)
 }
 

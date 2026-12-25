@@ -218,4 +218,18 @@ class ProgressScreenTest {
         composeRule.setContent { OrganizerTheme(ThemeMode.LIGHT) { ProgressContent(state = state) } }
         composeRule.onNode(hasText("Progresso") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
     }
+
+    @Test
+    fun legendAndDescription_doNotIncludeWorkout() {
+        val state = ProgressUiState(
+            today = today,
+            checkIn = Streak(current = 1, best = 1, unit = StreakUnit.DAYS),
+            moodStrip = List(35) { 4 },
+            habits = emptyList(),
+        )
+        composeRule.setContent { OrganizerTheme(ThemeMode.LIGHT) { ProgressContent(state = state) } }
+        composeRule.onNodeWithText("Treino feito").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("20 de dezembro, humor Bem, treino feito").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("20 de dezembro, humor Bem").assertExists()
+    }
 }

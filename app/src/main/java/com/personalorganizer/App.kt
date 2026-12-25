@@ -79,6 +79,7 @@ class App : Application() {
         try {
             container.sessions.closeRestored(startedUpTo = restoredAt)
             PendingRestore.clearApplied(filesDir)
+            WidgetUpdater.updateAll(this@App)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

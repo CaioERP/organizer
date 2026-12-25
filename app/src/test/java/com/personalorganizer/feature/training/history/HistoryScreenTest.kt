@@ -424,4 +424,34 @@ class HistoryScreenTest {
         val moreBtn = composeRule.onNodeWithContentDescription("Mais opções").assertIsDisplayed().getBoundsInRoot()
         assertTrue(moreBtn.right <= 360.dp, "More clipped: $moreBtn")
     }
+
+    @Test
+    fun history_andDetail_roundDurationSameAsCheckIn() {
+        val start51m40s = instant(2026, 12, 24, 19, 0)
+        val end51m40s = start51m40s.plusSeconds(51 * 60 + 40)
+        val start20s = instant(2026, 12, 23, 18, 0)
+        val end20s = start20s.plusSeconds(20)
+        val state = HistoryUiState(
+            loaded = true,
+            today = today,
+            groups = listOf(
+                HistoryMonthGroup(
+                    month = YearMonth.of(2026, 12),
+                    entries = listOf(
+                        HistoryEntry(1L, "Treino A", LocalDate.of(2026, 12, 24), start51m40s.toEpochMilli(), end51m40s.toEpochMilli()),
+                        HistoryEntry(2L, "Treino B", LocalDate.of(2026, 12, 23), start20s.toEpochMilli(), end20s.toEpochMilli()),
+                    ),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                HistoryContent(state = state, onBack = {}, onOpenSession = {})
+            }
+        }
+
+        composeRule.onNodeWithText("qui., 24/12, 52 min").assertIsDisplayed()
+        composeRule.onNodeWithText("qua., 23/12, 1 min").assertIsDisplayed()
+    }
 }

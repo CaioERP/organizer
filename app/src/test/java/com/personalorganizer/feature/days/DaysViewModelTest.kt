@@ -5,9 +5,12 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.db.WorkoutSessionEntity
 import com.personalorganizer.data.repo.CategoryRepository
 import com.personalorganizer.data.repo.DayMarkerSource
 import com.personalorganizer.data.repo.DayOverviewRepository
+import com.personalorganizer.data.repo.HistoryRepository
+import com.personalorganizer.ui.icons.OrganizerIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -121,7 +124,13 @@ class DaysViewModelTest {
     @Test
     fun selectedDay_loadsSummaryFromSource() = runTest {
         val day = LocalDate.of(2026, 12, 10)
-        val summary = DaySummary(day, moodLevel = 4, answered = 2, total = 5, items = listOf("Nota"))
+        val summary = DaySummary(
+            day,
+            moodLevel = 4,
+            answered = 2,
+            total = 5,
+            items = listOf(DaySummaryItem("Nota", OrganizerIcons.Note)),
+        )
         val vm = DaysViewModel(logicalDay, overview, summaryFor = { kotlinx.coroutines.flow.flowOf(summary) })
         vm.onDayTap(day)
         assertEquals(summary, vm.state.first { it.summary != null }.summary)
@@ -161,5 +170,35 @@ class DaysViewModelTest {
         assertEquals(null, vm.state.value.selected)
         assertFalse(vm.onDayTap(futureUnmarked))
         assertEquals(null, vm.state.value.selected)
+    }
+
+    @Test
+    fun pastDayWithWorkoutOnly_isSelectableAndOpens() = runTest {
+        val dec10 = LocalDate.of(2026, 12, 10)
+        val categories = CategoryRepository(db, logicalDay)
+        val history = HistoryRepository(db, logicalDay)
+        db.sessions().insertSession(
+            WorkoutSessionEntity(
+                workoutId = null,
+                name = "Treino A",
+                epochDay = dec10.toEpochDay(),
+                startedAt = 1_000L,
+                endedAt = 2_000L,
+                lastActivityAt = 2_000L,
+            ),
+        )
+        val workoutOverview = DayOverviewRepository(
+            db = db,
+            logicalDay = logicalDay,
+            categories = categories,
+            markerSources = { emptyList() },
+            workoutSources = { listOf(DayMarkerSource(history::observeDaysWithWorkout)) },
+        )
+        val vm = DaysViewModel(logicalDay, workoutOverview)
+        vm.state.first { it.days.any { d -> d.date == dec10 && d.hasWorkout } }
+
+        assertFalse(vm.onDayTap(dec10))
+        assertEquals(dec10, vm.state.first { it.selected == dec10 }.selected)
+        assertTrue(vm.onDayTap(dec10))
     }
 }
