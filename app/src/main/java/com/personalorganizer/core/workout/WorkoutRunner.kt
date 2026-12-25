@@ -63,6 +63,16 @@ class WorkoutRunner(
     /** Grava o alvo e inicia o descanso. */
     suspend fun onTimedSetFinished(run: TimerRun) = serial { record(run, run.totalSeconds) }
 
+    /**
+     * No início do app: uma série por tempo que acabou sem ser gravada (processo morto, erro no banco, alarme
+     * removido pelo sistema). Repetir não muda nada.
+     */
+    suspend fun recoverTimedSet(run: TimerRun) {
+        // Se ninguém avisou ainda, avisa aqui: o alarme que subiu o processo disputa o mesmo token, e sai um aviso só.
+        timer.finishIfDue(run.token, fromBackup = true)
+        onTimedSetFinished(run)
+    }
+
     /** O prazo chegou, pelo serviço ou pelo alarme reserva: só o primeiro a avisar faz alguma coisa. */
     suspend fun onDeadline(token: Long, fromBackup: Boolean) {
         val run = timer.state.value.currentRun ?: return
@@ -93,7 +103,13 @@ class WorkoutRunner(
             rest = (sessions.confirm(run.setId) as? ConfirmResult.Confirmed)?.restSeconds
         }
         if (!current) return
-        if (rest != null) timer.start(TimerKind.REST, run.sessionId, run.setId, rest) else timer.clear()
+        if (rest == null) {
+            timer.clear()
+            return
+        }
+        // O descanso conta do fim da série: gravada com atraso, sobra menos dele, ou nada.
+        val left = (rest * 1_000L - timer.overdueMs(run) + 999) / 1_000
+        timer.start(TimerKind.REST, run.sessionId, run.setId, left.toInt())
     }
 
     private fun clearTimerOf(sessionId: Long) {

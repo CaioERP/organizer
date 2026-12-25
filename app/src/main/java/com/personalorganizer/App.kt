@@ -5,6 +5,9 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.personalorganizer.data.backup.PendingRestore
 import com.personalorganizer.core.reminders.NotificationHelper
+import com.personalorganizer.core.workout.TimerKind
+import com.personalorganizer.core.workout.TimerRun
+import com.personalorganizer.core.workout.TimerState
 import com.personalorganizer.core.workout.forgetRestTimer
 import com.personalorganizer.widget.WidgetUpdater
 import kotlinx.coroutines.CancellationException
@@ -29,12 +32,15 @@ class App : Application() {
         container = AppContainer(this)
         NotificationHelper.ensureChannels(this)
         // Criado já: um descanso interrompido pela morte do processo recupera o estado e o alarme reserva.
-        container.restTimer
+        val timer = container.restTimer.state.value
         appScope.launch {
             if (restoredAt != null) closeRestoredWorkout(restoredAt)
             // Só depois: o banco já é o definitivo e uma restauração pendente já foi aplicada.
             sweepWorkoutMedia()
         }
+        // Numa restauração o timer nasce vazio (forgetRestTimer): isto não disputa com o encerramento acima.
+        val ended = (timer as? TimerState.Ended)?.run
+        if (ended?.kind == TimerKind.SET) recoverTimedSet(ended)
         appScope.launch {
             container.reminders.rescheduleAll()
             // Único caminho do backup automático: este código também roda quando o processo sobe só para atender
@@ -51,6 +57,19 @@ class App : Application() {
         appScope.launch {
             com.personalorganizer.widget.widgetRefreshTriggers(container).collect {
                 WidgetUpdater.updateAll(this@App)
+            }
+        }
+    }
+
+    /** A série por tempo que acabou sem ser gravada. Se falhar, o próximo início repete. */
+    private fun recoverTimedSet(run: TimerRun) {
+        appScope.launch {
+            try {
+                container.workoutRunner.recoverTimedSet(run)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e("App", "Falha ao gravar a série por tempo", e)
             }
         }
     }

@@ -45,7 +45,7 @@ class RestAlertPlayer(
     /** Avisos ainda tocando. Sobe já na chamada, para quem esperar logo em seguida. */
     private val busy = MutableStateFlow(0)
 
-    /** [fromBackup]: o serviço falhou e o sistema pode calar o som, então vibra sempre. */
+    /** [fromBackup]: o serviço falhou ou nasceu fora da tela e o sistema pode calar o som, então vibra sempre. */
     fun play(fromBackup: Boolean) {
         busy.update { it + 1 }
         val wakeLock = context.getSystemService(PowerManager::class.java)

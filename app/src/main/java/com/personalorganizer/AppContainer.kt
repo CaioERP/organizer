@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.first
 import java.io.File
 import java.time.Clock
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicInteger
 
 open class AppContainer(
     context: Context,
@@ -102,6 +103,8 @@ open class AppContainer(
     val restAlertPlayer: RestAlertPlayer by lazy {
         RestAlertPlayer(appContext, { settings.settings.first().workoutAlert }, appScope)
     }
+    /** Telas do app à vista; uma contagem começada sem nenhuma não pode contar com o som. */
+    val visibleScreens = AtomicInteger()
     val restTimer: RestTimer by lazy {
         RestTimer(
             store = RestTimerStore(appContext.noBackupFilesDir),
@@ -114,6 +117,7 @@ open class AppContainer(
                     0,
                 )
             },
+            onScreen = { visibleScreens.get() > 0 },
         )
     }
     val workoutRunner: WorkoutRunner by lazy { WorkoutRunner(sessions, restTimer, appScope) }

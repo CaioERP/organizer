@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.os.Vibrator
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -15,8 +16,10 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.App
 import com.personalorganizer.AppContainer
+import com.personalorganizer.MainActivity
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.repo.ExerciseDraft
+import com.personalorganizer.data.settings.WorkoutAlert
 import com.personalorganizer.domain.workout.Equipment
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.MuscleGroup
@@ -25,12 +28,14 @@ import com.personalorganizer.domain.workout.StartResult
 import com.personalorganizer.ui.nav.AppDeepLink
 import java.io.File
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,6 +51,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowPowerManager
 
 @Suppress("DEPRECATION")
 @RunWith(RobolectricTestRunner::class)
@@ -57,7 +63,11 @@ class RestTimerServiceTest {
     private val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val alarms = shadowOf(app.getSystemService(Context.ALARM_SERVICE) as AlarmManager)
     private val vibrator = shadowOf(app.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    /** O que derrubaria o app: exceção que ninguém tratou no escopo dele. */
+    private val crashes = CopyOnWriteArrayList<Throwable>()
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Unconfined + CoroutineExceptionHandler { _, e -> crashes += e },
+    )
     private lateinit var db: AppDatabase
     private lateinit var container: AppContainer
 
@@ -280,19 +290,100 @@ class RestTimerServiceTest {
         assertNull(ended())
     }
 
+    /** Uma prancha de 30 s, com 45 s de descanso, já contando. Devolve o id do treino. */
+    private fun startPlank(): Long = runBlocking {
+        val exercise = container.exercises.create(
+            ExerciseDraft("Prancha", MuscleGroup.ABS, ExerciseType.TIME, null, 2_500, null, 45),
+        )
+        val workout = container.workouts.create("A")
+        container.workouts.addExercises(workout, listOf(exercise))
+        val session = assertIs<StartResult.Started>(container.workoutRunner.start(workout)).id
+        val set = container.sessions.observeSession(session).first()!!.exercises[0].sets[0].id
+        container.workoutRunner.startTimedSet(set)
+        session
+    }
+
+    /** Disco cheio: nenhuma série se deixa gravar. */
+    private fun breakSetWrites() = db.openHelper.writableDatabase.execSQL(
+        "CREATE TRIGGER disco_cheio BEFORE UPDATE ON workout_sets BEGIN SELECT RAISE(ABORT, 'disco cheio'); END",
+    )
+
+    private fun assertStoppedWithoutCrash(lock: PowerManager.WakeLock) {
+        await("serviço parado") { shadowOf(service).isStoppedBySelf }
+        assertTrue(shadowOf(service).isForegroundStopped)
+        assertFalse(lock.isHeld, "o wake lock do serviço é solto")
+        assertFalse(RestTimerService.isCounting)
+        assertEquals(emptyList(), crashes.toList())
+    }
+
+    @Test
+    fun databaseErrorAtTheEnd_stopsServiceWithoutCrash() {
+        startPlank()
+        deliver(assertNotNull(shadowOf(app).nextStartedService))
+        val lock = assertNotNull(ShadowPowerManager.getLatestWakeLock())
+        assertTrue(lock.isHeld)
+        breakSetWrites()
+
+        idleFor(31)
+
+        assertStoppedWithoutCrash(lock)
+    }
+
+    @Test
+    fun databaseErrorOnStop_stopsServiceWithoutCrash() {
+        startPlank()
+        deliver(assertNotNull(shadowOf(app).nextStartedService))
+        val lock = assertNotNull(ShadowPowerManager.getLatestWakeLock())
+        assertTrue(lock.isHeld)
+        breakSetWrites()
+        idleFor(10)
+
+        foreground().tap("Parar")
+
+        assertStoppedWithoutCrash(lock)
+    }
+
+    /** A tela do app é que diz se a contagem nasceu à vista. */
+    @Test
+    fun countdownFromTheAppScreen_isNotOffScreen() {
+        fun startedOffScreen(): Boolean {
+            container.restTimer.start(TimerKind.REST, sessionId = 1, setId = 2, seconds = 90)
+            return assertIs<TimerState.Running>(container.restTimer.state.value).run.startedOffScreen
+        }
+        assertTrue(startedOffScreen())
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).create().start()
+        assertFalse(startedOffScreen())
+
+        activity.stop()
+        assertTrue(startedOffScreen())
+        activity.destroy()
+    }
+
+    @Test
+    fun plankEndedByBackup_restVibratesEvenWithSoundOnly() {
+        runBlocking { container.settings.setWorkoutAlert(WorkoutAlert.SOUND) }
+        startPlank()
+        // O processo morre no meio da prancha: o serviço não roda, só o alarme reserva.
+        shadowOf(app).clearStartedServices()
+        val intent = shadowOf(alarms.scheduledAlarms.single().operation).savedIntent
+        SystemClock.sleep(30_000)
+        app.sendBroadcast(intent)
+        idle()
+        await("descanso") { (container.restTimer.state.value as? TimerState.Running)?.run?.kind == TimerKind.REST }
+        await("aviso da prancha") { vibrator.isVibrating }
+        app.getSystemService(Vibrator::class.java).cancel()
+
+        deliver(assertNotNull(shadowOf(app).nextStartedService))
+        idleFor(45)
+
+        await("fim do descanso") { ended() != null }
+        await("vibração no fim do descanso") { vibrator.isVibrating }
+    }
+
     @Test
     fun plankEnd_recordsAndKeepsTheSameServiceForTheRest() {
-        val session = runBlocking {
-            val exercise = container.exercises.create(
-                ExerciseDraft("Prancha", MuscleGroup.ABS, ExerciseType.TIME, null, 2_500, null, 45),
-            )
-            val workout = container.workouts.create("A")
-            container.workouts.addExercises(workout, listOf(exercise))
-            val session = assertIs<StartResult.Started>(container.workoutRunner.start(workout)).id
-            val set = container.sessions.observeSession(session).first()!!.exercises[0].sets[0].id
-            container.workoutRunner.startTimedSet(set)
-            session
-        }
+        val session = startPlank()
         deliver(assertNotNull(shadowOf(app).nextStartedService))
 
         idleFor(31)

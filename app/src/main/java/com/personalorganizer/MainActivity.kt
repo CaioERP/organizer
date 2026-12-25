@@ -109,11 +109,13 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        container.visibleScreens.incrementAndGet()
         container.appLock.onStart()
     }
 
     override fun onStop() {
         container.appLock.onStop()
+        container.visibleScreens.decrementAndGet()
         super.onStop()
     }
 

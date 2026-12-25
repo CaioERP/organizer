@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.core.app.ServiceCompat
 import com.personalorganizer.App
 import com.personalorganizer.AppContainer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -65,7 +66,7 @@ class RestTimerService : Service() {
         when (intent.action) {
             ACTION_ADD -> container.restTimer.addSeconds(ADD_SECONDS)
             ACTION_SKIP -> container.restTimer.clear()
-            ACTION_STOP -> container.appScope.launch { container.workoutRunner.stopTimedSet(run.setId) }
+            ACTION_STOP -> record(container) { stopTimedSet(run.setId) }
         }
     }
 
@@ -88,13 +89,36 @@ class RestTimerService : Service() {
             delay(left)
             left = timer.remainingMs(run)
         }
-        // Fora do escopo do serviço: o fim muda o estado, e isso cancela este bloco antes de a série ser gravada.
-        container.appScope.launch { container.workoutRunner.onDeadline(run.token, fromBackup = false) }
+        record(container) { onDeadline(run.token, fromBackup = false) }
+    }
+
+    /**
+     * Grava fora do escopo do serviço: o fim muda o estado, e isso cancela a contagem antes de a série ser gravada.
+     * Uma falha não derruba o app nem deixa o serviço esperando; a série fica para o próximo início do app.
+     */
+    private fun record(container: AppContainer, write: suspend WorkoutRunner.() -> Unit) {
+        container.appScope.launch {
+            try {
+                container.workoutRunner.write()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e(TAG, "Falha ao gravar a série", e)
+                scope.launch {
+                    watching?.cancel()
+                    watching = scope.launch { quit(container) }
+                }
+            }
+        }
     }
 
     private suspend fun end(container: AppContainer, state: TimerState) {
         // Uma série por tempo que acabou ainda vai virar descanso, neste mesmo serviço.
         if (state is TimerState.Ended && state.run.kind == TimerKind.SET) delay(SET_HANDOFF_MS)
+        quit(container)
+    }
+
+    private suspend fun quit(container: AppContainer) {
         container.restAlertPlayer.awaitIdle()
         letSleep()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)

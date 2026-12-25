@@ -18,9 +18,10 @@ class RestTimerTest {
     private var wallClock = 1_700_000_000_000L
     private var boot = 7
     private val platform = FakeRestTimerPlatform()
+    private var onScreen = true
 
     private fun timer(platform: RestTimerPlatform = this.platform) =
-        RestTimer(RestTimerStore(folder.root), platform, { elapsed }, { boot })
+        RestTimer(RestTimerStore(folder.root), platform, { elapsed }, { boot }, { onScreen })
 
     private fun RestTimer.run(): TimerRun = assertIs<TimerState.Running>(state.value).run
 
@@ -58,6 +59,53 @@ class RestTimerTest {
         assertFalse(timer.finishIfDue(first.token, fromBackup = true))
         assertEquals(TimerState.Running(second), timer.state.value)
         assertTrue(platform.alerts.isEmpty())
+    }
+
+    /** Sem o app na tela o som pode não sair: o fim é tratado como o do alarme reserva. */
+    @Test
+    fun startedOffScreen_alertsAsBackup() {
+        val timer = timer()
+        onScreen = false
+        timer.start(TimerKind.REST, 3, 9, 90)
+        val run = timer.run()
+        elapsed += 90_000
+
+        assertTrue(timer.finishIfDue(run.token, fromBackup = false))
+
+        assertEquals(listOf(run to true), platform.alerts)
+    }
+
+    @Test
+    fun startedOffScreen_survivesExtraTimeAndRecreation() {
+        onScreen = false
+        timer().start(TimerKind.REST, 3, 9, 90)
+        onScreen = true
+        val platform = FakeRestTimerPlatform()
+        val recreated = timer(platform)
+        recreated.addSeconds(15)
+        val run = timer(platform).run()
+        elapsed += 105_000
+
+        assertTrue(timer(platform).finishIfDue(run.token, fromBackup = false))
+
+        assertEquals(listOf(run to true), platform.alerts)
+    }
+
+    @Test
+    fun startedOnScreen_isNormal_evenAfterAnOffScreenOne() {
+        val timer = timer()
+        onScreen = false
+        timer.start(TimerKind.REST, 3, 9, 90)
+        onScreen = true
+        timer.start(TimerKind.REST, 3, 10, 90)
+        onScreen = false
+        timer.addSeconds(15)
+        val run = timer.run()
+        elapsed += 105_000
+
+        assertTrue(timer.finishIfDue(run.token, fromBackup = false))
+
+        assertEquals(listOf(run to false), platform.alerts)
     }
 
     @Test

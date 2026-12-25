@@ -26,6 +26,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -198,6 +199,68 @@ class WorkoutRunnerTest {
 
         assertEquals(before, session(id))
         assertEquals(TimerState.Idle, timer.state.value)
+    }
+
+    /** Um processo novo: o mesmo arquivo, outro timer e outra plataforma. */
+    private fun recreated(platform: FakeRestTimerPlatform): Pair<RestTimer, WorkoutRunner> {
+        val timer = RestTimer(RestTimerStore(folder.root), platform, { elapsed }, { 1 })
+        return timer to WorkoutRunner(sessions, timer, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+    }
+
+    /** A prancha de 30 s, com 45 s de descanso, avisada e ainda não gravada. */
+    private suspend fun alertedPlank(): Pair<Long, TimerRun> {
+        val id = startSession(own("Prancha", ExerciseType.TIME, rest = 45))
+        runner.startTimedSet(set(id, 0, 0).id)
+        val plank = running()
+        elapsed += 30_000
+        timer.finishIfDue(plank.token, fromBackup = false)
+        return id to plank
+    }
+
+    @Test
+    fun recoverTimedSet_longAfter_recordsWithoutRest() = runBlocking {
+        val (id, plank) = alertedPlank()
+        elapsed += 45_000
+        val platform = FakeRestTimerPlatform()
+        val (timer, runner) = recreated(platform)
+
+        runner.recoverTimedSet(plank)
+
+        assertNotNull(set(id, 0, 0).confirmedAt)
+        assertEquals(TimerState.Idle, timer.state.value)
+        assertTrue(platform.alerts.isEmpty())
+    }
+
+    @Test
+    fun recoverTimedSet_twice_recordsOnceAndKeepsTheRest() = runBlocking {
+        val (id, plank) = alertedPlank()
+        val (timer, runner) = recreated(FakeRestTimerPlatform())
+        runner.recoverTimedSet(plank)
+        val rest = assertIs<TimerState.Running>(timer.state.value)
+        val confirmed = set(id, 0, 0)
+
+        runner.recoverTimedSet(plank)
+
+        assertEquals(rest, timer.state.value)
+        assertEquals(confirmed, set(id, 0, 0))
+    }
+
+    /** O alarme reserva que subiu o processo e o início do app disputam a mesma contagem: um aviso, um descanso. */
+    @Test
+    fun recoverTimedSet_beforeTheBackupAlarm_alertsOnce() = runBlocking {
+        val id = startSession(own("Prancha", ExerciseType.TIME, rest = 45))
+        runner.startTimedSet(set(id, 0, 0).id)
+        val plank = running()
+        elapsed += 30_000
+        val platform = FakeRestTimerPlatform()
+        val (timer, runner) = recreated(platform)
+
+        runner.recoverTimedSet(plank)
+        runner.onDeadline(plank.token, fromBackup = true)
+
+        assertEquals(listOf(plank to true), platform.alerts)
+        assertNotNull(set(id, 0, 0).confirmedAt)
+        assertEquals(TimerKind.REST, assertIs<TimerState.Running>(timer.state.value).run.kind)
     }
 
     @Test

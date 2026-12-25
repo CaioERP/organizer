@@ -21,6 +21,8 @@ data class TimerRun(
     val startedAtElapsed: Long,
     val endsAtElapsed: Long,
     val bootCount: Int,
+    /** Começou sem tela do app à vista: o Android pode calar o som, então o fim vibra como o do alarme reserva. */
+    val startedOffScreen: Boolean = false,
 )
 
 sealed interface TimerState {
@@ -61,6 +63,7 @@ class RestTimer(
     private val platform: RestTimerPlatform,
     private val elapsedRealtime: () -> Long,
     private val bootCount: () -> Int,
+    private val onScreen: () -> Boolean = { true },
 ) {
     private val lock = Any()
 
@@ -87,6 +90,7 @@ class RestTimer(
                     startedAtElapsed = now,
                     endsAtElapsed = now + seconds * 1_000L,
                     bootCount = bootCount(),
+                    startedOffScreen = !onScreen(),
                 ),
             )
         }
@@ -117,6 +121,9 @@ class RestTimer(
 
     fun remainingMs(run: TimerRun): Long = (run.endsAtElapsed - elapsedRealtime()).coerceAtLeast(0)
 
+    /** Há quanto tempo o prazo venceu; 0 enquanto não vence. */
+    fun overdueMs(run: TimerRun): Long = lateMs(run).coerceAtLeast(0)
+
     /** Encerra uma vez por token; false se já encerrou, foi cancelado ou ganhou tempo. */
     fun finishIfDue(token: Long, fromBackup: Boolean): Boolean = synchronized(lock) {
         val run = state.value.currentRun
@@ -125,7 +132,7 @@ class RestTimer(
         store.write(run, alerted = true)
         platform.cancelBackup()
         // Antes de mudar o estado: quem observa o fim já encontra o aviso tocando.
-        platform.alert(run, fromBackup)
+        platform.alert(run, fromBackup || run.startedOffScreen)
         mutableState.value = TimerState.Ended(run)
         true
     }

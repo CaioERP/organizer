@@ -36,6 +36,7 @@ class RestTimerStore(dir: File) {
             run.endsAtElapsed,
             run.bootCount,
             alerted,
+            run.startedOffScreen,
         ).joinToString(";")
         try {
             val tmp = File(file.path + ".tmp")
@@ -52,7 +53,8 @@ class RestTimerStore(dir: File) {
 
     private fun parse(line: String): Saved {
         val fields = line.split(";")
-        require(fields.size == 9) { "Campos demais ou de menos" }
+        // O décimo campo veio depois: um arquivo de 9 ainda se lê.
+        require(fields.size in 9..10) { "Campos demais ou de menos" }
         val run = TimerRun(
             token = fields[0].toLong(),
             kind = TimerKind.valueOf(fields[1]),
@@ -62,6 +64,7 @@ class RestTimerStore(dir: File) {
             startedAtElapsed = fields[5].toLong(),
             endsAtElapsed = fields[6].toLong(),
             bootCount = fields[7].toInt(),
+            startedOffScreen = fields.getOrNull(9).toBoolean(),
         )
         return Saved(run, fields[8].toBoolean())
     }
