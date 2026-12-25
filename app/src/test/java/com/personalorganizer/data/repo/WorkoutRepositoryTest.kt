@@ -372,6 +372,36 @@ class WorkoutRepositoryTest {
         assertEquals(listOf(b), summaries.filter { it.suggested }.map { it.id })
     }
 
+    private fun manualOrder(): List<Long> {
+        val cursor = db.openHelper.readableDatabase.query("SELECT id FROM workouts ORDER BY sortOrder, id")
+        return cursor.use { c -> generateSequence { if (c.moveToNext()) c.getLong(0) else null }.toList() }
+    }
+
+    @Test
+    fun swapWorkouts_exchangesOnlyTheTwoAndKeepsTheRestOfTheOrder() = runBlocking<Unit> {
+        val a = repo.create("A")
+        val b = repo.create("B")
+        val c = repo.create("C")
+        val d = repo.create("D")
+        assertEquals(listOf(a, b, c, d), manualOrder())
+
+        // A e C estão lado a lado para quem vê a lista sem o sugerido (B): trocam, e B não sai do lugar.
+        repo.swapWorkouts(c, a)
+
+        assertEquals(listOf(c, b, a, d), manualOrder())
+    }
+
+    @Test
+    fun swapWorkouts_withUnknownOrSameId_changesNothing() = runBlocking<Unit> {
+        val a = repo.create("A")
+        val b = repo.create("B")
+
+        repo.swapWorkouts(a, a)
+        repo.swapWorkouts(a, 999L)
+
+        assertEquals(listOf(a, b), manualOrder())
+    }
+
     private fun insertSession(workoutId: Long, epochDay: Long, endedAt: Long?) {
         val ended = endedAt?.toString() ?: "NULL"
         db.openHelper.writableDatabase.execSQL(

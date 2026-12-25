@@ -17,11 +17,14 @@ import com.personalorganizer.data.repo.NoteRepository
 import com.personalorganizer.data.repo.OnThisDay
 import com.personalorganizer.data.repo.OnThisDayRepository
 import com.personalorganizer.data.repo.OutsideCheckInWindow
+import com.personalorganizer.data.repo.SessionRepository
 import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.data.repo.StreakSummary
 import com.personalorganizer.data.repo.TaskRepository
 import com.personalorganizer.data.repo.UpcomingDate
 import com.personalorganizer.data.repo.WatchRepository
+import com.personalorganizer.feature.training.ActiveWorkoutSummary
+import com.personalorganizer.feature.training.toActiveWorkoutSummary
 import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.domain.insights.WeekDayData
 import com.personalorganizer.domain.insights.WeekSummary
@@ -69,6 +72,7 @@ data class TodayUiState(
     val savedToday: List<BrainItem> = emptyList(),
     /** Resumo de segunda a domingo; só vem preenchido quando hoje é domingo e a semana teve check-in. */
     val week: WeekSummary? = null,
+    val activeWorkout: ActiveWorkoutSummary? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -86,6 +90,7 @@ class TodayViewModel(
     private val debts: DebtRepository? = null,
     private val reminderScheduler: ReminderScheduling? = null,
     private val dayOverview: DayOverviewRepository? = null,
+    private val sessions: SessionRepository? = null,
     // Escopo do app: a gravação pendente não pode morrer junto com a tela.
     private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : ViewModel() {
@@ -146,7 +151,19 @@ class TodayViewModel(
                 listOf(dayState, missed, streakSummary, memory)
             }
 
-            combine(baseFlow, forTodayFlow, savedFlow, observeWeek(day)) { base, (due, dates), savedToday, week ->
+            val activeWorkoutFlow = sessions?.observeActiveId()
+                ?.flatMapLatest { id ->
+                    if (id == null) {
+                        flowOf(null)
+                    } else {
+                        sessions.observeSession(id).map { session ->
+                            session?.takeIf { it.endedAt == null }?.toActiveWorkoutSummary()
+                        }
+                    }
+                }
+                ?: flowOf(null)
+
+            combine(baseFlow, forTodayFlow, savedFlow, observeWeek(day), activeWorkoutFlow) { base, (due, dates), savedToday, week, activeWorkout ->
                 @Suppress("UNCHECKED_CAST")
                 TodayUiState(
                     today = day,
@@ -158,6 +175,7 @@ class TodayViewModel(
                     upcomingDates = dates,
                     savedToday = savedToday,
                     week = week,
+                    activeWorkout = activeWorkout,
                 )
             }
         }

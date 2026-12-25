@@ -86,6 +86,10 @@ class WorkoutRunner(
         if (run.kind == TimerKind.SET) onTimedSetFinished(run)
     }
 
+    suspend fun confirmAll(sessionId: Long): Int = serial { sessions.confirmAll(sessionId) }
+
+    suspend fun touch(id: Long) = serial { sessions.touch(id) }
+
     suspend fun finish(id: Long, endedAt: Long? = null): Boolean = serial {
         sessions.finish(id, endedAt).also {
             if (it) {

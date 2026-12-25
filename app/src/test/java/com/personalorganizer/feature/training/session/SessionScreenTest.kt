@@ -90,7 +90,7 @@ class SessionScreenTest {
                             sessionId = sessionId,
                             container = fixture.container,
                             onBack = {},
-                            onFinished = {},
+                            onFinished = { _, _ -> },
                             onDiscard = {},
                             onAddExercise = {},
                             onSwapExercise = {},
@@ -639,14 +639,20 @@ class SessionScreenTest {
     @Test
     fun finish_flushesTypedDraftFirst() {
         var finished = 0
-        val id = empty()
+        val id = prefilled()
+        runBlocking {
+            val sets = saved(id)
+            fixture.container.sessions.confirm(sets[0].id)
+            fixture.container.sessions.updateValues(sets[1].id, SetValues(loadGrams = null, reps = 10))
+            fixture.container.sessions.confirm(sets[2].id)
+        }
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
                 SessionScreen(
                     sessionId = id,
                     container = fixture.container,
                     onBack = {},
-                    onFinished = { finished++ },
+                    onFinished = { _, _ -> finished++ },
                     onDiscard = {},
                     onAddExercise = {},
                     onSwapExercise = {},
@@ -656,8 +662,10 @@ class SessionScreenTest {
         composeRule.waitForText("Supino")
         type("session-load", "47,5")
         composeRule.onNodeWithText("Finalizar").performClick()
+        composeRule.waitForText("1 série sem confirmar")
+        composeRule.onNodeWithText("Confirmar todas").performClick()
 
-        composeRule.waitUntilIdle { finished == 1 && saved(id)[0].values.loadGrams == 47_500 }
+        composeRule.waitUntilIdle { finished == 1 && saved(id)[1].values.loadGrams == 47_500 }
     }
 
     @Test
@@ -672,7 +680,7 @@ class SessionScreenTest {
                     sessionId = id,
                     container = fixture.container,
                     onBack = { backed++ },
-                    onFinished = {},
+                    onFinished = { _, _ -> },
                     onDiscard = {},
                     onAddExercise = {},
                     onSwapExercise = {},
@@ -799,7 +807,7 @@ class SessionScreenTest {
                     sessionId = id,
                     container = fixture.container,
                     onBack = { backed++ },
-                    onFinished = {},
+                    onFinished = { _, _ -> },
                     onDiscard = {},
                     onAddExercise = {},
                     onSwapExercise = {},

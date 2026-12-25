@@ -79,6 +79,7 @@ import com.personalorganizer.feature.brain.openUrlExternally
 import com.personalorganizer.feature.brain.tasks.TaskEditorSheet
 import com.personalorganizer.feature.brain.watch.WatchEditorSheet
 import com.personalorganizer.feature.checkin.questions.MoodFace
+import com.personalorganizer.feature.training.ActiveWorkoutCard
 import com.personalorganizer.feature.update.UpdateAvailableBanner
 import com.personalorganizer.feature.update.UpdateSheet
 import com.personalorganizer.ui.common.SectionTitle
@@ -117,6 +118,7 @@ fun TodayScreen(
     onOpenList: (Long) -> Unit = {},
     onOpenProgress: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onOpenWorkoutSession: (Long) -> Unit = {},
 ) {
     val vm: TodayViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
@@ -136,6 +138,7 @@ fun TodayScreen(
                     debts = container.debts,
                     reminderScheduler = container.reminders,
                     dayOverview = container.dayOverview,
+                    sessions = container.sessions,
                     appScope = container.appScope,
                 ) as T
             }
@@ -186,6 +189,8 @@ fun TodayScreen(
         onUndoReminder = { vm.undoPending() },
         onOpenProgress = onOpenProgress,
         onOpenSettings = onOpenSettings,
+        nowMillis = container.logicalDay::nowMillis,
+        onOpenWorkoutSession = onOpenWorkoutSession,
     )
 
     if (showQuickCapture) {
@@ -279,6 +284,8 @@ fun TodayContent(
     onOpenProgress: () -> Unit = {},
     onUndoReminder: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    nowMillis: () -> Long = System::currentTimeMillis,
+    onOpenWorkoutSession: (Long) -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val undoAnnouncer = rememberUndoAnnouncer(snackbarHostState)
@@ -329,6 +336,16 @@ fun TodayContent(
             UpdateAvailableBanner(
                 version = availableUpdateVersion,
                 onSeeNotes = onSeeUpdateNotes,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        state.activeWorkout?.let { active ->
+            ActiveWorkoutCard(
+                workout = active,
+                nowMillis = nowMillis,
+                filledButton = false,
+                onContinue = { onOpenWorkoutSession(active.id) },
             )
             Spacer(modifier = Modifier.height(12.dp))
         }

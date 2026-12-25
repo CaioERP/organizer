@@ -896,4 +896,210 @@ class SessionViewModelTest {
         assertNull(recovered.session!!.exercises[0].sets[0].confirmedAt)
         stopFailing()
     }
+
+    private fun failSessionsOn(operation: String) =
+        sql("CREATE TRIGGER fail_sessions BEFORE $operation ON workout_sessions BEGIN SELECT RAISE(ABORT, 'x'); END")
+
+    private fun stopFailingSessions() = sql("DROP TRIGGER fail_sessions")
+
+    private suspend fun sessionExists(id: Long) = sessions.observeSession(id).first() != null
+
+    /** Treino sem carga em nenhuma série, com a última já confirmada: sobram duas pendentes. */
+    private suspend fun emptyWithLastConfirmed(): Long {
+        val id = fixture.start(fixture.own("Supino"))
+        val last = fixture.set(id, 2).id
+        sessions.updateValues(last, SetValues(loadGrams = 40_000, reps = 10))
+        sessions.confirm(last)
+        return id
+    }
+
+    @Test
+    fun finish_afterMissingLoadError_isNotBlocked() = runBlocking<Unit> {
+        val id = emptyWithLastConfirmed()
+        val vm = open(id)
+        vm.confirmOpen(fixture.set(id, 0).id)
+        vm.await { error?.kind == FieldErrorKind.MISSING_LOAD }
+
+        vm.requestFinish()
+
+        val prompted = vm.await { finishPrompt != null }
+        assertEquals(FinishPrompt.PendingSets(2), prompted.finishPrompt)
+        assertNull(prompted.error)
+        vm.finishWithoutPending()
+        vm.await { finishSummary != null }
+        assertNotNull(fixture.session(id).endedAt)
+    }
+
+    @Test
+    fun discard_afterMissingLoadError_works() = runBlocking<Unit> {
+        val id = fixture.start(fixture.own("Supino"))
+        val vm = open(id)
+        vm.confirmOpen(fixture.set(id, 0).id)
+        vm.await { error?.kind == FieldErrorKind.MISSING_LOAD }
+
+        vm.discardSession()
+
+        vm.await { discarded }
+        assertFalse(sessionExists(id))
+    }
+
+    @Test
+    fun finish_withInvalidTypedValue_opensThatSetAndDoesNotFinish() = runBlocking<Unit> {
+        val id = emptyWithLastConfirmed()
+        val vm = open(id)
+        val first = fixture.set(id, 0).id
+        val second = fixture.set(id, 1).id
+        vm.typeLoad(first, "1500")
+        vm.open(second)
+        vm.await { openSetId == second }
+
+        vm.requestFinish()
+
+        val shown = vm.await { openSetId == first && focus?.kind == FieldErrorKind.LOAD_RANGE }
+        assertNull(shown.finishPrompt)
+        assertFalse(shown.finishing)
+        assertNull(fixture.session(id).endedAt)
+    }
+
+    private fun giveUps(): List<Pair<String, (SessionViewModel) -> Unit>> = listOf(
+        "dismiss prompt" to { vm -> vm.dismissFinishPrompt() },
+        "dismiss stale" to { vm -> vm.dismissStaleForVisit() },
+        "back" to { vm -> vm.cancelPendingFinish() },
+    )
+
+    @Test
+    fun retry_afterGivingUpDiscard_doesNotDiscard() = runBlocking<Unit> {
+        for ((name, giveUp) in giveUps()) {
+            val id = prefilled()
+            val vm = open(id)
+            failSessionsOn("DELETE")
+            vm.discardSession()
+            vm.await { saveFailed && !finishing }
+            stopFailingSessions()
+
+            giveUp(vm)
+            vm.await { !saveFailed }
+            vm.retry()
+            delay(200)
+
+            assertTrue(sessionExists(id), name)
+            assertFalse(vm.state.value.discarded, name)
+            sessions.discard(id)
+        }
+    }
+
+    @Test
+    fun newFinish_replacesAFailedDiscard() = runBlocking<Unit> {
+        val id = prefilled()
+        val vm = open(id)
+        failSessionsOn("DELETE")
+        vm.discardSession()
+        vm.await { saveFailed && !finishing }
+        vm.confirmOpen(fixture.set(id, 0).id)
+        fixture.await { confirmedCount(id) == 1 }
+        stopFailingSessions()
+
+        vm.requestFinish()
+        vm.await { finishPrompt != null }
+        vm.finishWithoutPending()
+
+        vm.await { finishSummary != null }
+        assertFalse(vm.state.value.saveFailed)
+        assertFalse(vm.state.value.discarded)
+        assertNotNull(fixture.session(id).endedAt)
+    }
+
+    @Test
+    fun discard_failure_thenNewDiscard_works() = runBlocking<Unit> {
+        val id = prefilled()
+        val vm = open(id)
+        failSessionsOn("DELETE")
+        vm.discardSession()
+        vm.await { saveFailed && !finishing }
+        stopFailingSessions()
+
+        vm.discardSession()
+
+        vm.await { discarded }
+        assertFalse(sessionExists(id))
+        assertFalse(vm.state.value.saveFailed)
+    }
+
+    @Test
+    fun retryOfFinish_isFinishingUntilTheSummary() = runBlocking<Unit> {
+        val id = prefilled()
+        sessions.observeSession(id).first()!!.exercises.flatMap { it.sets }.forEach { sessions.confirm(it.id) }
+        val vm = open(id)
+        failSessionsOn("UPDATE")
+        vm.requestFinish()
+        vm.await { saveFailed && !finishing }
+        stopFailingSessions()
+
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val tx = fixture.container.appScope.launch(Dispatchers.IO) {
+            fixture.db.withTransaction {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        vm.retry()
+        // Com o banco preso, o fim do treino está no meio: a tela não pode tomar isso por "encerrado".
+        assertTrue(vm.state.value.finishing)
+        release.complete(Unit)
+        tx.join()
+
+        val done = vm.await { finishSummary != null }
+        assertEquals(id to 0, done.finishSummary)
+        vm.await { !finishing }
+    }
+
+    @Test
+    fun finish_whenReloadFails_showsFailureAndReleasesTheButton() = runBlocking<Unit> {
+        val id = prefilled()
+        val vm = open(id)
+        sql("DROP TABLE workout_sets")
+
+        vm.requestFinish()
+
+        val failed = vm.await { saveFailed && !finishing }
+        assertNull(failed.finishSummary)
+        assertNull(failed.finishPrompt)
+    }
+
+    @Test
+    fun finishStale_whenFinishIsRefused_isAFailureNotASuccess() = runBlocking<Unit> {
+        val id = prefilled()
+        val set = fixture.set(id, 0).id
+        sessions.confirm(set)
+        val vm = open(id)
+        sql("UPDATE workout_sets SET confirmedAt = NULL")
+
+        vm.finishStale(endedAt = fixture.now.toEpochMilli())
+
+        val shown = vm.await { saveFailed && !finishing }
+        assertNull(shown.finishSummary)
+        assertNull(fixture.session(id).endedAt)
+    }
+
+    @Test
+    fun finishActions_afterTheSummary_areIgnored() = runBlocking<Unit> {
+        val id = prefilled()
+        sessions.observeSession(id).first()!!.exercises.flatMap { it.sets }.forEach { sessions.confirm(it.id) }
+        val vm = open(id)
+        vm.requestFinish()
+        vm.await { finishSummary != null && !finishing }
+
+        vm.finishWithoutPending()
+        vm.confirmAllAndFinish()
+        vm.discardSession()
+        delay(200)
+
+        val after = vm.state.value
+        assertNull(after.finishPrompt)
+        assertFalse(after.finishing)
+        assertFalse(after.discarded)
+        assertEquals(id to 0, after.finishSummary)
+    }
 }

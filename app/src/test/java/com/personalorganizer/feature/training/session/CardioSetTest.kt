@@ -86,7 +86,7 @@ class CardioSetTest {
                             sessionId = sessionId,
                             container = fixture.container,
                             onBack = {},
-                            onFinished = {},
+                            onFinished = { _, _ -> },
                             onDiscard = {},
                             onAddExercise = {},
                             onSwapExercise = {},
@@ -228,7 +228,7 @@ class CardioSetTest {
                         sessionId = id,
                         container = fixture.container,
                         onBack = {},
-                        onFinished = {},
+                        onFinished = { _, _ -> },
                         onDiscard = {},
                         onAddExercise = {},
                         onSwapExercise = {},
@@ -296,7 +296,7 @@ class CardioSetTest {
                     sessionId = id,
                     container = fixture.container,
                     onBack = {},
-                    onFinished = { finished++ },
+                    onFinished = { _, _ -> finished++ },
                     onDiscard = {},
                     onAddExercise = {},
                     onSwapExercise = {},
@@ -314,7 +314,10 @@ class CardioSetTest {
         field("session-cardio-distance").performScrollTo().performTextReplacement("3,1")
         composeRule.onNodeWithText("Finalizar").performClick()
 
-        composeRule.waitUntilIdle { finished == 1 && saved(id)[0].values.distanceMeters == 3_100 }
+        // Nada foi confirmado: o treino pergunta se descarta, mas o valor digitado já foi gravado antes disso.
+        composeRule.waitForText("Nada foi confirmado. Descartar este treino?")
+        assertEquals(3_100, saved(id)[0].values.distanceMeters)
+        assertEquals(0, finished)
     }
 
     @Test

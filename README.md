@@ -25,6 +25,10 @@ Aplicativo Android 100% offline que combina check-in diário de hábitos por cat
 - **Acertos**: controle simples de valores *Me devem* e *Eu devo*, com saldo líquido agrupado por pessoa e histórico de quitados.
 - **Busca unificada e captura rápida**: pesquise em todo o Cérebro e adicione qualquer item rapidamente pelo botão `+`.
 
+### Treino
+
+Comece um treino a partir da aba Treino (ou como treino avulso), registre as séries com a carga e as repetições, o tempo ou a corrida, e acompanhe o descanso entre elas. O treino em andamento aparece na tela Hoje e pode ser retomado. Se ficar parado por mais de 4 horas, o app oferece finalizá-lo no horário da última série. Ao finalizar, o resumo mostra duração, volume e recordes.
+
 ### Lembretes e notificações
 - **Lembrete diário**: horário e dias da semana configuráveis para o check-in.
 - **Lembrete de resgate**: notificação extra se o check-in do dia estiver pendente e a sequência estiver em risco.
@@ -65,6 +69,10 @@ Aplicativo Android 100% offline que combina check-in diário de hábitos por cat
 | Treino (claro) | Treino (escuro) | Montar treino | Exercícios | Editor de exercício |
 | :---: | :---: | :---: | :---: | :---: |
 | ![Treino](docs/screenshots/23-treino.png) | ![Treino escuro](docs/screenshots/24-treino-escuro.png) | ![Montar treino](docs/screenshots/26-montar-treino.png) | ![Exercícios](docs/screenshots/27-exercicios.png) | ![Editor de exercício](docs/screenshots/28-editor-exercicio.png) |
+
+| Treino em andamento | Escuro | Fonte grande | Descanso | Prancha | Anilhas | Resumo |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| ![Treino em andamento](docs/screenshots/30-treino-andamento.png) | ![Treino em andamento escuro](docs/screenshots/31-treino-andamento-escuro.png) | ![Treino em andamento com fonte grande](docs/screenshots/32-treino-andamento-fonte-grande.png) | ![Descanso](docs/screenshots/33-descanso.png) | ![Prancha](docs/screenshots/34-prancha.png) | ![Anilhas](docs/screenshots/35-anilhas.png) | ![Resumo do treino](docs/screenshots/36-resumo.png) |
 
 ## Instalação
 
