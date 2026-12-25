@@ -4,6 +4,7 @@ import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
@@ -24,6 +25,21 @@ class LogicalDay(
         } else {
             local.toLocalDate()
         }
+    }
+
+    fun timeOf(instant: Instant): LocalTime = instant.atZone(zone()).toLocalTime()
+
+    /** Quando o relógio marca [time] dentro do dia lógico [day]: antes das 4 h já é o dia de calendário seguinte. */
+    fun instantOf(day: LocalDate, time: LocalTime): Instant {
+        val date = if (time.hour < DAY_ROLLOVER_HOUR) day.plusDays(1) else day
+        return date.atTime(time).atZone(zone()).toInstant()
+    }
+
+    /** Quando o relógio marca [time] na mesma data de calendário de [reference], [plusDays] dias depois. */
+    fun sameDayAt(reference: Instant, time: LocalTime, plusDays: Long): Instant {
+        val currentZone = zone()
+        val date = reference.atZone(currentZone).toLocalDate().plusDays(plusDays)
+        return date.atTime(time).atZone(currentZone).toInstant()
     }
 
     fun nextRollover(): Instant {

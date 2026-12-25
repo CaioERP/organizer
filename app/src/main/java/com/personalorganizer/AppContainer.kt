@@ -34,6 +34,7 @@ import com.personalorganizer.data.repo.DebtRepository
 import com.personalorganizer.data.repo.DayMarkerSource
 import com.personalorganizer.data.repo.DayOverviewRepository
 import com.personalorganizer.data.repo.ExerciseRepository
+import com.personalorganizer.data.repo.HistoryRepository
 import com.personalorganizer.data.repo.LinkRepository
 import com.personalorganizer.data.repo.ListRepository
 import com.personalorganizer.data.repo.NoteRepository
@@ -93,6 +94,7 @@ open class AppContainer(
     val exercises: ExerciseRepository = ExerciseRepository(db, clock)
     val workouts: WorkoutRepository = WorkoutRepository(db, clock, exercises)
     val sessions: SessionRepository = SessionRepository(db, logicalDay, exercises)
+    val history: HistoryRepository = HistoryRepository(db, logicalDay)
     val restAlertPlayer: RestAlertPlayer by lazy {
         RestAlertPlayer(appContext, { settings.settings.first().workoutAlert }, appScope)
     }
