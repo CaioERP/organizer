@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -49,7 +48,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.data.repo.Exercise
-import com.personalorganizer.domain.workout.ExerciseMediaKind
 import com.personalorganizer.domain.workout.MuscleGroup
 import com.personalorganizer.feature.training.labelRes
 import com.personalorganizer.ui.common.EmptyState
@@ -453,19 +451,6 @@ private fun ExerciseRow(
                 text = supporting,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.soft,
-            )
-        }
-        exercise.mediaKind?.let { kind ->
-            val (icon, cdRes) = when (kind) {
-                ExerciseMediaKind.VIDEO -> OrganizerIcons.Play to R.string.exercise_row_media_video
-                ExerciseMediaKind.PHOTO -> OrganizerIcons.Photo to R.string.exercise_row_media_photo
-                ExerciseMediaKind.LINK -> OrganizerIcons.Link to R.string.exercise_row_media_link
-            }
-            Icon(
-                imageVector = icon,
-                contentDescription = stringResource(cdRes),
-                tint = colors.soft,
-                modifier = Modifier.size(20.dp),
             )
         }
         if (isPicker) {
