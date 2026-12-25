@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -25,6 +27,7 @@ import com.personalorganizer.testing.CloseAfterUiRule
 import com.personalorganizer.testing.waitForText
 import com.personalorganizer.testing.waitUntilIdle
 import com.personalorganizer.ui.theme.OrganizerTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,6 +44,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h915dp")
@@ -57,6 +61,7 @@ class ImportantDateEditorPersistTest {
     private val events = CopyOnWriteArrayList<String>()
     private val rescheduleCount = AtomicInteger(0)
     private var rescheduleError: Throwable? = null
+    private var rescheduleGate: CompletableDeferred<Unit>? = null
 
     private fun container(): AppContainer {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -67,6 +72,7 @@ class ImportantDateEditorPersistTest {
         closeAfterUi.onClose { dsScope.cancel() }
         val scheduler = object : ReminderScheduling {
             override suspend fun rescheduleAll() {
+                rescheduleGate?.await()
                 val countNow = db.importantDates().getAll().size
                 events += "reschedule($countNow)"
                 rescheduleCount.incrementAndGet()
@@ -92,6 +98,8 @@ class ImportantDateEditorPersistTest {
     @Test
     fun save_leavingCompositionImmediately_stillPersistsAndReschedules() {
         val container = container()
+        val gate = CompletableDeferred<Unit>()
+        rescheduleGate = gate
         var visible by mutableStateOf(true)
         var closed = false
         composeRule.setContent {
@@ -105,22 +113,23 @@ class ImportantDateEditorPersistTest {
             }
         }
         composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Aniversário da Ana")
-        val saveNode = composeRule.onNodeWithText("Salvar").fetchSemanticsNode()
+        composeRule.onNodeWithText("Salvar").performClick()
 
-        composeRule.runOnUiThread {
-            saveNode.config[SemanticsActions.OnClick].action?.invoke()
-            visible = false
-        }
+        // Remove a tela da composição e espera o dispose enquanto o reagendamento aguarda.
+        composeRule.runOnUiThread { visible = false }
+        composeRule.waitForIdle()
+        gate.complete(Unit)
 
         composeRule.waitUntilIdle {
             runBlocking { container.db.importantDates().getAll() }.isNotEmpty() && rescheduleCount.get() == 1
         }
-        composeRule.waitUntilIdle { closed }
+        composeRule.waitForIdle()
 
         val saved = runBlocking { container.db.importantDates().getAll() }
         assertEquals(1, saved.size)
         assertEquals("Aniversário da Ana", saved.single().title)
-        assertEquals(listOf("reschedule(1)", "close"), events.toList())
+        assertFalse(closed)
+        assertEquals(listOf("reschedule(1)"), events.toList())
     }
 
     @Test
@@ -137,6 +146,8 @@ class ImportantDateEditorPersistTest {
                 alertDaysBefore = setOf(0, 3),
             )
         }
+        val gate = CompletableDeferred<Unit>()
+        rescheduleGate = gate
         var visible by mutableStateOf(true)
         var closed = false
         composeRule.setContent {
@@ -151,19 +162,19 @@ class ImportantDateEditorPersistTest {
         }
         composeRule.waitForText("Formaturas")
         composeRule.onNodeWithText("Apagar").performClick()
-        val confirmNode = composeRule.onNode(hasText("Apagar") and hasAnyAncestor(isDialog())).fetchSemanticsNode()
+        composeRule.onNode(hasText("Apagar") and hasAnyAncestor(isDialog())).performClick()
 
-        composeRule.runOnUiThread {
-            confirmNode.config[SemanticsActions.OnClick].action?.invoke()
-            visible = false
-        }
+        composeRule.runOnUiThread { visible = false }
+        composeRule.waitForIdle()
+        gate.complete(Unit)
 
         composeRule.waitUntilIdle {
             runBlocking { container.db.importantDates().getAll() }.isEmpty() && rescheduleCount.get() == 1
         }
-        composeRule.waitUntilIdle { closed }
+        composeRule.waitForIdle()
 
-        assertEquals(listOf("reschedule(0)", "close"), events.toList())
+        assertFalse(closed)
+        assertEquals(listOf("reschedule(0)"), events.toList())
     }
 
     @Test
@@ -194,9 +205,82 @@ class ImportantDateEditorPersistTest {
     }
 
     @Test
-    fun save_failure_keepsScreenOpenWithTypedInput() {
+    fun delete_doubleTap_deletesOnlyOnce() {
+        val container = container()
+        val id = runBlocking {
+            container.brainReminders.saveDate(
+                id = null,
+                title = "Formaturas",
+                month = 12,
+                day = 20,
+                year = 2026,
+                note = null,
+                alertDaysBefore = setOf(0, 3),
+            )
+        }
+        var closedCount = 0
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ImportantDateEditorScreen(id = id, container = container) {
+                    closedCount++
+                }
+            }
+        }
+        composeRule.waitForText("Formaturas")
+        composeRule.onNodeWithText("Apagar").performClick()
+        val confirmNode = composeRule.onNode(hasText("Apagar") and hasAnyAncestor(isDialog())).fetchSemanticsNode()
+
+        composeRule.runOnUiThread {
+            confirmNode.config[SemanticsActions.OnClick].action?.invoke()
+            confirmNode.config[SemanticsActions.OnClick].action?.invoke()
+        }
+
+        composeRule.waitUntilIdle { closedCount > 0 }
+        composeRule.waitForIdle()
+
+        assertTrue(runBlocking { container.db.importantDates().getAll() }.isEmpty())
+        assertEquals(1, rescheduleCount.get())
+        assertEquals(1, closedCount)
+    }
+
+    @Test
+    fun save_failure_keepsScreenOpenWithTypedInput_andRetryDoesNotDuplicate() {
         val container = container()
         rescheduleError = IllegalStateException("falha simulada")
+        var closedCount = 0
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ImportantDateEditorScreen(id = null, container = container) {
+                    closedCount++
+                }
+            }
+        }
+        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Aniversário da Ana")
+        composeRule.onNodeWithText("Salvar").performClick()
+
+        composeRule.waitUntil(5_000) {
+            runCatching { composeRule.onNodeWithText("Salvar").assertIsEnabled() }.isSuccess
+        }
+        assertEquals(0, closedCount)
+        composeRule.onNodeWithText("Aniversário da Ana").assertExists()
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).assertExists()
+
+        // Repete após o reagendamento voltar ao normal: atualiza o mesmo registro sem duplicar.
+        rescheduleError = null
+        composeRule.onNodeWithText("Salvar").performClick()
+
+        composeRule.waitUntilIdle { closedCount == 1 }
+        val saved = runBlocking { container.db.importantDates().getAll() }
+        assertEquals(1, saved.size)
+        assertEquals("Aniversário da Ana", saved.single().title)
+    }
+
+    @Test
+    fun save_dbFailure_showsErrorAndRetrySavesOnce() {
+        val container = container()
+        container.db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_insert BEFORE INSERT ON important_dates BEGIN SELECT RAISE(ABORT, 'db_fail'); END;",
+        )
         var closed = false
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
@@ -213,5 +297,89 @@ class ImportantDateEditorPersistTest {
         }
         assertFalse(closed)
         composeRule.onNodeWithText("Aniversário da Ana").assertExists()
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).assertExists()
+        assertTrue(runBlocking { container.db.importantDates().getAll() }.isEmpty())
+
+        container.db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_insert;")
+        composeRule.onNodeWithText("Salvar").performClick()
+
+        composeRule.waitUntilIdle { closed }
+        assertEquals(1, runBlocking { container.db.importantDates().getAll() }.size)
+    }
+
+    @Test
+    fun delete_rescheduleFailure_closesAfterRowRemoved() {
+        val container = container()
+        val id = runBlocking {
+            container.brainReminders.saveDate(
+                id = null,
+                title = "Formaturas",
+                month = 12,
+                day = 20,
+                year = 2026,
+                note = null,
+                alertDaysBefore = setOf(0, 3),
+            )
+        }
+        rescheduleError = IllegalStateException("falha simulada")
+        var closed = false
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ImportantDateEditorScreen(id = id, container = container) {
+                    closed = true
+                }
+            }
+        }
+        composeRule.waitForText("Formaturas")
+        composeRule.onNodeWithText("Apagar").performClick()
+        composeRule.onNode(hasText("Apagar") and hasAnyAncestor(isDialog())).performClick()
+
+        composeRule.waitUntilIdle { closed }
+        assertTrue(runBlocking { container.db.importantDates().getAll() }.isEmpty())
+    }
+
+    @Test
+    fun delete_dbFailure_keepsScreenOpenShowsErrorAndRetryDeletes() {
+        val container = container()
+        val id = runBlocking {
+            container.brainReminders.saveDate(
+                id = null,
+                title = "Formaturas",
+                month = 12,
+                day = 20,
+                year = 2026,
+                note = null,
+                alertDaysBefore = setOf(0, 3),
+            )
+        }
+        container.db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_delete BEFORE DELETE ON important_dates BEGIN SELECT RAISE(ABORT, 'db_fail'); END;",
+        )
+        var closed = false
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ImportantDateEditorScreen(id = id, container = container) {
+                    closed = true
+                }
+            }
+        }
+        composeRule.waitForText("Formaturas")
+        composeRule.onNodeWithText("Apagar").performClick()
+        composeRule.onNode(hasText("Apagar") and hasAnyAncestor(isDialog())).performClick()
+
+        composeRule.waitUntil(5_000) {
+            runCatching { composeRule.onNodeWithText("Salvar").assertIsEnabled() }.isSuccess
+        }
+        assertFalse(closed)
+        composeRule.onNodeWithText("Formaturas").assertExists()
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).assertExists()
+        assertEquals(1, runBlocking { container.db.importantDates().getAll() }.size)
+
+        container.db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_delete;")
+        composeRule.onNodeWithText("Apagar").performClick()
+        composeRule.onNode(hasText("Apagar") and hasAnyAncestor(isDialog())).performClick()
+
+        composeRule.waitUntilIdle { closed }
+        assertTrue(runBlocking { container.db.importantDates().getAll() }.isEmpty())
     }
 }

@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.brain.reminders
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,13 +12,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,20 +43,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.data.repo.BrainReminderRepository
+import com.personalorganizer.ui.theme.Space
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.YearMonth
-import com.personalorganizer.ui.theme.Space
+import java.util.concurrent.atomic.AtomicBoolean
+
+private const val TAG = "ImportantDateEditor"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -65,6 +70,7 @@ fun ImportantDateEditorScreen(
     onClose: () -> Unit,
 ) {
     val today = rememberSaveable { container.logicalDay.today() }
+    var currentId by rememberSaveable(id) { mutableStateOf(id) }
     var title by rememberSaveable(id) { mutableStateOf("") }
     var dayText by rememberSaveable(id) { mutableStateOf(today.dayOfMonth.toString()) }
     var monthText by rememberSaveable(id) { mutableStateOf(today.monthValue.toString()) }
@@ -80,8 +86,15 @@ fun ImportantDateEditorScreen(
     var loaded by rememberSaveable(id) { mutableStateOf(false) }
     // Só de memória: a gravação em curso não sobrevive à recriação da tela, então o botão não pode ficar preso.
     var saving by remember(id) { mutableStateOf(false) }
+    var errorRes by rememberSaveable(id) { mutableStateOf<Int?>(null) }
     var showDeleteConfirm by rememberSaveable(id) { mutableStateOf(false) }
     val currentOnClose by rememberUpdatedState(onClose)
+    val inComposition = remember { AtomicBoolean(true) }
+
+    DisposableEffect(Unit) {
+        inComposition.set(true)
+        onDispose { inComposition.set(false) }
+    }
 
     LaunchedEffect(id) {
         if (id != null && !loaded) {
@@ -121,10 +134,10 @@ fun ImportantDateEditorScreen(
                     Text(stringResource(R.string.common_cancel))
                 }
                 Text(
-                    text = stringResource(if (id != null) R.string.date_edit_title else R.string.date_new_title),
+                    text = stringResource(if (currentId != null) R.string.date_edit_title else R.string.date_new_title),
                     style = MaterialTheme.typography.titleMedium,
                 )
-                if (id != null) {
+                if (currentId != null) {
                     TextButton(onClick = { showDeleteConfirm = true }) {
                         Text(stringResource(R.string.brain_delete), color = MaterialTheme.colorScheme.error)
                     }
@@ -135,42 +148,89 @@ fun ImportantDateEditorScreen(
         },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.background) {
-                Button(
-                    onClick = {
-                        if (saving || !canSave) return@Button
-                        val validMonth = month
-                        val validDay = day
-                        saving = true
-                        val snapshotTitle = title
-                        val snapshotYear = year
-                        val snapshotNote = note
-                        val snapshotAlerts = alerts
-                        launchOutsideComposition(
-                            scope = container.appScope,
-                            onFailure = { saving = false },
-                            onSuccess = { currentOnClose() },
-                        ) {
-                            container.brainReminders.saveDate(
-                                id = id,
-                                title = snapshotTitle,
-                                month = validMonth,
-                                day = validDay,
-                                year = snapshotYear,
-                                note = snapshotNote,
-                                alertDaysBefore = snapshotAlerts,
-                            )
-                            container.reminders.rescheduleAll()
-                        }
-                    },
-                    enabled = canSave,
-                    shape = MaterialTheme.shapes.medium,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                        .height(50.dp),
+                        .padding(horizontal = Space.screen, vertical = Space.m),
+                    verticalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
-                    Text(stringResource(R.string.reminder_save))
+                    errorRes?.let { res ->
+                        Text(
+                            text = stringResource(res),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            if (saving || !canSave) return@Button
+                            val validMonth = month
+                            val validDay = day
+                            val targetId = currentId
+                            saving = true
+                            errorRes = null
+                            val snapshotTitle = title
+                            val snapshotYear = year
+                            val snapshotNote = note
+                            val snapshotAlerts = alerts
+                            container.appScope.launch {
+                                val persistedId = try {
+                                    container.brainReminders.saveDate(
+                                        id = targetId,
+                                        title = snapshotTitle,
+                                        month = validMonth,
+                                        day = validDay,
+                                        year = snapshotYear,
+                                        note = snapshotNote,
+                                        alertDaysBefore = snapshotAlerts,
+                                    )
+                                } catch (t: Throwable) {
+                                    if (t is CancellationException) throw t
+                                    Log.e(TAG, "Falha ao salvar a data importante", t)
+                                    withContext(Dispatchers.Main.immediate) {
+                                        if (inComposition.get()) {
+                                            saving = false
+                                            errorRes = R.string.date_save_failed
+                                        }
+                                    }
+                                    return@launch
+                                }
+                                withContext(Dispatchers.Main.immediate) {
+                                    if (inComposition.get()) {
+                                        currentId = persistedId
+                                    }
+                                }
+                                try {
+                                    container.reminders.rescheduleAll()
+                                } catch (t: Throwable) {
+                                    if (t is CancellationException) throw t
+                                    Log.e(TAG, "Falha ao atualizar os avisos após salvar a data importante", t)
+                                    withContext(Dispatchers.Main.immediate) {
+                                        if (inComposition.get()) {
+                                            saving = false
+                                            errorRes = R.string.date_reschedule_failed
+                                        }
+                                    }
+                                    return@launch
+                                }
+                                withContext(Dispatchers.Main.immediate) {
+                                    if (inComposition.get()) {
+                                        saving = false
+                                        currentOnClose()
+                                    }
+                                }
+                            }
+                        },
+                        enabled = canSave,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp),
+                    ) {
+                        Text(stringResource(R.string.reminder_save))
+                    }
                 }
             }
         },
@@ -271,7 +331,8 @@ fun ImportantDateEditorScreen(
         }
     }
 
-    if (showDeleteConfirm && id != null) {
+    val targetDeleteId = currentId
+    if (showDeleteConfirm && targetDeleteId != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(stringResource(R.string.date_delete_confirm_title)) },
@@ -282,14 +343,36 @@ fun ImportantDateEditorScreen(
                     onClick = {
                         if (saving) return@TextButton
                         saving = true
+                        errorRes = null
                         showDeleteConfirm = false
-                        launchOutsideComposition(
-                            scope = container.appScope,
-                            onFailure = { saving = false },
-                            onSuccess = { currentOnClose() },
-                        ) {
-                            container.brainReminders.deleteDate(id)
-                            container.reminders.rescheduleAll()
+                        container.appScope.launch {
+                            try {
+                                container.brainReminders.deleteDate(targetDeleteId)
+                            } catch (t: Throwable) {
+                                if (t is CancellationException) throw t
+                                Log.e(TAG, "Falha ao apagar a data importante", t)
+                                withContext(Dispatchers.Main.immediate) {
+                                    if (inComposition.get()) {
+                                        saving = false
+                                        errorRes = R.string.date_delete_failed
+                                    }
+                                }
+                                return@launch
+                            }
+                            // A linha já saiu do banco: se só o reagendamento falhar, o App.kt reagenda na
+                            // próxima abertura, e manter a tela aberta deixaria o usuário recriar ou tentar apagar de novo.
+                            try {
+                                container.reminders.rescheduleAll()
+                            } catch (t: Throwable) {
+                                if (t is CancellationException) throw t
+                                Log.e(TAG, "Falha ao atualizar os avisos após apagar a data importante", t)
+                            }
+                            withContext(Dispatchers.Main.immediate) {
+                                if (inComposition.get()) {
+                                    saving = false
+                                    currentOnClose()
+                                }
+                            }
                         }
                     },
                 ) {
@@ -302,27 +385,5 @@ fun ImportantDateEditorScreen(
                 }
             },
         )
-    }
-}
-
-private fun launchOutsideComposition(
-    scope: CoroutineScope,
-    onFailure: () -> Unit,
-    onSuccess: () -> Unit,
-    block: suspend () -> Unit,
-) {
-    scope.launch {
-        val ok = try {
-            withContext(NonCancellable) {
-                block()
-            }
-            true
-        } catch (t: Throwable) {
-            if (t is CancellationException) throw t
-            false
-        }
-        withContext(Dispatchers.Main.immediate) {
-            if (ok) onSuccess() else onFailure()
-        }
     }
 }

@@ -10,11 +10,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -218,6 +218,12 @@ class PickersBehindLockTest {
         ReminderEditorScreen(id = null, epochDay = DAY.toEpochDay(), container = container, onClose = onClose)
     }
 
+    private fun setTimeInput(hour: String, minute: String) {
+        val fields = composeRule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        fields[0].performTextReplacement(hour)
+        fields[1].performTextReplacement(minute)
+    }
+
     @Test
     fun reminder_savesTheDateAndTimeChosenInThePickers() {
         val container = container()
@@ -232,17 +238,16 @@ class PickersBehindLockTest {
         composeRule.onNodeWithText("OK").performClick()
 
         composeRule.onNodeWithText("Horário (opcional)").performClick()
-        composeRule.onNodeWithContentDescription("Uma hora a mais").performClick()
-        composeRule.onNodeWithContentDescription("Cinco minutos a mais").performClick()
+        setTimeInput("14", "37")
         inDialog("Salvar").performClick()
-        composeRule.onNodeWithText("10:05").assertExists()
+        composeRule.onNodeWithText("14:37").assertExists()
 
         composeRule.onNodeWithText("Salvar").performClick()
         composeRule.waitUntilIdle { closed }
 
         val saved = runBlocking { container.db.brainReminders().getAll() }.single()
         assertEquals(LocalDate.of(2026, 12, 24).toEpochDay(), saved.anchorEpochDay)
-        assertEquals(10 * 60 + 5, saved.minuteOfDay)
+        assertEquals(14 * 60 + 37, saved.minuteOfDay)
     }
 
     @Test
@@ -272,16 +277,30 @@ class PickersBehindLockTest {
     }
 
     @Test
+    fun reminder_openDatePickerAndChoiceSurviveRotation() {
+        val container = container()
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { OrganizerTheme(ThemeMode.LIGHT) { reminderEditor(container)() } }
+        composeRule.onNodeWithText("19/12/2026").performClick()
+        pickDay("December 24, 2026")
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("OK").performClick()
+        composeRule.onNodeWithText("24/12/2026").assertExists()
+    }
+
+    @Test
     fun reminder_openTimePickerAndChoiceSurviveRotation() {
         val container = container()
         val restoration = StateRestorationTester(composeRule)
         restoration.setContent { OrganizerTheme(ThemeMode.LIGHT) { reminderEditor(container)() } }
         composeRule.onNodeWithText("Horário (opcional)").performClick()
-        composeRule.onNodeWithContentDescription("Uma hora a mais").performClick()
+        setTimeInput("14", "37")
 
         restoration.emulateSavedInstanceStateRestore()
 
         inDialog("Salvar").performClick()
-        composeRule.onNodeWithText("10:00").assertExists()
+        composeRule.onNodeWithText("14:37").assertExists()
     }
 }

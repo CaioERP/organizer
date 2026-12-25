@@ -4,6 +4,7 @@ import android.content.Intent
 import android.hardware.biometrics.BiometricManager
 import android.os.Bundle
 import android.os.Looper
+import android.os.Parcel
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -22,8 +23,10 @@ import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.testing.CloseAfterUiRule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -54,6 +57,7 @@ class MainActivityDeepLinkTest {
     private lateinit var app: App
     private lateinit var db: AppDatabase
     private lateinit var dataStoreFile: File
+    private var dsScope: CoroutineScope? = null
 
     @Before
     fun setUp() {
@@ -73,13 +77,14 @@ class MainActivityDeepLinkTest {
     }
 
     private fun newContainer(dsFile: File): AppContainer {
-        val dsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        closeAfterUi.onClose { dsScope.cancel() }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        dsScope = scope
+        closeAfterUi.onClose { scope.cancel() }
         return AppContainer(
             context = app,
             db = db,
             dataStore = PreferenceDataStoreFactory.create(
-                scope = dsScope,
+                scope = scope,
                 produceFile = { dsFile },
             ),
         )
@@ -165,15 +170,22 @@ class MainActivityDeepLinkTest {
         first.saveInstanceState(savedState)
         first.pause().stop().destroy()
 
-        // Simula morte do processo: novo AppContainer, mesmo DataStore (bloqueio continua ligado).
-        app.container = newContainer(File(tempFolder.newFolder(), "recreated.preferences_pb"))
-        runBlocking {
-            app.container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
-            app.container.lockPreferences.setEnabled(true)
+        // Passa o Bundle por um Parcel real para cobrir a serialização da Activity.
+        val parcel = Parcel.obtain()
+        val restoredState = try {
+            savedState.writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            Bundle.CREATOR.createFromParcel(parcel)
+        } finally {
+            parcel.recycle()
         }
 
+        // Simula morte do processo: novo AppContainer com o mesmo arquivo de DataStore (bloqueio segue ligado).
+        runBlocking { dsScope?.coroutineContext?.get(Job)?.cancelAndJoin() }
+        app.container = newContainer(dataStoreFile)
+
         val recreated = Robolectric.buildActivity(MainActivity::class.java, launcherIntent)
-            .create(savedState)
+            .create(restoredState)
             .start()
             .resume()
             .visible()
@@ -186,5 +198,27 @@ class MainActivityDeepLinkTest {
         waitForText("Salvar link")
         composeRule.onAllNodesWithText("Salvar link").onFirst().assertIsDisplayed()
         composeRule.onNodeWithText(shared).assertIsDisplayed()
+    }
+
+    @Test
+    fun newIntentWhileLocked_replacesPendingSharedLink() {
+        val firstLink = "https://example.com/primeiro"
+        val secondLink = "https://example.com/segundo"
+        val controller = Robolectric.buildActivity(MainActivity::class.java, sendIntent(firstLink))
+            .create()
+            .start()
+            .resume()
+            .visible()
+        closeAfterUi.onClose { controller.get().let { if (!it.isDestroyed) controller.destroy() } }
+        waitForText("Desbloquear")
+
+        controller.newIntent(sendIntent(secondLink))
+        composeRule.waitForIdle()
+
+        app.container.appLock.unlock()
+        waitForText("Salvar link")
+        composeRule.onAllNodesWithText("Salvar link").onFirst().assertIsDisplayed()
+        composeRule.onNodeWithText(secondLink).assertIsDisplayed()
+        composeRule.onNodeWithText(firstLink).assertDoesNotExist()
     }
 }

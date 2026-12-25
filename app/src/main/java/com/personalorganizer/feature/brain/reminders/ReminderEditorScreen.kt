@@ -49,7 +49,7 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.domain.reminders.Repeat
 import com.personalorganizer.ui.common.DayPickerDialog
-import com.personalorganizer.ui.common.TimePickerDialog
+import com.personalorganizer.ui.common.ExactTimePickerDialog
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -242,7 +242,7 @@ fun ReminderEditorScreen(
         DayPickerDialog(initial = state.date, onDismiss = { showDatePicker = false }, onConfirm = vm::setDate)
     }
     if (showTimePicker) {
-        TimePickerDialog(
+        ExactTimePickerDialog(
             title = stringResource(R.string.reminder_time_title),
             initial = state.time ?: LocalTime.of(9, 0),
             onDismiss = { showTimePicker = false },

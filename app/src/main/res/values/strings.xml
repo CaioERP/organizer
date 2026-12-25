@@ -397,6 +397,9 @@
     <string name="date_alert_7_days">7 dias antes</string>
     <string name="date_delete_confirm_title">Apagar data importante?</string>
     <string name="date_delete_confirm_body">A data será removida deste aparelho.</string>
+    <string name="date_save_failed">Não deu para salvar. Tente de novo.</string>
+    <string name="date_reschedule_failed">Data salva, mas não deu para atualizar os avisos. Tente de novo.</string>
+    <string name="date_delete_failed">Não deu para apagar. Tente de novo.</string>
 
     <!-- Brain: Lists -->
     <string name="lists_empty">Sem listas. Toque em + para criar a primeira.</string>
