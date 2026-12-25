@@ -308,4 +308,59 @@ class ExerciseScreensTest {
         composeRule.onNodeWithText("Crucifixo").performClick()
         assertEquals(listOf(2L), picked)
     }
+
+    @Test
+    fun library_showsEvolutionMenu() {
+        val opened = mutableListOf<Long>()
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ExerciseListContent(
+                    state = ExerciseListUiState(
+                        loaded = true,
+                        pick = ExercisePick.Library,
+                        exercises = listOf(exercise(1L, "Supino reto", MuscleGroup.CHEST)),
+                    ),
+                    onBack = {},
+                    onQueryChange = {},
+                    onSelectMuscle = {},
+                    onToggleHiddenExpanded = {},
+                    onShowAgain = {},
+                    onToggleSelection = {},
+                    onEdit = {},
+                    onCreate = {},
+                    onAddSelected = {},
+                    onOpenEvolution = { opened += it },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Mais opções para Supino reto").performClick()
+        composeRule.onNodeWithText("Ver evolução").assertIsDisplayed().performClick()
+        assertEquals(listOf(1L), opened)
+    }
+
+    @Test
+    fun picker_hidesEvolutionMenu() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ExerciseListContent(
+                    state = ExerciseListUiState(
+                        loaded = true,
+                        pick = ExercisePick.ForWorkout(1L),
+                        exercises = listOf(exercise(1L, "Supino reto", MuscleGroup.CHEST)),
+                    ),
+                    onBack = {},
+                    onQueryChange = {},
+                    onSelectMuscle = {},
+                    onToggleHiddenExpanded = {},
+                    onShowAgain = {},
+                    onToggleSelection = {},
+                    onEdit = {},
+                    onCreate = {},
+                    onAddSelected = {},
+                    onOpenEvolution = {},
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Mais opções para Supino reto").assertDoesNotExist()
+    }
 }

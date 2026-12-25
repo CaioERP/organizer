@@ -22,6 +22,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +35,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -70,6 +75,7 @@ fun ExerciseListScreen(
     onEdit: (Long) -> Unit,
     onCreate: ((String?) -> Unit)?,
     onPicked: ((List<Long>) -> Unit)? = null,
+    onOpenEvolution: ((Long) -> Unit)? = null,
 ) {
     val vmKey = when (pick) {
         ExercisePick.Library -> "exercise_list_library"
@@ -106,6 +112,7 @@ fun ExerciseListScreen(
         onPickSingle = { vm.pickSingle(it, onBack) },
         onEdit = onEdit,
         onCreate = onCreate,
+        onOpenEvolution = onOpenEvolution,
         onAddSelected = {
             if (pick is ExercisePick.ForHistory) {
                 vm.confirmPicked { ids -> onPicked?.invoke(ids) ?: onBack() }
@@ -129,6 +136,7 @@ fun ExerciseListContent(
     onEdit: (Long) -> Unit,
     onCreate: ((String?) -> Unit)?,
     onAddSelected: () -> Unit,
+    onOpenEvolution: ((Long) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.organizerColors
     val grouped = state.exercises.groupBy { it.muscle }
@@ -328,6 +336,12 @@ fun ExerciseListContent(
                                     selected = exercise.id in state.selectedIds,
                                     enabled = !isCurrent && !state.saving,
                                     isCurrent = isCurrent,
+                                    onOpenEvolution = if (state.pick == ExercisePick.Library && onOpenEvolution != null) {
+                                        { onOpenEvolution(exercise.id) }
+                                    } else {
+                                        null
+                                    },
+                                    onEdit = { onEdit(exercise.id) },
                                     onClick = {
                                         when {
                                             state.isSwap -> onPickSingle(exercise.id)
@@ -412,9 +426,12 @@ private fun ExerciseRow(
     selected: Boolean,
     enabled: Boolean,
     isCurrent: Boolean,
+    onOpenEvolution: (() -> Unit)? = null,
+    onEdit: () -> Unit = {},
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.organizerColors
+    var menuOpen by remember { mutableStateOf(false) }
     val interactionModifier = if (isPicker) {
         Modifier.toggleable(
             value = selected,
@@ -458,6 +475,30 @@ private fun ExerciseRow(
                 checked = selected,
                 onCheckedChange = null,
             )
+        } else if (onOpenEvolution != null) {
+            Box {
+                OrganizerIconButton(
+                    icon = OrganizerIcons.More,
+                    contentDescription = stringResource(R.string.exercise_row_menu_cd, exercise.name),
+                    onClick = { menuOpen = true },
+                )
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.exercise_menu_evolution)) },
+                        onClick = {
+                            menuOpen = false
+                            onOpenEvolution()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.exercise_menu_edit)) },
+                        onClick = {
+                            menuOpen = false
+                            onEdit()
+                        },
+                    )
+                }
+            }
         }
     }
 }

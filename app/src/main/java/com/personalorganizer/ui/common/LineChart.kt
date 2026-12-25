@@ -91,7 +91,7 @@ fun LineChart(
     modifier: Modifier = Modifier,
     singlePointHint: String? = null,
 ) {
-    val present = remember(points) { points.indices.filter { points[it].value != null } }
+    val present = remember(points) { points.indices.filter { points[it].hasFiniteValue() } }
     if (present.isEmpty()) return
 
     val colors = MaterialTheme.organizerColors
@@ -247,7 +247,7 @@ private fun geometry(
 ): Geometry = with(density) {
     fun measure(text: String) = measurer.measure(text, style, softWrap = false, maxLines = 1)
 
-    val present = points.indices.filter { points[it].value != null }
+    val present = points.indices.filter { points[it].hasFiniteValue() }
     val single = present.size == 1
     val values = present.map { checkNotNull(points[it].value) }
     val ticks = axisTicks(values)
@@ -263,7 +263,7 @@ private fun geometry(
     val gutter = tickLayouts.maxOf { it?.second?.size?.width ?: 0 } + Space.s.toPx()
     val labelHeight = measure("0").size.height.toFloat()
 
-    val record = recordIndex?.takeIf { points.getOrNull(it)?.value != null }
+    val record = recordIndex?.takeIf { points.getOrNull(it)?.hasFiniteValue() == true }
     val recordText = record?.let { formatValue(checkNotNull(points[it].value)) }
     val recordLayout = recordText?.let(::measure)
 

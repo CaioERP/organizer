@@ -33,6 +33,8 @@ import com.personalorganizer.domain.model.appJson
 import com.personalorganizer.domain.reminders.Repeat
 import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.domain.watch.WatchStatus
+import com.personalorganizer.domain.workout.SetValues
+import com.personalorganizer.domain.workout.StartResult
 import com.personalorganizer.feature.brain.BrainDaySections
 import com.personalorganizer.feature.brain.BrainScreen
 import com.personalorganizer.feature.checkin.CheckInScreen
@@ -49,12 +51,14 @@ import com.personalorganizer.feature.training.session.WorkoutSummaryScreen
 import com.personalorganizer.data.repo.ExerciseDraft
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.MuscleGroup
-import com.personalorganizer.domain.workout.SetValues
-import com.personalorganizer.domain.workout.StartResult
 import com.personalorganizer.feature.training.builder.WorkoutBuilderScreen
+import com.personalorganizer.feature.training.evolution.EvolutionScreen
+import com.personalorganizer.feature.training.evolution.ExerciseEvolutionScreen
 import com.personalorganizer.feature.training.exercises.ExerciseEditorScreen
 import com.personalorganizer.feature.training.exercises.ExerciseListScreen
 import com.personalorganizer.feature.training.exercises.ExercisePick
+import com.personalorganizer.feature.training.history.HistoryScreen
+import com.personalorganizer.feature.training.history.SessionDetailScreen
 import com.personalorganizer.ui.lock.LockScreen
 import com.personalorganizer.ui.nav.AppNav
 import com.personalorganizer.ui.theme.OrganizerTheme
@@ -862,6 +866,211 @@ class ReadmeScreenshots {
             composeRule.onAllNodesWithText("Treino concluído").fetchSemanticsNodes().isNotEmpty()
         }
         capture("36-resumo")
+    }
+
+    private fun seedHistoryAndEvolution(): Pair<Long, Long> = runBlocking {
+        container.exercises.ensureCatalog()
+        val catalog = container.exercises.observeVisible().first()
+        val bench = catalog.first { it.catalogKey == "supino_reto" }
+        val row = catalog.first { it.catalogKey == "remada_curvada" }
+        val squat = catalog.first { it.catalogKey == "agachamento" }
+        val shoulder = catalog.first { it.catalogKey == "desenvolvimento_halteres" }
+
+        val workoutA = container.workouts.create("Treino A: peito e ombros")
+        container.workouts.addExercises(workoutA, listOf(bench.id, shoulder.id))
+        val workoutB = container.workouts.create("Treino B: costas e pernas")
+        container.workouts.addExercises(workoutB, listOf(row.id, squat.id))
+
+        fun insertFinishedSession(
+            workoutId: Long,
+            name: String,
+            day: LocalDate,
+            startHour: Int,
+            durationMin: Int,
+            items: List<Pair<com.personalorganizer.data.repo.Exercise, List<Pair<Boolean, SetValues>>>>,
+        ): Long {
+            val startMs = day.atTime(startHour, 10).atZone(sp).toInstant().toEpochMilli()
+            val endMs = startMs + durationMin * 60_000L
+            val wdb = db.openHelper.writableDatabase
+            wdb.execSQL(
+                "INSERT INTO workout_sessions (workoutId, name, epochDay, startedAt, endedAt, lastActivityAt) " +
+                    "VALUES ($workoutId, '$name', ${day.toEpochDay()}, $startMs, $endMs, $endMs)",
+            )
+            val sessionId = wdb.query("SELECT last_insert_rowid()").use { c ->
+                c.moveToFirst(); c.getLong(0)
+            }
+            items.forEachIndexed { exPos, (ex, sets) ->
+                wdb.execSQL(
+                    "INSERT INTO workout_session_exercises " +
+                        "(sessionId, exerciseId, position, name, muscle, type, targetRepsMin, targetRepsMax, restSeconds, supersetWithNext) " +
+                        "VALUES ($sessionId, ${ex.id}, $exPos, '${ex.name}', '${ex.muscle.name}', '${ex.type.name}', 8, 12, 90, 0)",
+                )
+                val seId = wdb.query("SELECT last_insert_rowid()").use { c ->
+                    c.moveToFirst(); c.getLong(0)
+                }
+                sets.forEachIndexed { setPos, (warmup, v) ->
+                    val wFlag = if (warmup) 1 else 0
+                    val load = v.loadGrams?.toString() ?: "NULL"
+                    val reps = v.reps?.toString() ?: "NULL"
+                    wdb.execSQL(
+                        "INSERT INTO workout_sets " +
+                            "(sessionExerciseId, position, warmup, loadGrams, reps, seconds, distanceMeters, stopwatchStartedAt, confirmedAt) " +
+                            "VALUES ($seId, $setPos, $wFlag, $load, $reps, NULL, NULL, NULL, $endMs)",
+                    )
+                }
+            }
+            return sessionId
+        }
+
+        // Histórico para gráfico (outubro a dezembro) + semana atual (20/12 é domingo)
+        insertFinishedSession(
+            workoutA,
+            "Treino A: peito e ombros",
+            LocalDate.of(2026, 10, 10),
+            19,
+            48,
+            listOf(
+                bench to listOf(false to SetValues(loadGrams = 35_000, reps = 10), false to SetValues(loadGrams = 35_000, reps = 10)),
+            ),
+        )
+        insertFinishedSession(
+            workoutA,
+            "Treino A: peito e ombros",
+            LocalDate.of(2026, 11, 5),
+            19,
+            50,
+            listOf(
+                bench to listOf(false to SetValues(loadGrams = 40_000, reps = 10), false to SetValues(loadGrams = 40_000, reps = 9)),
+            ),
+        )
+        insertFinishedSession(
+            workoutA,
+            "Treino A: peito e ombros",
+            LocalDate.of(2026, 12, 12),
+            18,
+            55,
+            listOf(
+                bench to listOf(
+                    true to SetValues(loadGrams = 20_000, reps = 12),
+                    false to SetValues(loadGrams = 45_000, reps = 8),
+                    false to SetValues(loadGrams = 45_000, reps = 6),
+                ),
+                shoulder to listOf(
+                    false to SetValues(loadGrams = 25_000, reps = 10),
+                    false to SetValues(loadGrams = 25_000, reps = 10),
+                ),
+            ),
+        )
+        insertFinishedSession(
+            workoutB,
+            "Treino B: costas e pernas",
+            LocalDate.of(2026, 12, 18),
+            19,
+            46,
+            listOf(
+                row to listOf(
+                    false to SetValues(loadGrams = 40_000, reps = 10),
+                    false to SetValues(loadGrams = 40_000, reps = 10),
+                    false to SetValues(loadGrams = 40_000, reps = 8),
+                ),
+                squat to listOf(
+                    false to SetValues(loadGrams = 60_000, reps = 8),
+                    false to SetValues(loadGrams = 60_000, reps = 8),
+                ),
+            ),
+        )
+        val latestSessionId = insertFinishedSession(
+            workoutA,
+            "Treino A: peito e ombros",
+            LocalDate.of(2026, 12, 20),
+            9,
+            52,
+            listOf(
+                bench to listOf(
+                    true to SetValues(loadGrams = 20_000, reps = 12),
+                    false to SetValues(loadGrams = 42_500, reps = 10),
+                    false to SetValues(loadGrams = 42_500, reps = 10),
+                    false to SetValues(loadGrams = 42_500, reps = 9),
+                ),
+                shoulder to listOf(
+                    false to SetValues(loadGrams = 27_500, reps = 10),
+                    false to SetValues(loadGrams = 27_500, reps = 9),
+                ),
+            ),
+        )
+        latestSessionId to bench.id
+    }
+
+    @Test
+    fun capture37_historico() {
+        seedHistoryAndEvolution()
+        show(ThemeMode.LIGHT) {
+            HistoryScreen(container = container, onBack = {}, onOpenSession = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Treino A: peito e ombros").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("37-historico")
+    }
+
+    @Test
+    fun capture38_detalheTreino() {
+        val (sessionId, _) = seedHistoryAndEvolution()
+        show(ThemeMode.LIGHT) {
+            SessionDetailScreen(sessionId = sessionId, container = container, onBack = {}, onEdit = {}, onOpenExercise = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Supino reto").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("38-detalhe-treino")
+    }
+
+    @Test
+    fun capture39_evolucao() {
+        seedHistoryAndEvolution()
+        show(ThemeMode.LIGHT) {
+            EvolutionScreen(container = container, onBack = {}, onOpenExercise = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Peito").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("39-evolucao")
+    }
+
+    @Test
+    fun capture40_evolucaoExercicio() {
+        val (_, benchId) = seedHistoryAndEvolution()
+        show(ThemeMode.LIGHT) {
+            ExerciseEvolutionScreen(exerciseId = benchId, container = container, onBack = {}, onOpenSession = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Força máxima estimada").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("40-evolucao-exercicio")
+    }
+
+    @Test
+    fun capture41_evolucaoExercicioEscuro() {
+        val (_, benchId) = seedHistoryAndEvolution()
+        show(ThemeMode.DARK) {
+            ExerciseEvolutionScreen(exerciseId = benchId, container = container, onBack = {}, onOpenSession = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Força máxima estimada").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("41-evolucao-exercicio-escuro")
+    }
+
+    @Test
+    fun capture42_evolucaoFonteGrande() {
+        seedHistoryAndEvolution()
+        show(ThemeMode.LIGHT, FONT_SCALE) {
+            EvolutionScreen(container = container, onBack = {}, onOpenExercise = {})
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Peito").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("42-evolucao-fonte-grande")
     }
 
     private companion object {

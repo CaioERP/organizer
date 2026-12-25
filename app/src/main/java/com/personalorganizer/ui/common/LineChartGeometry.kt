@@ -11,6 +11,9 @@ import kotlin.math.pow
 /** Um ponto do gráfico de linha. [value] nulo é dado ausente naquele dia, nunca zero. */
 data class LinePoint(val day: LocalDate, val value: Float?)
 
+/** Verdadeiro quando o ponto tem valor finito desenhável; `NaN` e infinito contam como ausentes. */
+internal fun LinePoint.hasFiniteValue(): Boolean = value != null && value.isFinite()
+
 /** Acima disso, os pontos somem e ficam só o recorde e o último. */
 private const val MAX_DOTS = 30
 
@@ -39,12 +42,19 @@ fun axisTicks(values: List<Float>): List<Float> {
     val smallest = max(resolution, 2.0 * Math.ulp(top))
 
     if (min == max) {
-        // Folga de uns 5%, num passo que divide o valor para as três marcas serem redondas.
+        // Folga de uns 5%. Prefere um passo redondo perto disso que divida o valor para ele ficar
+        // na marca do meio; se o valor for quebrado demais, centraliza no passo de ~5%.
         val room = max(smallest, max * 0.05)
-        val step = niceSteps(smallest).takeWhile { it <= room * (1 + EPSILON) }
-            .lastOrNull { isMultiple(max, it) }
-            ?: niceSteps(smallest).first()
-        val low = max(0.0, floor(max / step + EPSILON) - 1)
+        val candidates = niceSteps(smallest).takeWhile { it <= room * (1 + EPSILON) }.toList()
+        val exactStep = candidates.lastOrNull { isMultiple(max, it) }
+            ?.takeIf { max == 0.0 || it >= room * 0.2 }
+        if (exactStep != null) {
+            val low = max(0.0, floor(max / exactStep + EPSILON) - 1)
+            return List(3) { ((low + it) * exactStep).toFloat() }
+        }
+        val step = candidates.lastOrNull() ?: niceSteps(smallest).first()
+        val midIndex = kotlin.math.round(max / step).toLong()
+        val low = max(0.0, (midIndex - 1).toDouble())
         return List(3) { ((low + it) * step).toFloat() }
     }
 
@@ -88,7 +98,7 @@ fun segments(points: List<LinePoint>): List<List<Int>> {
     val result = mutableListOf<MutableList<Int>>()
     var open = false
     points.forEachIndexed { index, point ->
-        if (point.value == null) {
+        if (!point.hasFiniteValue()) {
             open = false
         } else {
             if (!open) result.add(mutableListOf())
@@ -104,12 +114,12 @@ fun segments(points: List<LinePoint>): List<List<Int>> {
  * duas lacunas, que sem o ponto sumiriam por não terem linha.
  */
 fun visibleDots(points: List<LinePoint>, recordIndex: Int?): Set<Int> {
-    val present = points.indices.filter { points[it].value != null }
+    val present = points.indices.filter { points[it].hasFiniteValue() }
     if (present.size <= MAX_DOTS) return present.toSet()
     val isolated = segments(points).filter { it.size == 1 }.map { it.single() }
     return buildSet {
         addAll(isolated)
-        if (recordIndex != null && points.getOrNull(recordIndex)?.value != null) add(recordIndex)
+        if (recordIndex != null && points.getOrNull(recordIndex)?.hasFiniteValue() == true) add(recordIndex)
         add(present.last())
     }
 }

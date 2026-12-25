@@ -90,6 +90,8 @@ import com.personalorganizer.feature.today.TodayScreen
 import com.personalorganizer.feature.training.TrainingScreen
 import com.personalorganizer.feature.training.builder.WorkoutBuilderScreen
 import com.personalorganizer.feature.training.builder.WorkoutTemplatesScreen
+import com.personalorganizer.feature.training.evolution.EvolutionScreen
+import com.personalorganizer.feature.training.evolution.ExerciseEvolutionScreen
 import com.personalorganizer.feature.training.exercises.ExerciseEditorScreen
 import com.personalorganizer.feature.training.exercises.ExerciseListScreen
 import com.personalorganizer.feature.training.exercises.ExercisePick
@@ -170,6 +172,12 @@ data class SessionEditorRoute(val id: Long)
 
 @Serializable
 object HistoryPickerRoute
+
+@Serializable
+object EvolutionRoute
+
+@Serializable
+data class ExerciseEvolutionRoute(val exerciseId: Long)
 
 @Serializable
 object ExercisesRoute
@@ -578,6 +586,39 @@ fun AppNav(
                                         }
                                     }
                                 },
+                                onOpenEvolution = { navController.navigate(EvolutionRoute) { launchSingleTop = true } },
+                            )
+                        }
+                        screen<EvolutionRoute> { entry ->
+                            EvolutionScreen(
+                                container = container,
+                                onBack = {
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.popBackStack()
+                                    }
+                                },
+                                onOpenExercise = { exerciseId ->
+                                    navController.navigate(ExerciseEvolutionRoute(exerciseId)) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                            )
+                        }
+                        screen<ExerciseEvolutionRoute> { entry ->
+                            val route = entry.toRoute<ExerciseEvolutionRoute>()
+                            ExerciseEvolutionScreen(
+                                exerciseId = route.exerciseId,
+                                container = container,
+                                onBack = {
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.popBackStack()
+                                    }
+                                },
+                                onOpenSession = { sessionId ->
+                                    navController.navigate(SessionDetailRoute(sessionId)) {
+                                        launchSingleTop = true
+                                    }
+                                },
                             )
                         }
                         screen<HistoryRoute> { entry ->
@@ -612,6 +653,11 @@ fun AppNav(
                                 },
                                 onEdit = {
                                     navController.navigate(SessionEditorRoute(route.id)) { launchSingleTop = true }
+                                },
+                                onOpenExercise = { exerciseId ->
+                                    navController.navigate(ExerciseEvolutionRoute(exerciseId)) {
+                                        launchSingleTop = true
+                                    }
                                 },
                                 onDeleted = { id ->
                                     if (navController.currentBackStackEntry?.id == entry.id) {
@@ -828,6 +874,9 @@ fun AppNav(
                                 onBack = { navController.popBackStack() },
                                 onEdit = { id -> navController.navigate(ExerciseEditorRoute(id = id)) },
                                 onCreate = { name -> navController.navigate(ExerciseEditorRoute(prefillName = name)) },
+                                onOpenEvolution = { id ->
+                                    navController.navigate(ExerciseEvolutionRoute(id)) { launchSingleTop = true }
+                                },
                             )
                         }
                         screen<ExercisePickerRoute> { entry ->

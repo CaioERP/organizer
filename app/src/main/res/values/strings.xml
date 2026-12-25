@@ -954,4 +954,33 @@
     <string name="summary_done">Concluir</string>
 
     <string name="session_notif_denied_message">O alarme toca, mas sem o tempo na notificação</string>
+
+    <!-- Plano 18: evolução por exercício e semana por músculo -->
+    <string name="evolution_title">Evolução</string>
+    <string name="evolution_week_muscles_header">Séries por músculo nesta semana</string>
+    <string name="evolution_week_empty">Nenhuma série nesta semana ainda</string>
+    <plurals name="evolution_muscle_sets_cd">
+        <item quantity="one">%1$s, %2$d série</item>
+        <item quantity="other">%1$s, %2$d séries</item>
+    </plurals>
+    <string name="evolution_exercises_header">Exercícios</string>
+    <string name="evolution_exercises_empty">Os exercícios que você fizer aparecem aqui.</string>
+    <string name="evolution_last_done">última vez %1$s</string>
+    <string name="evolution_row_supporting">%1$s, %2$s</string>
+    <string name="evolution_exercise_empty">Os números aparecem depois do primeiro treino com este exercício.</string>
+    <string name="evolution_record_distance_label">Maior distância</string>
+    <string name="evolution_record_time_label">Maior tempo</string>
+    <string name="evolution_estimated_max_title">Força máxima estimada</string>
+    <string name="evolution_estimated_max_subtitle">estimativa pela fórmula de Epley</string>
+    <string name="evolution_single_point_hint">Faça mais um treino para ver a evolução</string>
+    <string name="evolution_chart_title_load">Maior carga por treino (kg)</string>
+    <string name="evolution_chart_title_extra_load">Maior carga extra por treino (kg)</string>
+    <string name="evolution_chart_title_reps">Mais repetições por treino</string>
+    <string name="evolution_chart_title_time">Maior tempo por treino</string>
+    <string name="evolution_chart_title_distance">Maior distância por treino (km)</string>
+    <string name="evolution_sessions_header">Treinos</string>
+    <string name="evolution_open_session_cd">Abrir treino de %1$s</string>
+    <string name="exercise_menu_evolution">Ver evolução</string>
+    <string name="exercise_menu_edit">Editar</string>
+    <string name="exercise_row_menu_cd">Mais opções para %1$s</string>
 </resources>

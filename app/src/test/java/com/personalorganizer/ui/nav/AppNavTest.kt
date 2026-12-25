@@ -13,6 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.hasAnySibling
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
@@ -929,5 +931,108 @@ class AppNavTest {
         composeRule.waitUntilIdle { consumed }
         composeRule.waitForText("Descartar este treino?")
         composeRule.onNodeWithText("Dias").assertDoesNotExist()
+    }
+
+    @Test
+    fun training_opensEvolution_andNavigatesBidirectionallyWithSessionDetail() {
+        runBlocking { createFinishedWorkout() }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Começar")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Evolução"))
+        composeRule.onNodeWithText("Evolução").performClick()
+
+        composeRule.waitForText("Séries por músculo nesta semana")
+        composeRule.onNodeWithText("Peito").assertIsDisplayed()
+        composeRule.onNodeWithText("Supino reto").performClick()
+
+        composeRule.waitForText("Recorde")
+        composeRule.onAllNodesWithText("40 kg × 10").onFirst().assertIsDisplayed()
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Força máxima estimada"))
+        composeRule.onNodeWithText("Força máxima estimada").assertIsDisplayed()
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("19/12"))
+        composeRule.onNodeWithText("19/12").performClick()
+
+        // Abriu o detalhe do treino a partir da evolução do exercício.
+        composeRule.waitForText("Editar")
+        composeRule.onNodeWithText("Supino reto").performClick()
+
+        // Abriu a evolução do exercício a partir do detalhe do treino.
+        composeRule.waitForText("Recorde")
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+
+        composeRule.waitForText("Editar")
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+
+        composeRule.waitForText("Treinos")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Recorde"))
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+
+        composeRule.waitForText("Séries por músculo nesta semana")
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+
+        composeRule.waitForText("Dias")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Evolução"))
+        composeRule.onNodeWithText("Evolução").assertIsDisplayed()
+    }
+
+    @Test
+    fun exercisesLibrary_opensEvolutionFromMenu() {
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Usar um modelo")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Exercícios"))
+        composeRule.onNodeWithText("Exercícios").performClick()
+
+        composeRule.waitForText("Crossover")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Supino reto"))
+        composeRule.onNodeWithContentDescription("Mais opções para Supino reto").performClick()
+        composeRule.onNodeWithText("Ver evolução").performClick()
+
+        composeRule.waitForText("Os números aparecem depois do primeiro treino com este exercício.")
+        composeRule.onNodeWithText("Supino reto").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForText("Supino reto")
+    }
+
+    @Test
+    fun exerciseEvolution_doubleTapBack_popsOnce() {
+        runBlocking { createFinishedWorkout() }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Começar")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Evolução"))
+        composeRule.onNodeWithText("Evolução").performClick()
+        composeRule.waitForText("Supino reto")
+        composeRule.onNodeWithText("Supino reto").performClick()
+        composeRule.waitForText("Recorde")
+
+        composeRule.mainClock.autoAdvance = false
+        val exerciseBack = composeRule.onNode(
+            hasContentDescription("Voltar") and hasAnySibling(hasText("Supino reto")),
+        )
+        exerciseBack.performClick()
+        composeRule.mainClock.advanceTimeBy(40)
+        // Segundo toque durante a animação de saída não pode fechar também a tela de Evolução.
+        exerciseBack.performClick()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForText("Séries por músculo nesta semana")
+        composeRule.onNodeWithText("Séries por músculo nesta semana").assertIsDisplayed()
     }
 }

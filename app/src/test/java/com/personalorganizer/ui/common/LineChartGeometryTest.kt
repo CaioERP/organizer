@@ -4,6 +4,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -33,13 +34,26 @@ class LineChartGeometryTest {
 
     @Test
     fun ticks_equalValues_haveRoom() {
-        listOf(40f, 37f, 40.5f, 42.5f, 40.1f, 82.35f, 1000f).forEach { value ->
+        listOf(40f, 37f, 40.5f, 42.5f, 1000f).forEach { value ->
             val ticks = axisTicks(listOf(value, value, value))
             assertRound(ticks)
             assertEquals(3, ticks.size, "$ticks")
             assertEquals(value, ticks[1], "linha no meio: $ticks")
         }
         assertEquals(axisTicks(listOf(40f)), axisTicks(listOf(40f, 40f)))
+    }
+
+    @Test
+    fun ticks_equalBrokenValues_keepRoomAndDistinctLabels() {
+        listOf(82.33f, 53.333f, 82.35f, 40.1f).forEach { value ->
+            val ticks = axisTicks(listOf(value, value, value))
+            assertRound(ticks)
+            assertEquals(3, ticks.size, "$ticks")
+            assertTrue(ticks.first() < value && value < ticks.last(), "cobre $value: $ticks")
+            assertTrue((ticks.last() - ticks.first()) >= value * 0.04f, "folga ~5% para $value: $ticks")
+            assertEquals(3, ticks.map(::oneDecimal).toSet().size, "rótulos distintos (1 casa): $ticks")
+            assertEquals(3, ticks.map { it.roundToInt() }.toSet().size, "rótulos distintos (inteiros): $ticks")
+        }
     }
 
     @Test
@@ -108,7 +122,14 @@ class LineChartGeometryTest {
     @Test
     fun segments_breakOnMissing() {
         assertEquals(listOf(listOf(0, 1), listOf(3, 4)), segments(points(1f, 2f, null, 4f, 5f)))
-        assertEquals(emptyList(), segments(points(null, null)))
+        assertEquals(listOf(listOf(0), listOf(3)), segments(points(1f, Float.NaN, Float.POSITIVE_INFINITY, 4f)))
+        assertEquals(emptyList(), segments(points(null, Float.NaN, Float.NEGATIVE_INFINITY)))
+    }
+
+    @Test
+    fun visibleDots_ignoreNonFiniteValues() {
+        val data = points(1f, Float.NaN, Float.POSITIVE_INFINITY)
+        assertEquals(setOf(0), visibleDots(data, recordIndex = 1))
     }
 
     @Test

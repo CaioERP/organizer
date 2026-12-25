@@ -124,11 +124,34 @@ class LineChartTest {
         composeRule.onAllNodesWithText("40 kg, 12/12/2026", useUnmergedTree = true).assertCountEquals(0)
         val chart = composeRule.onNodeWithContentDescription(description)
 
-        chart.performTouchInput { click(Offset(width * 0.9f, height * 0.6f)) }
+        chart.performTouchInput { click(Offset(width * 0.15f, height * 0.6f)) }
+        composeRule.onNodeWithText("35 kg, 01/10/2026", useUnmergedTree = true).assertExists()
+
+        chart.performTouchInput { advanceEventTime(1_000); click(Offset(width * 0.9f, height * 0.6f)) }
         composeRule.onNodeWithText("40 kg, 12/12/2026", useUnmergedTree = true).assertExists()
 
         chart.performTouchInput { advanceEventTime(1_000); click(Offset(width * 0.9f, height * 0.6f)) }
         composeRule.onAllNodesWithText("40 kg, 12/12/2026", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun chart_onlyNan_drawsNothing() {
+        show(listOf(LinePoint(LocalDate.of(2026, 12, 12), Float.NaN)))
+        composeRule.onNodeWithContentDescription(description).assertDoesNotExist()
+        assertEquals(0, composeRule.onRoot().fetchSemanticsNode().children.size)
+    }
+
+    @Test
+    fun chart_nanAlongsideFinite_ignoresNan() {
+        show(
+            listOf(
+                LinePoint(LocalDate.of(2026, 12, 10), Float.POSITIVE_INFINITY),
+                LinePoint(LocalDate.of(2026, 12, 12), 40f),
+            ),
+            hint = "Faça mais um treino",
+        )
+        composeRule.onNodeWithText("40 kg, 12/12/2026", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("Faça mais um treino", useUnmergedTree = true).assertExists()
     }
 
     @Test

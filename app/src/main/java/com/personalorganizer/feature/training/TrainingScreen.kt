@@ -82,6 +82,7 @@ fun TrainingScreen(
     onOpenHistory: () -> Unit = {},
     onOpenSession: (Long) -> Unit = {},
     onOpenSummary: (Long) -> Unit = {},
+    onOpenEvolution: () -> Unit = {},
 ) {
     val copySuffix = stringResource(R.string.workout_copy_suffix)
     val vm: TrainingViewModel = viewModel(
@@ -122,6 +123,7 @@ fun TrainingScreen(
         onOpenExercises = onOpenExercises,
         onOpenBody = onOpenBody,
         onOpenHistory = onOpenHistory,
+        onOpenEvolution = onOpenEvolution,
         onCreateWorkout = { name -> vm.create(name, onOpenWorkout) },
         onRenameWorkout = vm::rename,
         onDuplicateWorkout = { vm.duplicate(it, copySuffix) },
@@ -183,6 +185,7 @@ fun TrainingContent(
     onDiscardStale: (Long) -> Unit = {},
     onRetryStale: () -> Unit = {},
     onDismissStale: () -> Unit = {},
+    onOpenEvolution: () -> Unit = {},
 ) {
     val resources = LocalResources.current
     val colors = MaterialTheme.organizerColors
@@ -387,6 +390,23 @@ fun TrainingContent(
                             icon = OrganizerIcons.Clock,
                             title = stringResource(R.string.history_title),
                             onClick = onOpenHistory,
+                            trailing = {
+                                Icon(
+                                    imageVector = OrganizerIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = colors.soft,
+                                )
+                            },
+                        )
+                    }
+                }
+                item(key = "evolution_entry") {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(color = colors.line)
+                        ListItemRow(
+                            icon = OrganizerIcons.Progress,
+                            title = stringResource(R.string.evolution_title),
+                            onClick = onOpenEvolution,
                             trailing = {
                                 Icon(
                                     imageVector = OrganizerIcons.ChevronRight,
