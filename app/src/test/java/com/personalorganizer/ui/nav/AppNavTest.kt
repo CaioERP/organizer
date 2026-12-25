@@ -35,6 +35,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.AppContainer
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.domain.workout.BodyMetric
 import com.personalorganizer.ui.theme.OrganizerTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -361,6 +362,35 @@ class AppNavTest {
         composeRule.onNodeWithText("Adicionar 1 exercício").assertIsDisplayed()
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Supino com pausa"))
         composeRule.onNodeWithText("Supino com pausa").assertIsDisplayed()
+    }
+
+    @Test
+    fun training_opensBodyAndMetricHistory() {
+        runBlocking {
+            container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+            container.body.saveDay(LocalDate.of(2026, 12, 18), mapOf(BodyMetric.WAIST to 910))
+        }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Medidas")
+        composeRule.onNodeWithText("Medidas").performScrollTo().performClick()
+        composeRule.waitForText("91 cm, 18/12")
+        // Sub-telas não têm a barra de abas.
+        composeRule.onNodeWithText("Dias").assertDoesNotExist()
+
+        composeRule.onNodeWithText("Cintura").performClick()
+        composeRule.waitForText("91 cm")
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForText("91 cm, 18/12")
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        // De volta à aba: a barra reaparece e a linha continua lá.
+        composeRule.waitForText("Dias")
+        composeRule.onNodeWithText("Medidas").assertIsDisplayed()
     }
 
     @Test

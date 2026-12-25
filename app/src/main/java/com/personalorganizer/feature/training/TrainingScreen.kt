@@ -73,6 +73,7 @@ fun TrainingScreen(
     onOpenWorkout: (Long) -> Unit,
     onOpenTemplates: () -> Unit,
     onOpenExercises: () -> Unit,
+    onOpenBody: () -> Unit = {},
 ) {
     val copySuffix = stringResource(R.string.workout_copy_suffix)
     val vm: TrainingViewModel = viewModel(
@@ -104,6 +105,7 @@ fun TrainingScreen(
         onOpenWorkout = onOpenWorkout,
         onOpenTemplates = onOpenTemplates,
         onOpenExercises = onOpenExercises,
+        onOpenBody = onOpenBody,
         onCreateWorkout = { name -> vm.create(name, onOpenWorkout) },
         onRenameWorkout = vm::rename,
         onDuplicateWorkout = { vm.duplicate(it, copySuffix) },
@@ -127,6 +129,7 @@ fun TrainingContent(
     onDuplicateWorkout: (Long) -> Unit,
     onMoveWorkout: (Long, Int) -> Unit,
     onDeleteWorkout: (Long) -> Unit,
+    onOpenBody: () -> Unit = {},
 ) {
     val resources = LocalResources.current
     val colors = MaterialTheme.organizerColors
@@ -236,6 +239,19 @@ fun TrainingContent(
                     }
                 }
 
+                item(key = "body_entry") {
+                    Column {
+                        HorizontalDivider(color = colors.line)
+                        ListItemRow(
+                            icon = OrganizerIcons.Measure,
+                            title = stringResource(R.string.body_title),
+                            onClick = onOpenBody,
+                            trailing = {
+                                Icon(OrganizerIcons.ChevronRight, contentDescription = null, tint = colors.soft)
+                            },
+                        )
+                    }
+                }
                 item(key = "exercises_entry") {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         HorizontalDivider(color = colors.line)

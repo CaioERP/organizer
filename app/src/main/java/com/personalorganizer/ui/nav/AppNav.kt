@@ -19,6 +19,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import com.personalorganizer.domain.workout.BodyMetric
+import com.personalorganizer.feature.training.body.BodyScreen
+import com.personalorganizer.feature.training.body.MeasurementHistoryScreen
 import com.personalorganizer.ui.common.CONTENT_MAX_WIDTH
 import com.personalorganizer.ui.common.usesNavigationRail
 import androidx.compose.foundation.layout.Box
@@ -125,6 +128,12 @@ object BrainRoute
 
 @Serializable
 object ProgressRoute
+
+@Serializable
+object BodyRoute
+
+@Serializable
+data class MeasurementHistoryRoute(val metric: BodyMetric)
 
 @Serializable
 object ExercisesRoute
@@ -496,6 +505,22 @@ fun AppNav(
                                 onOpenWorkout = { id -> navController.navigate(WorkoutBuilderRoute(id)) },
                                 onOpenTemplates = { navController.navigate(WorkoutTemplatesRoute) },
                                 onOpenExercises = { navController.navigate(ExercisesRoute) },
+                                onOpenBody = { navController.navigate(BodyRoute) },
+                            )
+                        }
+                        screen<BodyRoute> {
+                            BodyScreen(
+                                container = container,
+                                onBack = { navController.popBackStack() },
+                                onOpenMetric = { navController.navigate(MeasurementHistoryRoute(it)) },
+                                onOpenPhotos = {},
+                            )
+                        }
+                        screen<MeasurementHistoryRoute> { entry ->
+                            MeasurementHistoryScreen(
+                                container = container,
+                                metric = entry.toRoute<MeasurementHistoryRoute>().metric,
+                                onBack = { navController.popBackStack() },
                             )
                         }
                         screen<ExercisesRoute> {

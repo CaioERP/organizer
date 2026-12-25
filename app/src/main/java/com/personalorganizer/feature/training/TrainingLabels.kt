@@ -2,6 +2,7 @@ package com.personalorganizer.feature.training
 
 import androidx.annotation.StringRes
 import com.personalorganizer.R
+import com.personalorganizer.domain.workout.BodyMetric
 import com.personalorganizer.domain.workout.Equipment
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.MuscleGroup
@@ -38,4 +39,14 @@ val Equipment.labelRes: Int
         Equipment.DUMBBELL -> R.string.equipment_dumbbell
         Equipment.MACHINE -> R.string.equipment_machine
         Equipment.OTHER -> R.string.equipment_other
+    }
+
+@get:StringRes
+val BodyMetric.labelRes: Int
+    get() = when (this) {
+        BodyMetric.WEIGHT -> R.string.body_weight
+        BodyMetric.WAIST -> R.string.body_waist
+        BodyMetric.ARM -> R.string.body_arm
+        BodyMetric.CHEST -> R.string.body_chest
+        BodyMetric.THIGH -> R.string.body_thigh
     }

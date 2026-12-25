@@ -18,8 +18,9 @@ class WorkoutMediaSweepOnStartTest {
         val app = ApplicationProvider.getApplicationContext<App>()
         val cited = File(app.filesDir, "progress_photos/cited.jpg")
         val orphan = File(app.filesDir, "exercise_media/orphan.mp4")
-        listOf(cited, orphan).forEach { it.parentFile!!.mkdirs(); it.writeText("x") }
+        // A linha vem antes do arquivo: a varredura da abertura automática do Robolectric pode estar rodando.
         app.container.db.body().insertPhoto(ProgressPhotoEntity(epochDay = 0, fileName = cited.name, createdAt = 0))
+        listOf(cited, orphan).forEach { it.parentFile!!.mkdirs(); it.writeText("x") }
 
         app.onCreate()
 

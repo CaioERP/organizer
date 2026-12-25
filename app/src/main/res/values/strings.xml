@@ -761,4 +761,36 @@
     <string name="session_record_badge">Recorde</string>
     <string name="session_remove_set">Remover série</string>
     <string name="session_edit">Editar</string>
+
+    <!-- Treino: medidas do corpo -->
+    <string name="body_title">Medidas</string>
+    <string name="body_empty">Registre a primeira medida para acompanhar a mudança</string>
+    <string name="body_register">Registrar medidas</string>
+    <string name="body_weight">Peso</string>
+    <string name="body_waist">Cintura</string>
+    <string name="body_arm">Braço</string>
+    <string name="body_chest">Peito</string>
+    <string name="body_thigh">Coxa</string>
+    <string name="body_unit_kg">kg</string>
+    <string name="body_unit_cm">cm</string>
+    <string name="body_label_with_unit">%1$s (%2$s)</string>
+    <string name="body_value_date">%1$s, %2$s</string>
+    <string name="body_date">Data</string>
+    <string name="body_day_with_year">%1$s de %2$d</string>
+    <string name="body_hint_last">Último: %1$s</string>
+    <string name="body_error_weight">Confira o valor: de 20 a 400 kg</string>
+    <string name="body_error_length">Confira o valor: de 10 a 300 cm</string>
+    <string name="body_save">Salvar</string>
+    <string name="body_discard_title">Descartar as medidas?</string>
+    <string name="body_discard_body">O que você digitou não foi salvo.</string>
+    <string name="body_row_menu_cd">Mais opções para %1$s</string>
+    <string name="body_delete">Apagar</string>
+    <string name="body_deleted_message">Medida apagada</string>
+    <string name="body_single_hint">Registre outra medida para ver a mudança</string>
+    <string name="body_chart_description">%1$s. De %2$s em %3$s a %4$s em %5$s, %6$s. Último, %4$s em %7$s.</string>
+    <string name="body_chart_description_single">%1$s. 1 medida: %2$s em %3$s. %4$s.</string>
+    <plurals name="body_measure_count">
+        <item quantity="one">%d medida</item>
+        <item quantity="other">%d medidas</item>
+    </plurals>
 </resources>
