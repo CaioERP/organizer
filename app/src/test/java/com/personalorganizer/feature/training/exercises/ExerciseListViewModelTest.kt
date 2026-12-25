@@ -4,9 +4,15 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.repo.ExerciseDraft
 import com.personalorganizer.data.repo.ExerciseRepository
+import com.personalorganizer.data.repo.SessionRepository
 import com.personalorganizer.data.repo.WorkoutRepository
+import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.domain.workout.Equipment
+import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.MuscleGroup
+import com.personalorganizer.domain.workout.StartResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -36,6 +42,7 @@ class ExerciseListViewModelTest {
     private lateinit var db: AppDatabase
     private lateinit var exercises: ExerciseRepository
     private lateinit var workouts: WorkoutRepository
+    private lateinit var sessions: SessionRepository
 
     @Before
     fun setUp() {
@@ -46,6 +53,7 @@ class ExerciseListViewModelTest {
             .build()
         exercises = ExerciseRepository(db, clock)
         workouts = WorkoutRepository(db, clock, exercises)
+        sessions = SessionRepository(db, LogicalDay(clock, { sp }), exercises)
     }
 
     @After
@@ -97,7 +105,7 @@ class ExerciseListViewModelTest {
         val supino = all.first { it.catalogKey == "supino_reto" }
         val rosca = all.first { it.catalogKey == "rosca_direta" }
         val workoutId = workouts.create("Treino A")
-        val vm = ExerciseListViewModel(exercises, workouts, pickForWorkoutId = workoutId)
+        val vm = ExerciseListViewModel(exercises, workouts, pick = ExercisePick.ForWorkout(workoutId))
         val job = launch { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.loaded } }
 
@@ -118,7 +126,7 @@ class ExerciseListViewModelTest {
         val a = all.first { it.catalogKey == "prancha" }
         val b = all.first { it.catalogKey == "supino_reto" }
         val workoutId = workouts.create("Treino A")
-        val vm = ExerciseListViewModel(exercises, workouts, pickForWorkoutId = workoutId)
+        val vm = ExerciseListViewModel(exercises, workouts, pick = ExercisePick.ForWorkout(workoutId))
         val job = launch { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.loaded } }
 
@@ -137,7 +145,7 @@ class ExerciseListViewModelTest {
         exercises.ensureCatalog()
         val supino = exercises.observeVisible().first().first { it.catalogKey == "supino_reto" }
         val workoutId = workouts.create("Treino A")
-        val vm = ExerciseListViewModel(exercises, workouts, pickForWorkoutId = workoutId)
+        val vm = ExerciseListViewModel(exercises, workouts, pick = ExercisePick.ForWorkout(workoutId))
         val job = launch { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.loaded } }
 
@@ -164,7 +172,7 @@ class ExerciseListViewModelTest {
         assertEquals(listOf(supino.id), libState.hiddenReady.map { it.id })
         libJob.cancel()
 
-        val pickerVm = ExerciseListViewModel(exercises, workouts, pickForWorkoutId = workoutId)
+        val pickerVm = ExerciseListViewModel(exercises, workouts, pick = ExercisePick.ForWorkout(workoutId))
         val pickJob = launch { pickerVm.state.collect {} }
         val pickState = withTimeout(5_000) { pickerVm.state.first { it.loaded } }
         assertTrue(pickState.hiddenReady.isEmpty())
@@ -176,7 +184,7 @@ class ExerciseListViewModelTest {
         exercises.ensureCatalog()
         val supino = exercises.observeVisible().first().first { it.catalogKey == "supino_reto" }
         val workoutId = workouts.create("Treino A")
-        val vm = ExerciseListViewModel(exercises, workouts, pickForWorkoutId = workoutId)
+        val vm = ExerciseListViewModel(exercises, workouts, pick = ExercisePick.ForWorkout(workoutId))
         val job = launch { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.loaded } }
 
@@ -189,6 +197,94 @@ class ExerciseListViewModelTest {
 
         assertEquals(1, doneCount)
         assertEquals(1, workouts.observeWorkout(workoutId).first()!!.items.size)
+        job.cancel()
+    }
+
+    @Test
+    fun add_fromSessionPicker_appendsWithDefaults() = runBlocking {
+        exercises.ensureCatalog()
+        val prancha = exercises.observeVisible().first().first { it.catalogKey == "prancha" }
+        val sessionId = (sessions.start(null) as StartResult.Started).id
+        val vm = ExerciseListViewModel(exercises, sessions = sessions, pick = ExercisePick.ForSession(sessionId))
+        val job = launch { vm.state.collect {} }
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+
+        vm.toggleSelection(prancha.id)
+        var done = false
+        vm.addSelected { done = true }
+
+        withTimeout(5_000) { while (!done) kotlinx.coroutines.yield() }
+        val session = sessions.observeSession(sessionId).first()!!
+        assertEquals(listOf("Prancha"), session.exercises.map { it.name })
+        assertEquals(3, session.exercises.single().sets.size)
+        assertEquals(30, session.exercises.single().targetSeconds)
+        job.cancel()
+    }
+
+    @Test
+    fun swap_list_isFilteredByMuscleAndSingleChoice() = runBlocking {
+        val supino = exercises.create(
+            ExerciseDraft("Supino", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, null),
+        )
+        val crucifixo = exercises.create(
+            ExerciseDraft("Crucifixo", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.DUMBBELL, 2_000, null),
+        )
+        val agachamento = exercises.create(
+            ExerciseDraft("Agachamento", MuscleGroup.QUADS, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, null),
+        )
+        val workoutId = workouts.create("Push")
+        workouts.addExercises(workoutId, listOf(supino, crucifixo))
+        val sessionId = (sessions.start(workoutId) as StartResult.Started).id
+        val sessionExerciseId = sessions.observeSession(sessionId).first()!!.exercises[0].id
+
+        val vm = ExerciseListViewModel(exercises, sessions = sessions, pick = ExercisePick.Swap(sessionExerciseId))
+        val job = launch { vm.state.collect {} }
+        val loaded = withTimeout(5_000) { vm.state.first { it.loaded } }
+
+        assertEquals(MuscleGroup.CHEST, loaded.selectedMuscle)
+        assertEquals(supino, loaded.currentExerciseId)
+        assertTrue(loaded.exercises.any { it.id == supino })
+        assertTrue(loaded.exercises.any { it.id == crucifixo })
+        assertTrue(loaded.exercises.none { it.id == agachamento })
+
+        // O próprio exercício não é escolhível.
+        var doneCount = 0
+        vm.pickSingle(supino) { doneCount++ }
+        kotlinx.coroutines.delay(100)
+        assertEquals(0, doneCount)
+        assertEquals(supino, sessions.observeSession(sessionId).first()!!.exercises[0].exerciseId)
+
+        // Outro exercício (mesmo já estando no treino) troca com um toque e volta.
+        vm.pickSingle(crucifixo) { doneCount++ }
+        withTimeout(5_000) { while (doneCount == 0) kotlinx.coroutines.yield() }
+        assertEquals(1, doneCount)
+        assertEquals(crucifixo, sessions.observeSession(sessionId).first()!!.exercises[0].exerciseId)
+        job.cancel()
+    }
+
+    @Test
+    fun swap_keepsWorkoutUntouched() = runBlocking {
+        val supino = exercises.create(
+            ExerciseDraft("Supino", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, null),
+        )
+        val crucifixo = exercises.create(
+            ExerciseDraft("Crucifixo", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.DUMBBELL, 2_000, null),
+        )
+        val workoutId = workouts.create("Push")
+        workouts.addExercises(workoutId, listOf(supino))
+        val sessionId = (sessions.start(workoutId) as StartResult.Started).id
+        val sessionExerciseId = sessions.observeSession(sessionId).first()!!.exercises[0].id
+
+        val vm = ExerciseListViewModel(exercises, sessions = sessions, pick = ExercisePick.Swap(sessionExerciseId))
+        val job = launch { vm.state.collect {} }
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+
+        var done = false
+        vm.pickSingle(crucifixo) { done = true }
+        withTimeout(5_000) { while (!done) kotlinx.coroutines.yield() }
+
+        assertEquals(listOf(supino), workouts.observeWorkout(workoutId).first()!!.items.map { it.exercise.id })
+        assertEquals(listOf(crucifixo), sessions.observeSession(sessionId).first()!!.exercises.map { it.exerciseId })
         job.cancel()
     }
 }

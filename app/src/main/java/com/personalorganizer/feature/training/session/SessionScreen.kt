@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -30,10 +31,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,7 +50,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -52,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -71,16 +80,21 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.data.settings.DEFAULT_BAR_GRAMS
+import com.personalorganizer.domain.workout.Equipment
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.SessionExercise
 import com.personalorganizer.domain.workout.SessionSet
 import com.personalorganizer.domain.workout.formatKg
 import com.personalorganizer.domain.workout.recordsOf
+import com.personalorganizer.domain.workout.suggestedLoadGrams
 import com.personalorganizer.ui.common.CONTENT_MAX_WIDTH
 import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.common.OrganizerIconButton
 import com.personalorganizer.ui.common.OrganizerOutlinedButton
 import com.personalorganizer.ui.common.rememberConfirmHaptic
+import com.personalorganizer.ui.common.rememberUndoAnnouncer
+import com.personalorganizer.ui.common.rememberUndoWindow
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.appendNumeric
@@ -89,17 +103,20 @@ import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /** Os toques da tela. */
 internal class SessionActions(
     val onBack: () -> Unit = {},
     val onFinish: () -> Unit = {},
     val onAddExercise: () -> Unit = {},
+    val onSwapExercise: (sessionExerciseId: Long) -> Unit = {},
     val onRetry: () -> Unit = {},
     val onOpen: (setId: Long) -> Unit = {},
     val onToggle: (setId: Long, checked: Boolean) -> Unit = { _, _ -> },
     val onRemove: (setId: Long) -> Unit = {},
     val onAddSet: (sessionExerciseId: Long) -> Unit = {},
+    val onAddWarmup: (sessionExerciseId: Long) -> Unit = {},
     val onConfirm: (setId: Long) -> Unit = {},
     val onDone: (setId: Long) -> Unit = {},
     val onLoadChange: (setId: Long, text: String) -> Unit = { _, _ -> },
@@ -108,8 +125,12 @@ internal class SessionActions(
     val onStepReps: (setId: Long, up: Boolean) -> Unit = { _, _ -> },
     val onCommit: (setId: Long) -> Unit = {},
     val onShowLoad: (sessionExerciseId: Long) -> Unit = {},
+    val onApplySuggestion: (sessionExerciseId: Long) -> Unit = {},
+    val onOpenNote: (exerciseId: Long) -> Unit = {},
+    val onOpenPlates: (sessionExerciseId: Long) -> Unit = {},
+    val onRemoveExercise: (sessionExerciseId: Long) -> Unit = {},
     val onFocusHandled: () -> Unit = {},
-    /** Verdadeiro quando um toque agora é o resto de um toque duplo em "Confirmar série". */
+    /** Verdadeiro quando um toque agora é o resto de um toque duplo em "Confirmar série" ou "Concluir edição". */
     val ignoresTap: () -> Boolean = { false },
 )
 
@@ -135,6 +156,7 @@ fun SessionScreen(
                 SessionViewModel(
                     sessionId = sessionId,
                     sessions = container.sessions,
+                    exercises = container.exercises,
                     runner = container.workoutRunner,
                     appScope = container.appScope,
                     elapsedRealtime = SystemClock::elapsedRealtime,
@@ -142,6 +164,9 @@ fun SessionScreen(
         },
     )
     val state by vm.state.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val undoAnnouncer = rememberUndoAnnouncer(snackbarHostState)
+    val undoWindow = rememberUndoWindow()
 
     KeepScreenOn(container)
     LaunchedEffect(state.closed) { if (state.closed) onBack() }
@@ -149,6 +174,12 @@ fun SessionScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { container.restTimer.ensureVisible() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.flush() }
     DisposableEffect(vm) { onDispose { vm.flush() } }
+
+    var hadPendingRemoval by remember { mutableStateOf(false) }
+    LaunchedEffect(state.hasPendingRemoval) {
+        if (hadPendingRemoval && !state.hasPendingRemoval) undoAnnouncer.dismiss()
+        hadPendingRemoval = state.hasPendingRemoval
+    }
 
     val haptic = rememberConfirmHaptic()
     val focusManager = LocalFocusManager.current
@@ -160,16 +191,39 @@ fun SessionScreen(
         }
     }
 
-    val actions = remember(vm, onBack, onFinished, onAddExercise) {
+    var noteExerciseId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var platesSessionExerciseId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val barGrams by remember(container) {
+        container.settings.settings.map { it.barGrams }.distinctUntilChanged()
+    }.collectAsState(initial = DEFAULT_BAR_GRAMS)
+
+    val actions = remember(vm, onBack, onFinished, onAddExercise, onSwapExercise, undoWindow) {
         SessionActions(
-            onBack = onBack,
-            onFinish = { onFinished(sessionId) },
-            onAddExercise = onAddExercise,
+            onBack = {
+                vm.flush()
+                onBack()
+            },
+            onFinish = {
+                vm.flush()
+                onFinished(sessionId)
+            },
+            onAddExercise = {
+                vm.flush()
+                onAddExercise()
+            },
+            onSwapExercise = { sessionExerciseId ->
+                vm.flush()
+                onSwapExercise(sessionExerciseId)
+            },
             onRetry = vm::retry,
             onOpen = vm::open,
             onToggle = vm::toggle,
-            onRemove = { vm.removeSet(it) },
-            onAddSet = { vm.addSet(it) },
+            onRemove = { setId ->
+                vm.removeSet(setId, undoWindow())
+                undoAnnouncer.announce(R.string.session_set_removed) { vm.undoRemoveSet() }
+            },
+            onAddSet = { vm.addSet(it, warmup = false) },
+            onAddWarmup = { vm.addSet(it, warmup = true) },
             onConfirm = vm::confirmOpen,
             onDone = { vm.done(it) },
             onLoadChange = { id, text -> vm.typeLoad(id, text) },
@@ -178,6 +232,10 @@ fun SessionScreen(
             onStepReps = vm::stepReps,
             onCommit = vm::commit,
             onShowLoad = { vm.showLoad(it) },
+            onApplySuggestion = vm::applySuggestedLoad,
+            onOpenNote = { noteExerciseId = it },
+            onOpenPlates = { platesSessionExerciseId = it },
+            onRemoveExercise = vm::removeExercise,
             onFocusHandled = { vm.focusHandled() },
             ignoresTap = vm::justConfirmed,
         )
@@ -188,9 +246,39 @@ fun SessionScreen(
         state = state,
         today = container.logicalDay.today(),
         elapsedMinutes = rememberElapsedMinutes(state.session?.startedAt, container.logicalDay::nowMillis),
+        snackbarHostState = snackbarHostState,
         actions = actions,
         timerBar = { RestTimerBar(timer = container.restTimer, sessionId = sessionId, imeVisible = imeVisible) },
     )
+
+    val noteExercise = noteExerciseId?.let { id ->
+        state.session?.exercises?.firstOrNull { it.exerciseId == id }
+    }
+    if (noteExercise != null) {
+        ExerciseNoteDialog(
+            initialNote = noteExercise.note.orEmpty(),
+            onDismiss = { noteExerciseId = null },
+            onSave = { text ->
+                noteExerciseId = null
+                vm.setNote(noteExercise.exerciseId, text)
+            },
+        )
+    }
+
+    val platesExercise = platesSessionExerciseId?.let { id ->
+        state.session?.exercises?.firstOrNull { it.id == id }
+    }
+    if (platesExercise != null) {
+        PlatesSheet(
+            exerciseName = platesExercise.name,
+            loadGrams = loadGramsForPlates(platesExercise, state),
+            barGrams = barGrams,
+            onBarGramsChange = { grams ->
+                container.appScope.launch { container.settings.setBarGrams(grams) }
+            },
+            onDismiss = { platesSessionExerciseId = null },
+        )
+    }
 }
 
 @Composable
@@ -198,18 +286,20 @@ internal fun SessionContent(
     state: SessionUiState,
     today: LocalDate,
     elapsedMinutes: Int,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     actions: SessionActions = SessionActions(),
     timerBar: @Composable () -> Unit = {},
 ) {
     val background = MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxSize().background(background), contentAlignment = Alignment.TopCenter) {
         Scaffold(
-            modifier = Modifier.widthIn(max = CONTENT_MAX_WIDTH).imePadding().cancelTaps(actions.ignoresTap),
+            modifier = Modifier.widthIn(max = CONTENT_MAX_WIDTH).imePadding(),
             containerColor = background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = { TopBar(state.session?.name.orEmpty(), elapsedMinutes, state.session != null, actions) },
             bottomBar = {
-                Column(Modifier.navigationBarsPadding()) {
+                Column(Modifier.navigationBarsPadding().cancelTaps(actions.ignoresTap)) {
                     if (state.saveFailed) SaveFailed(actions.onRetry)
                     RecordAnnouncer(state)
                     timerBar()
@@ -218,7 +308,15 @@ internal fun SessionContent(
         ) { innerPadding ->
             // Antes de o banco responder não há vazio para mostrar.
             if (state.session != null) {
-                Exercises(state, today, actions, Modifier.fillMaxSize().padding(innerPadding))
+                Exercises(
+                    state = state,
+                    today = today,
+                    actions = actions,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .cancelTaps(actions.ignoresTap),
+                )
             }
         }
     }
@@ -251,6 +349,7 @@ private fun Exercises(
     val listState = rememberLazyListState()
     val editor = remember { BringIntoViewRequester() }
     val openSetId = state.openSetId
+    var removeConfirmExerciseId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     // Só rola quando a série aberta está fora da tela.
     LaunchedEffect(openSetId) {
@@ -274,7 +373,20 @@ private fun Exercises(
             }
         }
         items(session.exercises, key = { it.id }) { exercise ->
-            ExerciseCard(exercise, state, today, actions, Modifier.bringIntoViewRequester(editor))
+            ExerciseCard(
+                exercise = exercise,
+                state = state,
+                today = today,
+                actions = actions,
+                onRequestRemove = {
+                    if (exercise.sets.any { it.confirmedAt != null }) {
+                        removeConfirmExerciseId = exercise.id
+                    } else {
+                        actions.onRemoveExercise(exercise.id)
+                    }
+                },
+                editorModifier = Modifier.bringIntoViewRequester(editor),
+            )
         }
         item(key = "footer") {
             Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -302,6 +414,35 @@ private fun Exercises(
             }
         }
     }
+
+    val targetRemoveId = removeConfirmExerciseId
+    if (targetRemoveId != null) {
+        val colors = MaterialTheme.organizerColors
+        AlertDialog(
+            onDismissRequest = { removeConfirmExerciseId = null },
+            title = { Text(stringResource(R.string.session_remove_exercise_title)) },
+            text = { Text(stringResource(R.string.session_remove_exercise_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        removeConfirmExerciseId = null
+                        actions.onRemoveExercise(targetRemoveId)
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.session_remove_exercise_confirm), color = colors.alert)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { removeConfirmExerciseId = null },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
 }
 
 /** "Série 2" é a segunda entre as de trabalho; o aquecimento tem a sua própria contagem. */
@@ -318,16 +459,19 @@ private fun spokenLabel(position: SetPosition): String = stringResource(
     position.number,
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExerciseCard(
     exercise: SessionExercise,
     state: SessionUiState,
     today: LocalDate,
     actions: SessionActions,
+    onRequestRemove: () -> Unit,
     editorModifier: Modifier,
 ) {
     val colors = MaterialTheme.organizerColors
     val records = remember(exercise) { recordsOf(exercise) }
+    var menuOpen by remember { mutableStateOf(false) }
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = colors.surface,
@@ -336,22 +480,117 @@ private fun ExerciseCard(
     ) {
         Column {
             Column(
-                modifier = Modifier.padding(start = Space.l, end = Space.l, top = Space.l, bottom = Space.s),
+                modifier = Modifier.padding(start = Space.l, end = Space.s, top = Space.s, bottom = Space.s),
                 verticalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
-                Text(
-                    text = exercise.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.ink,
-                    modifier = Modifier.semantics { heading() },
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = exercise.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.ink,
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                    )
+                    Box {
+                        OrganizerIconButton(
+                            icon = OrganizerIcons.More,
+                            contentDescription = stringResource(R.string.workout_item_menu_cd, exercise.name),
+                            onClick = { menuOpen = true },
+                            size = 56.dp,
+                        )
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.session_menu_swap)) },
+                                onClick = {
+                                    menuOpen = false
+                                    actions.onSwapExercise(exercise.id)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.session_menu_note)) },
+                                onClick = {
+                                    menuOpen = false
+                                    actions.onOpenNote(exercise.exerciseId)
+                                },
+                            )
+                            if (exercise.equipment == Equipment.BARBELL) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.session_menu_plates)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        actions.onOpenPlates(exercise.id)
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.session_menu_add_warmup)) },
+                                onClick = {
+                                    menuOpen = false
+                                    actions.onAddWarmup(exercise.id)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.session_menu_remove), color = colors.alert) },
+                                onClick = {
+                                    menuOpen = false
+                                    onRequestRemove()
+                                },
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = numericDigits(keepUnits(lastTimeText(exercise.lastTime, exercise.type, today))),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.soft,
+                    modifier = Modifier.padding(end = Space.m),
                 )
                 exercise.note?.takeIf { it.isNotBlank() }?.let {
-                    Text(text = it, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.ink,
+                        modifier = Modifier.padding(end = Space.m),
+                    )
+                }
+                suggestedLoadGrams(exercise)?.let { suggested ->
+                    val stacked = LocalDensity.current.fontScale >= 1.3f
+                    val suggestionText = @Composable { modifier: Modifier ->
+                        Text(
+                            text = numericDigits(
+                                stringResource(R.string.session_load_suggestion, formatKg(suggested)),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.ink,
+                            modifier = modifier,
+                        )
+                    }
+                    val applyButton = @Composable {
+                        TextButton(
+                            onClick = { actions.onApplySuggestion(exercise.id) },
+                            colors = ButtonDefaults.textButtonColors(contentColor = colors.action),
+                            modifier = Modifier.heightIn(min = 56.dp),
+                        ) {
+                            Text(stringResource(R.string.session_apply_suggestion))
+                        }
+                    }
+                    if (stacked) {
+                        Column(Modifier.fillMaxWidth().padding(end = Space.m)) {
+                            suggestionText(Modifier)
+                            applyButton()
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(end = Space.m),
+                            horizontalArrangement = Arrangement.spacedBy(Space.s),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            suggestionText(Modifier.weight(1f))
+                            applyButton()
+                        }
+                    }
                 }
             }
 
@@ -401,12 +640,26 @@ private fun ExerciseCard(
 
             TextButton(
                 onClick = { actions.onAddSet(exercise.id) },
-                modifier = Modifier.padding(horizontal = Space.s, vertical = Space.xs).heightIn(min = 48.dp),
+                modifier = Modifier.padding(horizontal = Space.s, vertical = Space.xs).heightIn(min = 56.dp),
             ) {
                 Text(stringResource(R.string.session_add_set))
             }
         }
     }
+}
+
+private fun loadGramsForPlates(exercise: SessionExercise, state: SessionUiState): Int? {
+    fun effectiveLoad(set: SessionSet): Int? {
+        val draft = state.drafts[set.id]?.load
+        return if (draft != null) {
+            if (draft.isBlank()) null else loadGramsOf(draft)?.toInt()
+        } else {
+            set.values.loadGrams
+        }
+    }
+    val openSet = state.openSetId?.let { id -> exercise.sets.firstOrNull { it.id == id } }
+    return openSet?.let(::effectiveLoad)
+        ?: exercise.sets.asReversed().firstNotNullOfOrNull(::effectiveLoad)
 }
 
 private fun editorValues(exercise: SessionExercise, set: SessionSet, state: SessionUiState): EditorValues {
@@ -423,7 +676,7 @@ private fun editorValues(exercise: SessionExercise, set: SessionSet, state: Sess
 }
 
 /** Algarismos em `numeric`: o zero da Atkinson é cortado. */
-private fun numericDigits(text: String): AnnotatedString = buildAnnotatedString {
+internal fun numericDigits(text: String): AnnotatedString = buildAnnotatedString {
     var start = 0
     for (match in Regex("""\d+(?:[,/]\d+)*""").findAll(text)) {
         append(text.substring(start, match.range.first))
@@ -467,7 +720,7 @@ private fun TopBar(name: String, elapsedMinutes: Int, loaded: Boolean, actions: 
             }
         }
         if (loaded) {
-            TextButton(onClick = actions.onFinish, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(onClick = actions.onFinish, modifier = Modifier.heightIn(min = 56.dp)) {
                 Text(stringResource(R.string.session_finish))
             }
         }
@@ -487,7 +740,7 @@ private fun SaveFailed(onRetry: () -> Unit) {
             color = MaterialTheme.organizerColors.alert,
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
         )
-        TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
+        TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 56.dp)) {
             Text(stringResource(R.string.session_retry))
         }
     }

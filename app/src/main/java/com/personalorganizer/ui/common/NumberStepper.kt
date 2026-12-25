@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
 import com.personalorganizer.ui.icons.OrganizerIcons
@@ -36,6 +37,7 @@ fun NumberStepper(
     canIncrease: Boolean,
     modifier: Modifier = Modifier,
     error: String? = null,
+    buttonSize: Dp = 48.dp,
 ) {
     val colors = MaterialTheme.organizerColors
     Column(
@@ -57,7 +59,7 @@ fun NumberStepper(
                 description = stringResource(R.string.stepper_decrease, label),
                 onClick = onDecrease,
                 enabled = canDecrease,
-                size = 48.dp,
+                size = buttonSize,
             )
             Box(
                 modifier = Modifier
@@ -82,7 +84,7 @@ fun NumberStepper(
                 description = stringResource(R.string.stepper_increase, label),
                 onClick = onIncrease,
                 enabled = canIncrease,
-                size = 48.dp,
+                size = buttonSize,
             )
         }
         if (error != null) {

@@ -433,6 +433,17 @@ class ExerciseRepositoryTest {
         assertNull(repo.get(id)!!.mediaValue)
     }
 
+    @Test
+    fun setNote_updatesAndClearsBlankNote() = runBlocking {
+        val id = repo.create(draft(name = "Supino"))
+
+        repo.setNote(id, "  Pegada média  ")
+        assertEquals("Pegada média", repo.get(id)!!.note)
+
+        repo.setNote(id, "   ")
+        assertNull(repo.get(id)!!.note)
+    }
+
     private fun mediaFile(name: String): File = media.exerciseFile(name).apply {
         parentFile!!.mkdirs()
         writeText("x")

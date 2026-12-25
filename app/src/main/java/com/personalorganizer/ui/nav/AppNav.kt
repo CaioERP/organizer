@@ -89,6 +89,7 @@ import com.personalorganizer.feature.training.builder.WorkoutBuilderScreen
 import com.personalorganizer.feature.training.builder.WorkoutTemplatesScreen
 import com.personalorganizer.feature.training.exercises.ExerciseEditorScreen
 import com.personalorganizer.feature.training.exercises.ExerciseListScreen
+import com.personalorganizer.feature.training.exercises.ExercisePick
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -526,7 +527,7 @@ fun AppNav(
                         screen<ExercisesRoute> {
                             ExerciseListScreen(
                                 container = container,
-                                pickForWorkoutId = null,
+                                pick = ExercisePick.Library,
                                 onBack = { navController.popBackStack() },
                                 onEdit = { id -> navController.navigate(ExerciseEditorRoute(id = id)) },
                                 onCreate = { name -> navController.navigate(ExerciseEditorRoute(prefillName = name)) },
@@ -536,7 +537,7 @@ fun AppNav(
                             val route = entry.toRoute<ExercisePickerRoute>()
                             ExerciseListScreen(
                                 container = container,
-                                pickForWorkoutId = route.workoutId,
+                                pick = ExercisePick.ForWorkout(route.workoutId),
                                 onBack = { navController.popBackStack() },
                                 onEdit = { id -> navController.navigate(ExerciseEditorRoute(id = id)) },
                                 onCreate = { name -> navController.navigate(ExerciseEditorRoute(prefillName = name)) },

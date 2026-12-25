@@ -25,6 +25,7 @@ import com.personalorganizer.feature.training.builder.WorkoutBuilderUiState
 import com.personalorganizer.feature.training.builder.WorkoutTemplatesContent
 import com.personalorganizer.feature.training.exercises.ExerciseListContent
 import com.personalorganizer.feature.training.exercises.ExerciseListUiState
+import com.personalorganizer.feature.training.exercises.ExercisePick
 import com.personalorganizer.ui.theme.OrganizerTheme
 import org.junit.Rule
 import org.junit.Test
@@ -109,7 +110,7 @@ class TrainingInsetsTest {
         "Adicionar exercícios",
         { composeRule.onNodeWithText("Adicionar").getUnclippedBoundsInRoot().bottom },
     ) {
-        List(ExerciseListUiState(loaded = true, isPicker = true, exercises = listOf(exercise)))
+        List(ExerciseListUiState(loaded = true, pick = ExercisePick.ForWorkout(1L), exercises = listOf(exercise)))
     }
 
     @Test

@@ -121,6 +121,14 @@ class ExerciseRepository(
         }
     }
 
+    suspend fun setNote(id: Long, note: String?) {
+        db.withTransaction {
+            val current = dao.get(id) ?: return@withTransaction
+            val cleaned = note?.trim()?.takeIf { it.isNotEmpty() }
+            if (current.note != cleaned) dao.update(current.copy(note = cleaned))
+        }
+    }
+
     /**
      * Grava ou, com os dois nulos, tira a mídia: um link em [value], ou o nome de um arquivo da pasta de mídia
      * dos exercícios. Só mexe no banco: o arquivo anterior sai pelo `replacing` de

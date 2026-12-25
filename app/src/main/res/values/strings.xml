@@ -761,6 +761,29 @@
     <string name="session_record_badge">Recorde</string>
     <string name="session_remove_set">Remover série</string>
     <string name="session_edit">Editar</string>
+    <string name="session_menu_swap">Trocar exercício</string>
+    <string name="session_menu_note">Anotação</string>
+    <string name="session_menu_plates">Anilhas</string>
+    <string name="session_menu_add_warmup">Adicionar aquecimento</string>
+    <string name="session_menu_remove">Tirar de hoje</string>
+    <string name="session_remove_exercise_title">Tirar exercício de hoje?</string>
+    <string name="session_remove_exercise_body">As séries confirmadas deste exercício serão apagadas.</string>
+    <string name="session_remove_exercise_confirm">Tirar</string>
+    <string name="session_load_suggestion">Você chegou ao topo da faixa. Subir para %1$s?</string>
+    <string name="session_apply_suggestion">Aplicar</string>
+    <string name="session_set_removed">Série removida</string>
+    <string name="session_note_title">Anotação</string>
+    <string name="session_note_save">Salvar</string>
+    <string name="plates_title">Anilhas</string>
+    <string name="plates_each_side">Cada lado: %1$s</string>
+    <string name="plates_only_bar">Só a barra</string>
+    <string name="plates_nearest">O mais próximo é %1$s</string>
+    <string name="plates_missing_load">Informe a carga da série para ver as anilhas</string>
+    <string name="plates_bar_label">Barra</string>
+    <string name="plates_close">Fechar</string>
+    <string name="exercises_swap_title">Trocar exercício</string>
+    <string name="exercises_swap_hint">Vale só para hoje</string>
+    <string name="exercises_swap_current">atual</string>
 
     <!-- Treino: medidas do corpo -->
     <string name="body_title">Medidas</string>

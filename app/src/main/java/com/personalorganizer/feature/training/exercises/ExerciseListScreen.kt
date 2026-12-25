@@ -1,6 +1,5 @@
 package com.personalorganizer.feature.training.exercises
 
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -30,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -60,28 +61,36 @@ import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.organizerColors
 
-/** [pickForWorkoutId] nulo = biblioteca; preenchido = escolher vários e adicionar ao treino. */
+/** [onCreate] nulo esconde "Criar" (app bloqueado). */
 @Composable
 fun ExerciseListScreen(
     container: AppContainer,
-    pickForWorkoutId: Long?,
+    pick: ExercisePick,
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
-    onCreate: (name: String?) -> Unit,
+    onCreate: ((String?) -> Unit)?,
 ) {
+    val vmKey = when (pick) {
+        ExercisePick.Library -> "exercise_list_library"
+        is ExercisePick.ForWorkout -> "exercise_list_workout_${pick.workoutId}"
+        is ExercisePick.ForSession -> "exercise_list_session_${pick.sessionId}"
+        is ExercisePick.Swap -> "exercise_list_swap_${pick.sessionExerciseId}"
+    }
     val vm: ExerciseListViewModel = viewModel(
-        key = "exercise_list_${pickForWorkoutId ?: "library"}",
+        key = vmKey,
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
                 ExerciseListViewModel(
                     exercises = container.exercises,
                     workouts = container.workouts,
-                    pickForWorkoutId = pickForWorkoutId,
+                    sessions = container.sessions,
+                    pick = pick,
                 ) as T
         },
     )
     val state by vm.state.collectAsState()
+    LaunchedEffect(state.closed) { if (state.closed) onBack() }
 
     ExerciseListContent(
         state = state,
@@ -91,6 +100,7 @@ fun ExerciseListScreen(
         onToggleHiddenExpanded = vm::toggleHiddenExpanded,
         onShowAgain = vm::showAgain,
         onToggleSelection = vm::toggleSelection,
+        onPickSingle = { vm.pickSingle(it, onBack) },
         onEdit = onEdit,
         onCreate = onCreate,
         onAddSelected = { vm.addSelected(onBack) },
@@ -106,8 +116,9 @@ fun ExerciseListContent(
     onToggleHiddenExpanded: () -> Unit,
     onShowAgain: (Long) -> Unit,
     onToggleSelection: (Long) -> Unit,
+    onPickSingle: (Long) -> Unit = {},
     onEdit: (Long) -> Unit,
-    onCreate: (name: String?) -> Unit,
+    onCreate: ((String?) -> Unit)?,
     onAddSelected: () -> Unit,
 ) {
     val colors = MaterialTheme.organizerColors
@@ -146,7 +157,7 @@ fun ExerciseListContent(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding()
-                // Na biblioteca não há barra inferior para guardar o recuo de navegação.
+                // Na biblioteca e na troca não há barra inferior para guardar o recuo de navegação.
                 .then(if (state.isPicker) Modifier else Modifier.navigationBarsPadding())
                 .padding(innerPadding),
         ) {
@@ -164,14 +175,29 @@ fun ExerciseListContent(
                 )
                 ScreenTitle(
                     text = stringResource(
-                        if (state.isPicker) R.string.exercises_picker_title else R.string.exercises_title,
+                        when {
+                            state.isSwap -> R.string.exercises_swap_title
+                            state.isPicker -> R.string.exercises_picker_title
+                            else -> R.string.exercises_title
+                        },
                     ),
                     modifier = Modifier.weight(1f),
                 )
-                OrganizerIconButton(
-                    icon = OrganizerIcons.Add,
-                    contentDescription = stringResource(R.string.exercise_new_title),
-                    onClick = { onCreate(null) },
+                if (onCreate != null) {
+                    OrganizerIconButton(
+                        icon = OrganizerIcons.Add,
+                        contentDescription = stringResource(R.string.exercise_new_title),
+                        onClick = { onCreate(null) },
+                    )
+                }
+            }
+
+            if (state.isSwap) {
+                Text(
+                    text = stringResource(R.string.exercises_swap_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.soft,
+                    modifier = Modifier.padding(start = Space.screen, end = Space.screen, bottom = Space.s),
                 )
             }
 
@@ -208,18 +234,20 @@ fun ExerciseListContent(
 
             if (!state.loaded) {
                 Box(modifier = Modifier.fillMaxSize())
-            } else if (state.exercises.isEmpty() && (state.isPicker || state.hiddenReady.isEmpty())) {
+            } else if (state.exercises.isEmpty() && (state.pick != ExercisePick.Library || state.hiddenReady.isEmpty())) {
                 val trimmed = state.query.trim()
                 if (trimmed.isNotEmpty()) {
                     EmptyState(
                         icon = OrganizerIcons.Search,
                         message = stringResource(R.string.exercises_search_empty),
-                        action = {
-                            OrganizerOutlinedButton(
-                                onClick = { onCreate(trimmed) },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
-                                Text(stringResource(R.string.exercises_create_named, trimmed))
+                        action = onCreate?.let { create ->
+                            {
+                                OrganizerOutlinedButton(
+                                    onClick = { create(trimmed) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(stringResource(R.string.exercises_create_named, trimmed))
+                                }
                             }
                         },
                     )
@@ -245,12 +273,14 @@ fun ExerciseListContent(
                             EmptyState(
                                 icon = OrganizerIcons.Search,
                                 message = stringResource(R.string.exercises_search_empty),
-                                action = {
-                                    OrganizerOutlinedButton(
-                                        onClick = { onCreate(trimmed) },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) {
-                                        Text(stringResource(R.string.exercises_create_named, trimmed))
+                                action = onCreate?.let { create ->
+                                    {
+                                        OrganizerOutlinedButton(
+                                            onClick = { create(trimmed) },
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
+                                            Text(stringResource(R.string.exercises_create_named, trimmed))
+                                        }
                                     }
                                 },
                             )
@@ -282,12 +312,19 @@ fun ExerciseListContent(
                                 )
                             }
                             items(itemsInGroup, key = { "exercise_${it.id}" }) { exercise ->
+                                val isCurrent = state.isSwap && exercise.id == state.currentExerciseId
                                 ExerciseRow(
                                     exercise = exercise,
                                     isPicker = state.isPicker,
                                     selected = exercise.id in state.selectedIds,
+                                    enabled = !isCurrent && !state.saving,
+                                    isCurrent = isCurrent,
                                     onClick = {
-                                        if (state.isPicker) onToggleSelection(exercise.id) else onEdit(exercise.id)
+                                        when {
+                                            state.isSwap -> onPickSingle(exercise.id)
+                                            state.isPicker -> onToggleSelection(exercise.id)
+                                            else -> onEdit(exercise.id)
+                                        }
                                     },
                                 )
                                 HorizontalDivider(color = colors.line)
@@ -295,7 +332,7 @@ fun ExerciseListContent(
                         }
                     }
 
-                    if (!state.isPicker && state.hiddenReady.isNotEmpty()) {
+                    if (state.pick == ExercisePick.Library && state.hiddenReady.isNotEmpty()) {
                         item(key = "hidden_header") {
                             Row(
                                 modifier = Modifier
@@ -364,17 +401,27 @@ private fun ExerciseRow(
     exercise: Exercise,
     isPicker: Boolean,
     selected: Boolean,
+    enabled: Boolean,
+    isCurrent: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.organizerColors
     val interactionModifier = if (isPicker) {
         Modifier.toggleable(
             value = selected,
+            enabled = enabled,
             role = Role.Checkbox,
             onValueChange = { onClick() },
         )
     } else {
-        Modifier.clickable(onClick = onClick)
+        Modifier.clickable(enabled = enabled, onClick = onClick)
+    }
+    val supporting = buildString {
+        append(exerciseSupporting(exercise))
+        if (isCurrent) {
+            append(", ")
+            append(stringResource(R.string.exercises_swap_current))
+        }
     }
     Row(
         modifier = Modifier
@@ -389,10 +436,10 @@ private fun ExerciseRow(
             Text(
                 text = exercise.name,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                color = colors.ink,
+                color = if (isCurrent) colors.soft else colors.ink,
             )
             Text(
-                text = exerciseSupporting(exercise),
+                text = supporting,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.soft,
             )

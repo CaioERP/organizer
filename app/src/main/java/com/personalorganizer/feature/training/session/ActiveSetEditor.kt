@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
 import com.personalorganizer.domain.workout.RecordKind
+import com.personalorganizer.ui.common.OrganizerIconButton
 import com.personalorganizer.ui.common.StepButton
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.OrganizerTextStyles
@@ -91,13 +92,26 @@ internal fun ActiveSetEditor(
             .padding(horizontal = Space.s, vertical = Space.m),
         verticalArrangement = Arrangement.spacedBy(Space.s),
     ) {
-        FlowRow(
-            modifier = Modifier.padding(horizontal = Space.s),
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = Space.s),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s),
-            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-            if (record != null) RecordBadge()
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                if (record != null) RecordBadge()
+            }
+            OrganizerIconButton(
+                icon = OrganizerIcons.Delete,
+                contentDescription = stringResource(R.string.session_remove_set),
+                onClick = { actions.onRemove(setId) },
+                size = 56.dp,
+                tint = colors.soft,
+            )
         }
 
         if (values.load != null) {

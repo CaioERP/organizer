@@ -3,6 +3,7 @@ package com.personalorganizer.feature.training.session
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.workout.WorkoutRunner
+import com.personalorganizer.data.repo.ExerciseRepository
 import com.personalorganizer.data.repo.SessionRepository
 import com.personalorganizer.domain.workout.ConfirmResult
 import com.personalorganizer.domain.workout.MissingValue
@@ -15,20 +16,25 @@ import com.personalorganizer.domain.workout.formatKg
 import com.personalorganizer.domain.workout.missingValue
 import com.personalorganizer.domain.workout.nextSetId
 import com.personalorganizer.domain.workout.recordsOf
+import com.personalorganizer.ui.common.PendingActionQueue
+import com.personalorganizer.ui.common.UNDO_WINDOW_MS
 import java.math.RoundingMode
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Um toque antes disto depois de "Confirmar série" é o mesmo toque, não um sobre a série seguinte. */
+/** Um toque antes disto depois de "Confirmar série" ou "Concluir edição" é o mesmo toque, não um sobre a série seguinte. */
 internal const val DOUBLE_TAP_MS = 500L
 
 private const val MAX_LOAD_GRAMS = 1_000_000
@@ -36,10 +42,15 @@ private const val MAX_REPS = 999
 internal const val LOAD_LENGTH = 7
 internal const val REPS_LENGTH = 3
 
-private enum class WriteKind { VALUES, CONFIRMATION, REMOVAL, ADDITION }
+private enum class WriteKind { VALUES, CONFIRMATION, REMOVAL, ADDITION, SUGGESTION, NOTE, EXERCISE_REMOVAL }
 
-/** O que um toque grava. [target] é a série; em [WriteKind.ADDITION], o exercício. */
+private val SET_KINDS = setOf(WriteKind.VALUES, WriteKind.CONFIRMATION, WriteKind.REMOVAL)
+private val EXERCISE_KINDS = setOf(WriteKind.ADDITION, WriteKind.SUGGESTION, WriteKind.EXERCISE_REMOVAL)
+
+/** O que um toque grava. [target] é a série, o exercício da sessão, ou o exercício da biblioteca em [WriteKind.NOTE]. */
 private data class WriteKey(val target: Long, val kind: WriteKind)
+
+private data class FailedWrite(val relatedSetIds: Set<Long>, val action: suspend () -> Unit)
 
 /** O que foi digitado e ainda não está no banco; null no campo que não foi mexido. */
 data class SetDraft(val load: String? = null, val reps: String? = null)
@@ -67,6 +78,7 @@ data class SessionUiState(
     /** Uma série acabou de ser confirmada: háptico e teclado fechado, uma vez. */
     val confirmed: Boolean = false,
     val record: RecordNotice? = null,
+    val hasPendingRemoval: Boolean = false,
 ) {
     /** A série aberta: a escolhida ou a próxima pendente. Null com tudo confirmado. */
     val openSetId: Long?
@@ -87,17 +99,36 @@ internal fun WorkoutSession.find(setId: Long): Pair<SessionExercise, SessionSet>
 class SessionViewModel(
     private val sessionId: Long,
     private val sessions: SessionRepository,
+    private val exercises: ExerciseRepository,
     private val runner: WorkoutRunner,
     private val appScope: CoroutineScope,
     private val elapsedRealtime: () -> Long,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(SessionUiState())
-    val state: StateFlow<SessionUiState> = mutableState.asStateFlow()
+    private val pendingRemovals = PendingActionQueue(appScope)
+    private val removalExerciseByKey = ConcurrentHashMap<String, Long>()
+
+    val state: StateFlow<SessionUiState> = combine(mutableState, pendingRemovals.hidden) { ui, hidden ->
+        val filtered = if (hidden.isEmpty() || ui.session == null) {
+            ui.session
+        } else {
+            ui.session.copy(
+                exercises = ui.session.exercises.map { ex ->
+                    ex.copy(sets = ex.sets.filterNot { setKey(it.id) in hidden })
+                },
+            )
+        }
+        ui.copy(session = filtered, hasPendingRemoval = hidden.isNotEmpty())
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = SessionUiState(),
+    )
 
     private val writes = Mutex()
 
     /** Gravações que falharam, na ordem, a última de cada chave; só mexidas dentro de [writes]. */
-    private val failed = LinkedHashMap<WriteKey, suspend () -> Unit>()
+    private val failed = LinkedHashMap<WriteKey, FailedWrite>()
 
     @Volatile
     private var lastConfirmAt: Long? = null
@@ -126,9 +157,10 @@ class SessionViewModel(
     /** A caixa de seleção da linha: só a da série aberta passa para a próxima. */
     fun toggle(setId: Long, checked: Boolean) {
         if (checked) {
-            confirm(setId, moveOn = setId == mutableState.value.openSetId)
+            confirm(setId, moveOn = setId == state.value.openSetId)
         } else {
-            write(WriteKey(setId, WriteKind.CONFIRMATION)) {
+            val exerciseId = exerciseIdOf(setId)
+            write(WriteKey(setId, WriteKind.CONFIRMATION), flushExerciseId = exerciseId) {
                 runner.unconfirm(setId)
                 reload()
             }
@@ -136,14 +168,24 @@ class SessionViewModel(
     }
 
     fun open(setId: Long) {
-        val previous = mutableState.value.openSetId
+        val previous = state.value.openSetId
         mutableState.update { it.copy(chosenSetId = setId, error = null, focus = null) }
         if (previous != null && previous != setId) commit(previous)
     }
 
     /** "Concluir edição" numa série já confirmada. */
-    fun done(setId: Long) = write(WriteKey(setId, WriteKind.VALUES)) {
-        if (save(setId)) mutableState.update { it.copy(chosenSetId = it.chosenSetId.takeIf { id -> id != setId }) }
+    fun done(setId: Long) {
+        if (justConfirmed()) return
+        lastConfirmAt = elapsedRealtime()
+        val exerciseId = exerciseIdOf(setId)
+        write(WriteKey(setId, WriteKind.VALUES), flushExerciseId = exerciseId) {
+            if (save(setId)) {
+                lastConfirmAt = elapsedRealtime()
+                mutableState.update { it.copy(chosenSetId = it.chosenSetId.takeIf { id -> id != setId }) }
+            } else {
+                lastConfirmAt = null
+            }
+        }
     }
 
     fun typeLoad(setId: Long, text: String) = type(setId) {
@@ -155,7 +197,7 @@ class SessionViewModel(
     }
 
     fun stepLoad(setId: Long, up: Boolean) {
-        val (exercise, set) = mutableState.value.session?.find(setId) ?: return
+        val (exercise, set) = state.value.session?.find(setId) ?: return
         val typed = mutableState.value.drafts[setId]?.load
         val current = if (typed != null) loadGramsOf(typed) else set.values.loadGrams?.toLong()
         if (current == null && !up) return
@@ -166,7 +208,7 @@ class SessionViewModel(
     }
 
     fun stepReps(setId: Long, up: Boolean) {
-        val (_, set) = mutableState.value.session?.find(setId) ?: return
+        val (_, set) = state.value.session?.find(setId) ?: return
         val typed = mutableState.value.drafts[setId]?.reps
         val current = if (typed != null) typed.toIntOrNull() else set.values.reps
         if (current == null && !up) return
@@ -177,21 +219,85 @@ class SessionViewModel(
 
     /** Grava o que foi digitado na série (saída do campo). */
     fun commit(setId: Long) {
-        if (setId in mutableState.value.drafts) write(WriteKey(setId, WriteKind.VALUES)) { save(setId) }
+        val key = setKey(setId)
+        if (key in pendingRemovals.hidden.value) return
+        if (setId in mutableState.value.drafts) {
+            val exerciseId = exerciseIdOf(setId)
+            write(WriteKey(setId, WriteKind.VALUES), flushExerciseId = exerciseId) { save(setId) }
+        }
     }
 
-    /** A tela saiu de vista. */
-    fun flush() = mutableState.value.drafts.keys.forEach(::commit)
-
-    fun removeSet(setId: Long) = write(WriteKey(setId, WriteKind.REMOVAL)) {
-        sessions.removeSet(setId)
-        reload()
-        mutableState.update { it.copy(drafts = it.drafts - setId) }
+    /** A tela saiu de vista, parou ou vai finalizar. */
+    fun flush() {
+        val hidden = pendingRemovals.hidden.value
+        mutableState.value.drafts.keys.filterNot { setKey(it) in hidden }.forEach(::commit)
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            pendingRemovals.flush()
+        }
     }
 
-    fun addSet(sessionExerciseId: Long) = write(WriteKey(sessionExerciseId, WriteKind.ADDITION)) {
-        sessions.addSet(sessionExerciseId, warmup = false)
-        reload()
+    fun removeSet(setId: Long, windowMs: Long = UNDO_WINDOW_MS) {
+        val exerciseId = exerciseIdOf(setId) ?: return
+        val key = setKey(setId)
+        removalExerciseByKey[key] = exerciseId
+        pendingRemovals.submit(key, windowMs) {
+            removalExerciseByKey.remove(key)
+            writes.withLock {
+                attempt(WriteKey(setId, WriteKind.REMOVAL)) {
+                    sessions.removeSet(setId)
+                    reload()
+                    mutableState.update { it.copy(drafts = it.drafts - setId) }
+                }
+            }
+        }
+    }
+
+    fun undoRemoveSet(): Boolean = pendingRemovals.undo()
+
+    fun addSet(sessionExerciseId: Long, warmup: Boolean = false) {
+        flushDraftsFor(sessionExerciseId)
+        write(WriteKey(sessionExerciseId, WriteKind.ADDITION), flushExerciseId = sessionExerciseId) {
+            sessions.addSet(sessionExerciseId, warmup = warmup)
+            reload()
+        }
+    }
+
+    fun applySuggestedLoad(sessionExerciseId: Long) {
+        flushDraftsFor(sessionExerciseId)
+        write(WriteKey(sessionExerciseId, WriteKind.SUGGESTION), flushExerciseId = sessionExerciseId) {
+            sessions.applySuggestedLoad(sessionExerciseId)
+            reload()
+        }
+    }
+
+    fun setNote(exerciseId: Long, note: String?) {
+        val sessionExerciseId = state.value.session?.exercises?.firstOrNull { it.exerciseId == exerciseId }?.id
+        write(WriteKey(exerciseId, WriteKind.NOTE), flushExerciseId = sessionExerciseId) {
+            exercises.setNote(exerciseId, note)
+            reload()
+        }
+    }
+
+    fun removeExercise(sessionExerciseId: Long) {
+        val setIds = state.value.session?.exercises
+            ?.firstOrNull { it.id == sessionExerciseId }
+            ?.sets?.map { it.id }.orEmpty().toSet()
+        write(
+            key = WriteKey(sessionExerciseId, WriteKind.EXERCISE_REMOVAL),
+            flushExerciseId = sessionExerciseId,
+            relatedSetIds = setIds,
+        ) {
+            sessions.removeExercise(sessionExerciseId)
+            reload()
+            mutableState.update { ui ->
+                ui.copy(
+                    drafts = ui.drafts - setIds,
+                    error = ui.error?.takeIf { it.setId !in setIds },
+                    focus = ui.focus?.takeIf { it.setId !in setIds },
+                    addedLoad = ui.addedLoad - sessionExerciseId,
+                )
+            }
+        }
     }
 
     fun showLoad(sessionExerciseId: Long) =
@@ -203,7 +309,7 @@ class SessionViewModel(
                 val pending = failed.map { it.key to it.value }
                 failed.clear()
                 mutableState.update { it.copy(saveFailed = false) }
-                pending.forEach { (key, action) -> attempt(key, action) }
+                pending.forEach { (key, item) -> attempt(key, item.relatedSetIds, item.action) }
             }
         }
     }
@@ -212,35 +318,38 @@ class SessionViewModel(
 
     fun confirmHandled() = mutableState.update { it.copy(confirmed = false) }
 
-    private fun confirm(setId: Long, moveOn: Boolean) = write(WriteKey(setId, WriteKind.CONFIRMATION)) {
-        val open = mutableState.value.openSetId
-        if (!save(setId)) {
-            lastConfirmAt = null
-            mutableState.update { it.copy(chosenSetId = setId, focus = it.error) }
-            return@write
-        }
-        when (val result = runner.confirm(setId)) {
-            is ConfirmResult.Missing -> {
+    private fun confirm(setId: Long, moveOn: Boolean) {
+        val exerciseId = exerciseIdOf(setId)
+        write(WriteKey(setId, WriteKind.CONFIRMATION), flushExerciseId = exerciseId) {
+            val open = state.value.openSetId
+            if (!save(setId)) {
                 lastConfirmAt = null
-                val error = FieldError(setId, result.what.errorKind)
-                mutableState.update { it.copy(chosenSetId = setId, error = error, focus = error) }
+                mutableState.update { it.copy(chosenSetId = setId, focus = it.error) }
+                return@write
             }
-            is ConfirmResult.Confirmed -> {
-                val record = reload()?.exercises?.firstNotNullOfOrNull { recordsOf(it)[setId] }
-                // O prazo do toque duplo conta de quando a próxima série aparece. Marcar a caixa de outra série
-                // não move nada, então não abre prazo.
-                if (moveOn) lastConfirmAt = elapsedRealtime()
-                mutableState.update {
-                    it.copy(
-                        chosenSetId = if (moveOn) result.nextSetId else open,
-                        error = null,
-                        focus = null,
-                        confirmed = true,
-                        record = record?.let { kind -> RecordNotice(setId, kind) },
-                    )
+            when (val result = runner.confirm(setId)) {
+                is ConfirmResult.Missing -> {
+                    lastConfirmAt = null
+                    val error = FieldError(setId, result.what.errorKind)
+                    mutableState.update { it.copy(chosenSetId = setId, error = error, focus = error) }
                 }
+                is ConfirmResult.Confirmed -> {
+                    val record = reload()?.exercises?.firstNotNullOfOrNull { recordsOf(it)[setId] }
+                    // O prazo do toque duplo conta de quando a próxima série aparece. Marcar a caixa de outra série
+                    // não move nada, então não abre prazo.
+                    if (moveOn) lastConfirmAt = elapsedRealtime()
+                    mutableState.update {
+                        it.copy(
+                            chosenSetId = if (moveOn) result.nextSetId else open,
+                            error = null,
+                            focus = null,
+                            confirmed = true,
+                            record = record?.let { kind -> RecordNotice(setId, kind) },
+                        )
+                    }
+                }
+                ConfirmResult.Unchanged -> Unit
             }
-            ConfirmResult.Unchanged -> Unit
         }
     }
 
@@ -273,7 +382,7 @@ class SessionViewModel(
         }
         // Se digitaram mais enquanto gravava, o rascunho novo fica.
         mutableState.update { if (it.drafts[setId] == draft) it.copy(drafts = it.drafts - setId) else it }
-        settle(WriteKey(setId, WriteKind.VALUES))
+        settle(WriteKey(setId, WriteKind.VALUES), emptySet())
         return true
     }
 
@@ -293,34 +402,72 @@ class SessionViewModel(
     private suspend fun reload(): WorkoutSession? =
         sessions.observeSession(sessionId).first().also(::show)
 
-    private fun write(key: WriteKey, action: suspend () -> Unit) {
-        appScope.launch(start = CoroutineStart.UNDISPATCHED) { writes.withLock { attempt(key, action) } }
+    private fun flushDraftsFor(sessionExerciseId: Long) {
+        val setIds = state.value.session?.exercises
+            ?.firstOrNull { it.id == sessionExerciseId }
+            ?.sets?.map { it.id }.orEmpty().toSet()
+        setIds.filter { it in mutableState.value.drafts }.forEach(::commit)
     }
 
-    private suspend fun attempt(key: WriteKey, action: suspend () -> Unit) {
+    private fun exerciseIdOf(setId: Long): Long? = state.value.session?.find(setId)?.first?.id
+
+    private fun hasPendingRemovalFor(exerciseId: Long): Boolean =
+        pendingRemovals.hidden.value.any { removalExerciseByKey[it] == exerciseId }
+
+    private fun setKey(setId: Long): String = "session_set_$setId"
+
+    private fun write(
+        key: WriteKey,
+        flushExerciseId: Long? = null,
+        relatedSetIds: Set<Long> = emptySet(),
+        action: suspend () -> Unit,
+    ) {
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            if (flushExerciseId != null && hasPendingRemovalFor(flushExerciseId)) {
+                pendingRemovals.flush()
+            }
+            writes.withLock { attempt(key, relatedSetIds, action) }
+        }
+    }
+
+    private suspend fun attempt(
+        key: WriteKey,
+        relatedSetIds: Set<Long> = emptySet(),
+        action: suspend () -> Unit,
+    ) {
         try {
             action()
-            settle(key)
+            settle(key, relatedSetIds)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
             lastConfirmAt = null
-            failed.remove(key)
-            failed[key] = action
+            dropSuperseded(key, relatedSetIds)
+            failed[key] = FailedWrite(relatedSetIds, action)
             mutableState.update { it.copy(saveFailed = true) }
         }
     }
 
     /** O que [key] grava acabou de dar certo: uma falha que ele supera não pode mais ser repetida. */
-    private fun settle(key: WriteKey) {
+    private fun settle(key: WriteKey, relatedSetIds: Set<Long>) {
+        dropSuperseded(key, relatedSetIds)
+        if (failed.isEmpty()) mutableState.update { it.copy(saveFailed = false) }
+    }
+
+    private fun dropSuperseded(key: WriteKey, relatedSetIds: Set<Long>) {
         failed.remove(key)
         when (key.kind) {
             // Mexer na série depois de uma remoção que falhou é querer a série.
             WriteKind.VALUES, WriteKind.CONFIRMATION -> failed.remove(key.copy(kind = WriteKind.REMOVAL))
-            WriteKind.REMOVAL -> failed.keys.removeAll { it.target == key.target && it.kind != WriteKind.ADDITION }
-            WriteKind.ADDITION -> Unit
+            WriteKind.REMOVAL -> failed.keys.removeAll {
+                it.target == key.target && (it.kind == WriteKind.VALUES || it.kind == WriteKind.CONFIRMATION)
+            }
+            WriteKind.ADDITION, WriteKind.SUGGESTION, WriteKind.NOTE -> Unit
+            WriteKind.EXERCISE_REMOVAL -> failed.keys.removeAll {
+                (it.target == key.target && it.kind in EXERCISE_KINDS) ||
+                    (it.target in relatedSetIds && it.kind in SET_KINDS)
+            }
         }
-        if (failed.isEmpty()) mutableState.update { it.copy(saveFailed = false) }
     }
 }
 
@@ -332,7 +479,7 @@ private val MissingValue.errorKind: FieldErrorKind
     }
 
 /** "42,5" ou "42.5" → 42500; null se não é um número. */
-private fun loadGramsOf(text: String): Long? {
+internal fun loadGramsOf(text: String): Long? {
     val number = text.trim().replace(',', '.').removeSuffix(".")
     val complete = if (number.startsWith(".")) "0$number" else number
     return complete.toBigDecimalOrNull()?.movePointRight(3)?.setScale(0, RoundingMode.HALF_UP)?.toLong()

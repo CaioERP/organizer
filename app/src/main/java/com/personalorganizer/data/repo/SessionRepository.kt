@@ -11,6 +11,7 @@ import com.personalorganizer.domain.workout.ConfirmResult
 import com.personalorganizer.domain.workout.ExerciseBest
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.LastTime
+import com.personalorganizer.domain.workout.MuscleGroup
 import com.personalorganizer.domain.workout.SessionExercise
 import com.personalorganizer.domain.workout.SessionSet
 import com.personalorganizer.domain.workout.SetValues
@@ -36,6 +37,9 @@ private const val MAX_STOPWATCH_SECONDS = 24L * 60 * 60
 
 /** Uma série de um treino em andamento, como o timer precisa dela. */
 data class OpenSetState(val sessionId: Long, val values: SetValues, val targetSeconds: Int?, val confirmed: Boolean)
+
+/** Dados do exercício no treino em andamento para a lista de troca. */
+data class SessionExerciseSwapInfo(val sessionId: Long, val exerciseId: Long, val muscle: MuscleGroup)
 
 /**
  * O treino em andamento. Cada toque é gravado na hora e em ordem; depois de encerrado, nada aqui o altera.
@@ -63,6 +67,12 @@ class SessionRepository(
         openSet(setId)?.let { (set, exercise, session) ->
             OpenSetState(session.id, set.values(), exercise.targetSeconds, set.confirmedAt != null)
         }
+    }
+
+    suspend fun swapInfo(sessionExerciseId: Long): SessionExerciseSwapInfo? = write {
+        val exercise = dao.getExercise(sessionExerciseId) ?: return@write null
+        openSession(exercise.sessionId) ?: return@write null
+        SessionExerciseSwapInfo(exercise.sessionId, exercise.exerciseId, exercise.muscle)
     }
 
     /** [workoutId] nulo começa um treino avulso, vazio. */

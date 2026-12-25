@@ -23,6 +23,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -34,14 +35,19 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import com.personalorganizer.core.workout.TimerState
+import com.personalorganizer.data.repo.ExerciseDraft
 import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.domain.workout.Equipment
 import com.personalorganizer.domain.workout.ExerciseType
+import com.personalorganizer.domain.workout.MuscleGroup
 import com.personalorganizer.domain.workout.RecordKind
 import com.personalorganizer.domain.workout.SetValues
 import com.personalorganizer.domain.workout.StartResult
@@ -150,7 +156,11 @@ class SessionScreenTest {
         val action = node.config[SemanticsActions.CustomActions].single { it.label == "Remover série" }
         composeRule.runOnIdle { action.action() }
 
-        composeRule.waitUntilIdle { saved(id).size == 2 }
+        composeRule.waitForText("Desfazer")
+        row("Série 3, sem carga, 8 repetições, não confirmada").assertDoesNotExist()
+        visible = false
+        composeRule.waitForIdle()
+        composeRule.waitUntilIdle(1_000) { saved(id).size == 2 }
     }
 
     @Test
@@ -499,6 +509,251 @@ class SessionScreenTest {
         composeRule.onNode(hasContentDescription("Série 2") and isToggleable())
             .assertWidthIsAtLeast(56.dp)
             .assertHeightIsAtLeast(56.dp)
+    }
+
+    @Test
+    fun remove_withConfirmed_asksFirst() {
+        val id = prefilled()
+        show(id)
+        tapConfirm()
+        composeRule.waitForText("Série 2 de 3")
+        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
+
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Mais opções para Supino"))
+        composeRule.onNodeWithContentDescription("Mais opções para Supino").performClick()
+        composeRule.waitForText("Tirar de hoje")
+        composeRule.onNodeWithText("Tirar de hoje").performClick()
+
+        composeRule.onNodeWithText("As séries confirmadas deste exercício serão apagadas.").assertIsDisplayed()
+        composeRule.onNodeWithText("Tirar").performClick()
+
+        composeRule.waitUntilIdle { runBlocking { fixture.session(id).exercises.isEmpty() } }
+    }
+
+    @Test
+    fun remove_withoutConfirmed_removesImmediately() {
+        val id = empty()
+        show(id)
+
+        composeRule.onNodeWithContentDescription("Mais opções para Supino").performClick()
+        composeRule.onNodeWithText("Tirar de hoje").performClick()
+
+        composeRule.onNodeWithText("As séries confirmadas deste exercício serão apagadas.").assertDoesNotExist()
+        composeRule.waitUntilIdle { runBlocking { fixture.session(id).exercises.isEmpty() } }
+    }
+
+    @Test
+    fun plates_onlyForBarbell() {
+        val id = runBlocking {
+            val barbell = fixture.own("Supino barra")
+            val dumbbell = fixture.container.exercises.create(
+                ExerciseDraft("Supino halter", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.DUMBBELL, 2_000, null),
+            )
+            fixture.start(barbell, dumbbell)
+        }
+        show(id, waitFor = "Supino barra")
+
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Mais opções para Supino halter"))
+        composeRule.onNodeWithContentDescription("Mais opções para Supino halter").performClick()
+        composeRule.onNodeWithText("Anilhas").assertDoesNotExist()
+        composeRule.onNodeWithText("Anotação").performClick()
+        composeRule.onNodeWithText("Cancelar").performClick()
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Mais opções para Supino barra"))
+        composeRule.onNodeWithContentDescription("Mais opções para Supino barra").performClick()
+        composeRule.onNodeWithText("Anilhas").assertIsDisplayed()
+    }
+
+    @Test
+    fun plates_emptyLoad_usesLastSetWithLoad() {
+        val id = prefilled()
+        runBlocking {
+            fixture.container.sessions.updateValues(saved(id)[1].id, SetValues(loadGrams = 50_000, reps = 10))
+            fixture.container.sessions.updateValues(saved(id)[2].id, SetValues(loadGrams = null, reps = 10))
+        }
+        show(id)
+        // Abre a terceira série (vazia); deve usar os 50 kg da segunda.
+        row("Série 3, sem carga, 10 repetições, não confirmada").performScrollTo().performClick()
+        composeRule.waitForText("Série 3 de 3")
+
+        composeRule.onNodeWithContentDescription("Mais opções para Supino").performScrollTo().performClick()
+        composeRule.onNodeWithText("Anilhas").performClick()
+
+        composeRule.waitForText("Cada lado: 15 kg")
+    }
+
+    @Test
+    fun suggestion_apply_andDisappears() {
+        val id = runBlocking {
+            val bench = fixture.own("Supino")
+            fixture.past(bench, SetValues(40_000, 12), SetValues(40_000, 12), SetValues(40_000, 12))
+            fixture.start(bench)
+        }
+        show(id)
+
+        composeRule.onNodeWithText("Você chegou ao topo da faixa. Subir para 42,5 kg?").assertIsDisplayed()
+        composeRule.onNodeWithText("Aplicar").performClick()
+
+        composeRule.waitUntilIdle {
+            saved(id).all { it.values.loadGrams == 42_500 } &&
+                composeRule.onAllNodesWithText("Aplicar").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onAllNodesWithText("Aplicar").assertCountEquals(0)
+    }
+
+    @Test
+    fun note_dialogSavesAndAppearsOnCard() {
+        val id = empty()
+        show(id)
+
+        composeRule.onNodeWithContentDescription("Mais opções para Supino").performClick()
+        composeRule.onNodeWithText("Anotação").performClick()
+        composeRule.onAllNodesWithText("Anotação").assertCountEquals(2)
+        composeRule.onNode(hasText("Anotação") and SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText))
+            .performTextInput("Pegada fechada")
+        composeRule.onNodeWithText("Salvar").performClick()
+
+        composeRule.waitForText("Pegada fechada")
+    }
+
+    @Test
+    fun openSet_canBeRemoved() {
+        val id = runBlocking {
+            val bench = fixture.own("Supino")
+            val workout = fixture.container.workouts.create("Um")
+            fixture.container.workouts.addExercises(workout, listOf(bench))
+            val item = fixture.container.workouts.observeWorkout(workout).first()!!.items.single()
+            fixture.container.workouts.updateTarget(item.id, item.target.copy(sets = 1))
+            (fixture.container.sessions.start(workout) as StartResult.Started).id
+        }
+        show(id)
+
+        composeRule.onNodeWithContentDescription("Remover série").performClick()
+        composeRule.waitForText("Desfazer")
+        composeRule.onAllNodesWithText("Confirmar série").assertCountEquals(0)
+
+        visible = false
+        composeRule.waitForIdle()
+        composeRule.waitUntilIdle(1_000) { saved(id).isEmpty() }
+    }
+
+    @Test
+    fun finish_flushesTypedDraftFirst() {
+        var finished = 0
+        val id = empty()
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SessionScreen(
+                    sessionId = id,
+                    container = fixture.container,
+                    onBack = {},
+                    onFinished = { finished++ },
+                    onDiscard = {},
+                    onAddExercise = {},
+                    onSwapExercise = {},
+                )
+            }
+        }
+        composeRule.waitForText("Supino")
+        type("session-load", "47,5")
+        composeRule.onNodeWithText("Finalizar").performClick()
+
+        composeRule.waitUntilIdle { finished == 1 && saved(id)[0].values.loadGrams == 47_500 }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h740dp")
+    fun rightAfterConfirm_topBarButtonsStillWork() {
+        var backed = 0
+        val id = prefilled()
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SessionScreen(
+                    sessionId = id,
+                    container = fixture.container,
+                    onBack = { backed++ },
+                    onFinished = {},
+                    onDiscard = {},
+                    onAddExercise = {},
+                    onSwapExercise = {},
+                )
+            }
+        }
+        composeRule.waitForText("Supino")
+        tapConfirm()
+        composeRule.waitForText("Série 2 de 3")
+
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, backed)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h740dp")
+    fun doneEditing_doubleTap_ignoresSecondTap() {
+        val id = prefilled()
+        show(id)
+        tapConfirm()
+        composeRule.waitForText("Série 2 de 3")
+        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
+
+        row("Série 1, 40 quilos, 10 repetições, confirmada").performScrollTo().performClick()
+        composeRule.waitForText("Concluir edição")
+        val bounds = composeRule.onNodeWithText("Concluir edição").fetchSemanticsNode().boundsInRoot
+        val point = Offset(bounds.center.x, bounds.center.y)
+
+        tapAt(point)
+        composeRule.waitForText("Série 2 de 3")
+        tapAt(point)
+
+        assertEquals("carga=40 reps=10 foco=[]", openSet())
+        assertEquals(1, saved(id).count { it.confirmedAt != null })
+    }
+
+    @Test
+    fun removeSet_undo_restores() {
+        val id = prefilled()
+        show(id)
+
+        composeRule.onNodeWithContentDescription("Remover série").performClick()
+        composeRule.waitForText("Desfazer")
+        composeRule.onNodeWithText("Série 1 de 2").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Desfazer").performClick()
+        composeRule.waitForText("Série 1 de 3")
+        assertEquals(3, saved(id).size)
+    }
+
+    @Test
+    fun removeSet_onStop_commitsImmediately() {
+        val id = prefilled()
+        show(id)
+
+        composeRule.onNodeWithContentDescription("Remover série").performClick()
+        composeRule.waitForText("Desfazer")
+        composeRule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+
+        composeRule.waitUntilIdle(1_000) { saved(id).size == 2 }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h740dp")
+    fun removeSet_snackbarDoesNotCoverRestTimerBar() {
+        val id = prefilled()
+        show(id)
+        tapConfirm()
+        composeRule.waitForText("Pular")
+        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
+
+        composeRule.onNodeWithContentDescription("Remover série").performClick()
+        composeRule.waitForText("Desfazer")
+
+        val snackbar = composeRule.onNodeWithText("Desfazer").getUnclippedBoundsInRoot()
+        val bar = composeRule.onNodeWithText("Pular").getUnclippedBoundsInRoot()
+        assertTrue(snackbar.bottom <= bar.top, "snackbar $snackbar cobre a barra $bar")
     }
 
     private companion object {

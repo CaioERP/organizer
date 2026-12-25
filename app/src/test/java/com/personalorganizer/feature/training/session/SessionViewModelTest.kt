@@ -1,6 +1,7 @@
 package com.personalorganizer.feature.training.session
 
 import androidx.lifecycle.ViewModelStore
+import com.personalorganizer.core.workout.TimerState
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.SetValues
 import kotlin.test.assertEquals
@@ -48,6 +49,7 @@ class SessionViewModelTest {
         val vm = SessionViewModel(
             sessionId = sessionId,
             sessions = sessions,
+            exercises = fixture.container.exercises,
             runner = fixture.container.workoutRunner,
             appScope = fixture.container.appScope,
             elapsedRealtime = { elapsed },
@@ -262,7 +264,7 @@ class SessionViewModelTest {
         val vm = open(id)
         val first = fixture.set(id, 0).id
         failOn("DELETE")
-        vm.removeSet(first)
+        vm.removeSet(first, windowMs = 0)
         vm.await { saveFailed }
 
         stopFailing()
@@ -367,5 +369,223 @@ class SessionViewModelTest {
         val state = vm.await { error != null }
         assertEquals(second, state.openSetId)
         assertEquals(FieldError(second, FieldErrorKind.MISSING_REPS), state.error)
+    }
+
+    @Test
+    fun suggestion_apply_changesOnlyPendingWorkSets() = runBlocking {
+        val bench = fixture.own("Supino")
+        fixture.past(bench, SetValues(40_000, 12), SetValues(40_000, 12), SetValues(40_000, 12))
+        val id = fixture.start(bench)
+        val vm = open(id)
+        val exId = fixture.session(id).exercises[0].id
+        vm.addSet(exId, warmup = true)
+        fixture.await { fixture.session(id).exercises[0].sets.size == 4 }
+        val warmupId = fixture.session(id).exercises[0].sets.first { it.warmup }.id
+        sessions.updateValues(warmupId, SetValues(loadGrams = 20_000, reps = 15))
+        val firstWorkId = fixture.session(id).exercises[0].sets.first { !it.warmup }.id
+        vm.confirmOpen(firstWorkId)
+        fixture.await { confirmedCount(id) == 1 }
+
+        vm.applySuggestedLoad(exId)
+
+        fixture.await {
+            fixture.session(id).exercises[0].sets.map { it.values.loadGrams } == listOf(20_000, 40_000, 42_500, 42_500)
+        }
+        Unit
+    }
+
+    @Test
+    fun suggestion_disappearsAfterApply() = runBlocking {
+        val bench = fixture.own("Supino")
+        fixture.past(bench, SetValues(40_000, 12), SetValues(42_500, 12), SetValues(42_500, 12))
+        val id = fixture.start(bench)
+        val vm = open(id)
+        val ex = vm.state.value.session!!.exercises[0]
+        assertEquals(45_000, com.personalorganizer.domain.workout.suggestedLoadGrams(ex))
+
+        vm.applySuggestedLoad(ex.id)
+
+        val updated = vm.await {
+            session!!.exercises[0].sets.map { it.values.loadGrams } == listOf(42_500, 45_000, 45_000)
+        }
+        assertNull(com.personalorganizer.domain.workout.suggestedLoadGrams(updated.session!!.exercises[0]))
+    }
+
+    @Test
+    fun note_isSavedOnTheExercise() = runBlocking {
+        val bench = fixture.own("Supino")
+        val id = fixture.start(bench)
+        val vm = open(id)
+
+        vm.setNote(bench, "Descer até o peito")
+
+        val state = vm.await { session!!.exercises[0].note == "Descer até o peito" }
+        assertEquals("Descer até o peito", state.session!!.exercises[0].note)
+        assertEquals("Descer até o peito", fixture.container.exercises.get(bench)!!.note)
+    }
+
+    @Test
+    fun removeSet_undo_restores() = runBlocking {
+        val id = prefilled()
+        val vm = open(id)
+        val first = fixture.set(id, 0).id
+        val second = fixture.set(id, 1).id
+
+        vm.removeSet(first, windowMs = 5_000)
+        val hidden = vm.await { session!!.exercises[0].sets.size == 2 }
+        assertEquals(second, hidden.openSetId)
+
+        assertTrue(vm.undoRemoveSet())
+        val restored = vm.await { session!!.exercises[0].sets.size == 3 }
+        assertEquals(first, restored.openSetId)
+        assertEquals(3, setCount(id))
+    }
+
+    @Test
+    fun removeSet_sameExerciseWrite_commitsImmediately() = runBlocking {
+        val id = prefilled()
+        val vm = open(id)
+        val exId = fixture.session(id).exercises[0].id
+        val first = fixture.set(id, 0).id
+
+        vm.removeSet(first, windowMs = 5_000)
+        vm.await { session!!.exercises[0].sets.size == 2 }
+        // Escrita no mesmo exercício força a remoção permanente bem antes do timer de 5 s.
+        vm.addSet(exId)
+
+        withTimeout(1_000) {
+            fixture.await {
+                val sets = fixture.session(id).exercises[0].sets
+                sets.size == 3 && sets.none { it.id == first }
+            }
+        }
+    }
+
+    @Test
+    fun removeSet_otherExerciseWrite_keepsPendingRemoval() = runBlocking {
+        val a = fixture.own("Supino")
+        val b = fixture.own("Remada")
+        val id = fixture.start(a, b)
+        val vm = open(id)
+        val firstA = fixture.set(id, 0, exercise = 0).id
+        val firstB = fixture.set(id, 0, exercise = 1).id
+
+        vm.removeSet(firstA, windowMs = 5_000)
+        vm.await { session!!.exercises[0].sets.size == 2 }
+
+        vm.stepLoad(firstB, up = true)
+        fixture.await { fixture.set(id, 0, exercise = 1).values.loadGrams == 2_500 }
+
+        assertEquals(3, fixture.session(id).exercises[0].sets.size)
+        assertTrue(vm.undoRemoveSet())
+        vm.await { session!!.exercises[0].sets.size == 3 }
+        Unit
+    }
+
+    @Test
+    fun addSet_flushesTypedDraftFirst() = runBlocking {
+        val id = fixture.start(fixture.own("Supino"))
+        val vm = open(id)
+        val exId = fixture.session(id).exercises[0].id
+        val last = fixture.set(id, 2).id
+
+        vm.typeLoad(last, "52,5")
+        vm.addSet(exId)
+
+        fixture.await {
+            val sets = fixture.session(id).exercises[0].sets
+            sets.size == 4 && sets[2].values.loadGrams == 52_500 && sets[3].values.loadGrams == 52_500
+        }
+    }
+
+    @Test
+    fun retry_dropsSupersededRemovalAfterFailedConfirm() = runBlocking {
+        val id = prefilled()
+        val vm = open(id)
+        val first = fixture.set(id, 0).id
+
+        failOn("UPDATE")
+        vm.confirmOpen(first)
+        vm.await { saveFailed }
+        stopFailing()
+
+        failOn("DELETE")
+        vm.removeSet(first, windowMs = 0)
+        fixture.await { !vm.state.value.hasPendingRemoval }
+        vm.await { saveFailed }
+
+        stopFailing()
+        vm.retry()
+
+        fixture.await { setCount(id) == 2 }
+        assertEquals(TimerState.Idle, fixture.container.restTimer.state.value)
+        assertEquals(0, confirmedCount(id))
+    }
+
+    @Test
+    fun retry_dropsSupersededConfirmAfterFailedRemoval() = runBlocking {
+        val id = prefilled()
+        val vm = open(id)
+        val first = fixture.set(id, 0).id
+
+        failOn("DELETE")
+        vm.removeSet(first, windowMs = 0)
+        fixture.await { !vm.state.value.hasPendingRemoval }
+        vm.await { saveFailed }
+        stopFailing()
+
+        failOn("UPDATE")
+        vm.confirmOpen(first)
+        vm.await { saveFailed }
+
+        stopFailing()
+        vm.retry()
+
+        fixture.await { confirmedCount(id) == 1 }
+        delay(100)
+        assertEquals(3, setCount(id))
+    }
+
+    @Test
+    fun doneEditing_doubleTap_ignoresSecondTap() = runBlocking {
+        val id = prefilled()
+        val vm = open(id)
+        val first = fixture.set(id, 0).id
+        val second = fixture.set(id, 1).id
+        vm.confirmOpen(first)
+        vm.await { confirmed && openSetId == second }
+        elapsed += 1_000
+
+        vm.open(first)
+        vm.await { openSetId == first }
+
+        vm.done(first)
+        vm.await { openSetId == second }
+        elapsed += 100
+        vm.confirmOpen(second)
+        delay(200)
+
+        assertEquals(1, confirmedCount(id))
+    }
+
+    @Test
+    fun removeExercise_clearsPendingRetriesOfItsSets() = runBlocking {
+        val a = fixture.own("Supino")
+        val b = fixture.own("Remada")
+        val id = fixture.start(a, b)
+        val vm = open(id)
+        val exA = fixture.session(id).exercises[0].id
+        val setA = fixture.set(id, 0, exercise = 0).id
+
+        failOn("UPDATE")
+        vm.typeLoad(setA, "50")
+        vm.commit(setA)
+        vm.await { saveFailed }
+        stopFailing()
+
+        vm.removeExercise(exA)
+
+        vm.await { !saveFailed && session!!.exercises.size == 1 }
+        assertEquals("Remada", vm.state.value.session!!.exercises.single().name)
     }
 }

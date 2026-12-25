@@ -59,7 +59,7 @@ class ExerciseScreensTest {
                     ExerciseListContent(
                         state = ExerciseListUiState(
                             loaded = true,
-                            isPicker = true,
+                            pick = ExercisePick.ForWorkout(1L),
                             exercises = listOf(exercise(1, longName)),
                             selectedIds = listOf(1),
                         ),
@@ -145,7 +145,7 @@ class ExerciseScreensTest {
                 ExerciseListContent(
                     state = ExerciseListUiState(
                         loaded = true,
-                        isPicker = true,
+                        pick = ExercisePick.ForWorkout(1L),
                         exercises = listOf(exercise(1, "Supino reto", MuscleGroup.CHEST)),
                     ),
                     onBack = {},
@@ -243,5 +243,69 @@ class ExerciseScreensTest {
         }
         composeRule.waitForIdle()
         assertEquals(1, closed)
+    }
+
+    @Test
+    fun picker_withoutCreate_hidesCreate() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ExerciseListContent(
+                    state = ExerciseListUiState(
+                        loaded = true,
+                        pick = ExercisePick.ForSession(1L),
+                        query = "Barra W",
+                        exercises = emptyList(),
+                    ),
+                    onBack = {},
+                    onQueryChange = {},
+                    onSelectMuscle = {},
+                    onToggleHiddenExpanded = {},
+                    onShowAgain = {},
+                    onToggleSelection = {},
+                    onEdit = {},
+                    onCreate = null,
+                    onAddSelected = {},
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Novo exercício").assertDoesNotExist()
+        composeRule.onNodeWithText("Nenhum exercício com esse nome").assertIsDisplayed()
+        composeRule.onNodeWithText("Criar «Barra W»").assertDoesNotExist()
+    }
+
+    @Test
+    fun swap_showsOnlyForTodayHint_andCurrentExerciseIsNotSelectable() {
+        val picked = mutableListOf<Long>()
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ExerciseListContent(
+                    state = ExerciseListUiState(
+                        loaded = true,
+                        pick = ExercisePick.Swap(10L),
+                        selectedMuscle = MuscleGroup.CHEST,
+                        currentExerciseId = 1L,
+                        exercises = listOf(
+                            exercise(1L, "Supino reto", MuscleGroup.CHEST),
+                            exercise(2L, "Crucifixo", MuscleGroup.CHEST),
+                        ),
+                    ),
+                    onBack = {},
+                    onQueryChange = {},
+                    onSelectMuscle = {},
+                    onToggleHiddenExpanded = {},
+                    onShowAgain = {},
+                    onToggleSelection = {},
+                    onPickSingle = { picked += it },
+                    onEdit = {},
+                    onCreate = null,
+                    onAddSelected = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Vale só para hoje").assertIsDisplayed()
+        composeRule.onNodeWithText("Supino reto").performClick()
+        assertEquals(emptyList(), picked)
+        composeRule.onNodeWithText("Crucifixo").performClick()
+        assertEquals(listOf(2L), picked)
     }
 }

@@ -46,6 +46,7 @@ import com.personalorganizer.feature.training.TrainingScreen
 import com.personalorganizer.feature.training.builder.WorkoutBuilderScreen
 import com.personalorganizer.feature.training.exercises.ExerciseEditorScreen
 import com.personalorganizer.feature.training.exercises.ExerciseListScreen
+import com.personalorganizer.feature.training.exercises.ExercisePick
 import com.personalorganizer.ui.lock.LockScreen
 import com.personalorganizer.ui.nav.AppNav
 import com.personalorganizer.ui.theme.OrganizerTheme
@@ -683,7 +684,7 @@ class ReadmeScreenshots {
         show(ThemeMode.LIGHT) {
             ExerciseListScreen(
                 container = container,
-                pickForWorkoutId = null,
+                pick = ExercisePick.Library,
                 onBack = {},
                 onEdit = {},
                 onCreate = {},
