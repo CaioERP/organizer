@@ -25,6 +25,21 @@ data class DoneSetRow(
     val distanceMeters: Int?,
 )
 
+/** Uma série confirmada de um treino encerrado, com os rótulos gravados naquele treino. */
+data class ExportSetRow(
+    val sessionExerciseId: Long,
+    val epochDay: Long,
+    val workoutName: String,
+    val exerciseName: String,
+    val muscle: MuscleGroup,
+    val type: ExerciseType,
+    val warmup: Boolean,
+    val loadGrams: Int?,
+    val reps: Int?,
+    val seconds: Int?,
+    val distanceMeters: Int?,
+)
+
 private const val DONE_SETS =
     "SELECT e.exerciseId AS exerciseId, x.name AS name, x.muscle AS muscle, x.type AS type, " +
         "e.muscle AS sessionMuscle, w.id AS sessionId, w.epochDay AS epochDay, w.startedAt AS startedAt, " +
@@ -58,4 +73,16 @@ interface HistoryDao {
 
     @Query("$DONE_SETS AND w.epochDay BETWEEN :fromDay AND :toDay$OLDEST_FIRST")
     fun observeSetsBetween(fromDay: Long, toDay: Long): Flow<List<DoneSetRow>>
+
+    @Query(
+        "SELECT e.id AS sessionExerciseId, w.epochDay AS epochDay, w.name AS workoutName, " +
+            "e.name AS exerciseName, e.muscle AS muscle, e.type AS type, s.warmup AS warmup, " +
+            "s.loadGrams AS loadGrams, s.reps AS reps, s.seconds AS seconds, s.distanceMeters AS distanceMeters " +
+            "FROM workout_sets s " +
+            "JOIN workout_session_exercises e ON e.id = s.sessionExerciseId " +
+            "JOIN workout_sessions w ON w.id = e.sessionId " +
+            "WHERE s.confirmedAt IS NOT NULL AND w.endedAt IS NOT NULL " +
+            "ORDER BY w.epochDay, w.startedAt, w.id, e.position, e.id, s.position, s.id",
+    )
+    suspend fun getExportSets(): List<ExportSetRow>
 }

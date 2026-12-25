@@ -5,18 +5,33 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.lifecycle.ViewModelStore
 import org.robolectric.shadows.ShadowToast
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
@@ -657,5 +672,329 @@ class SessionEditorScreenTest {
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
         assertEquals(1, closed)
+    }
+
+    private fun enterTouchMode(inputModeManager: InputModeManager) {
+        composeRule.runOnUiThread {
+            val view = composeRule.activity.window.decorView
+            // No Robolectric a janela já nasce em modo não-toque; atualiza o AttachInfo e notifica o Compose.
+            val attachInfo = android.view.View::class.java.getDeclaredField("mAttachInfo").run {
+                isAccessible = true
+                get(view)
+            }
+            if (attachInfo != null) {
+                attachInfo.javaClass.getDeclaredField("mInTouchMode").apply {
+                    isAccessible = true
+                    setBoolean(attachInfo, true)
+                }
+            }
+            android.view.ViewTreeObserver::class.java
+                .getDeclaredMethod("dispatchOnTouchModeChanged", Boolean::class.javaPrimitiveType)
+                .apply { isAccessible = true }
+                .invoke(view.viewTreeObserver, true)
+            inputModeManager.requestInputMode(InputMode.Touch)
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun editor_invalidTimeOffscreen_listScrolledToBottom_scrollsAndFocusesInTouchMode() {
+        val id = runBlocking { createFinishedSession(exerciseCount = 20) }
+        lateinit var inputModeManager: InputModeManager
+
+        composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SessionEditorScreen(sessionId = id, container = container, onClose = {})
+            }
+        }
+        composeRule.waitForText("Supino reto")
+        enterTouchMode(inputModeManager)
+        assertTrue(composeRule.activity.window.decorView.isInTouchMode)
+        assertEquals(InputMode.Touch, inputModeManager.inputMode)
+        setTimeThroughDialog(clockText = "20:02", hour = "22", minute = "30")
+
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Adicionar exercício"))
+        composeRule.waitForIdle()
+        composeRule.onNode(hasClickAction() and hasText("Fim")).assertIsNotDisplayed()
+
+        enterTouchMode(inputModeManager)
+        assertEquals(InputMode.Touch, inputModeManager.inputMode)
+        composeRule.onNodeWithText("Salvar").performClick()
+        composeRule.waitForText("O horário ainda não chegou")
+
+        val endRow = composeRule.onNode(hasClickAction() and hasText("Fim"))
+        endRow.assertIsDisplayed().assertIsFocused()
+        val bounds = endRow.getBoundsInRoot()
+        assertTrue(bounds.top >= 0.dp && bounds.bottom <= 740.dp, "Fim fora da tela: $bounds")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun editor_invalidTime_dateTimeCardPartiallyVisible_scrollsToErrorRow() {
+        val id = runBlocking { createFinishedSession(exerciseCount = 12) }
+        lateinit var inputModeManager: InputModeManager
+
+        composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SessionEditorScreen(sessionId = id, container = container, onClose = {})
+            }
+        }
+        composeRule.waitForText("Supino reto")
+        setTimeThroughDialog(clockText = "19:10", hour = "22", minute = "30")
+
+        // Rola apenas o suficiente para "Início" sair por cima enquanto a linha "Fim" (item 0) continua visível.
+        val listBounds = composeRule.onNode(hasScrollAction()).getBoundsInRoot()
+        val startBounds = composeRule.onNode(hasClickAction() and hasText("Início")).getBoundsInRoot()
+        composeRule.onNode(hasScrollAction()).performTouchInput {
+            val dragPx = ((startBounds.bottom - listBounds.top) + 28.dp).toPx() + viewConfiguration.touchSlop
+            down(center)
+            moveBy(Offset(0f, -dragPx))
+            advanceEventTime(200)
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNode(hasClickAction() and hasText("Início")).assertIsNotDisplayed()
+        composeRule.onNode(hasClickAction() and hasText("Fim")).assertIsDisplayed()
+
+        enterTouchMode(inputModeManager)
+        assertEquals(InputMode.Touch, inputModeManager.inputMode)
+        composeRule.onNodeWithText("Salvar").performClick()
+        composeRule.waitForText("O horário ainda não chegou")
+
+        val startRow = composeRule.onNode(hasClickAction() and hasText("Início"))
+        startRow.assertIsDisplayed().assertIsFocused()
+        val restoredBounds = startRow.getBoundsInRoot()
+        assertTrue(restoredBounds.top >= listBounds.top, "Início ainda cortado no topo: $restoredBounds vs $listBounds")
+    }
+
+    @Test
+    fun editor_backAfterSaveFailure_asksToDiscard() {
+        val id = runBlocking { createFinishedSession() }
+        var closed = 0
+
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SessionEditorScreen(
+                    sessionId = id,
+                    container = container,
+                    onClose = { closed++ },
+                    saveDraft = { throw IllegalStateException("disk full") },
+                )
+            }
+        }
+        composeRule.waitForText("Supino reto")
+        composeRule.onNodeWithTag("editor-load-0-0").performScrollTo().performTextReplacement("45")
+        composeRule.onNodeWithText("Salvar").performClick()
+        composeRule.waitForText("Não foi possível salvar")
+
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.onNodeWithText("Descartar as mudanças?").assertIsDisplayed()
+        composeRule.onNodeWithText("Descartar").performClick()
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun editor_backAfterSaveFailureWithoutChanges_leavesDirectly() {
+        val id = runBlocking { createFinishedSession() }
+        var closed = 0
+
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SessionEditorScreen(
+                    sessionId = id,
+                    container = container,
+                    onClose = { closed++ },
+                    saveDraft = { throw IllegalStateException("disk full") },
+                )
+            }
+        }
+        composeRule.waitForText("Supino reto")
+        composeRule.onNodeWithText("Salvar").performClick()
+        composeRule.waitForText("Não foi possível salvar")
+
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitUntilIdle { closed == 1 }
+        composeRule.onNodeWithText("Descartar as mudanças?").assertDoesNotExist()
+    }
+
+    @Test
+    fun editor_rotationDuringAddExercise_doesNotDuplicate() {
+        val id = runBlocking { createFinishedSession() }
+        val squat = runBlocking {
+            container.exercises.create(
+                ExerciseDraft("Agachamento", MuscleGroup.QUADS, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, null, 90),
+            )
+        }
+        val gate = CompletableDeferred<Unit>()
+        var loadCalls = 0
+        var consumed = 0
+        val restoration = StateRestorationTester(composeRule)
+
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SessionEditorScreen(
+                    sessionId = id,
+                    container = container,
+                    onClose = {},
+                    pickedExerciseIds = listOf(squat),
+                    onConsumePickedExercises = { consumed++ },
+                    loadExercise = { exerciseId ->
+                        if (exerciseId == squat) {
+                            loadCalls++
+                            gate.await()
+                        }
+                        container.exercises.get(exerciseId)
+                    },
+                )
+            }
+        }
+        composeRule.waitForText("Supino reto")
+        composeRule.waitUntilIdle { loadCalls == 1 }
+
+        // Gira a tela enquanto a leitura do exercício acrescentado ainda está em curso.
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForText("Supino reto")
+
+        gate.complete(Unit)
+        composeRule.waitUntilIdle { consumed == 1 }
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Agachamento"))
+
+        composeRule.onAllNodesWithText("Agachamento").assertCountEquals(1)
+        assertEquals(1, loadCalls)
+    }
+
+    @Test
+    fun editor_saveDuringAddExercise_disabledUntilLoadedAndKeepsExercise() {
+        val id = runBlocking { createFinishedSession() }
+        val plank = runBlocking {
+            container.exercises.create(
+                ExerciseDraft("Prancha", MuscleGroup.ABS, ExerciseType.TIME, null, 2_500, null, 60),
+            )
+        }
+        val gate = CompletableDeferred<Unit>()
+        var picked by mutableStateOf(listOf(plank))
+        var closed = 0
+
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SessionEditorScreen(
+                    sessionId = id,
+                    container = container,
+                    onClose = { closed++ },
+                    pickedExerciseIds = picked,
+                    onConsumePickedExercises = { picked = emptyList() },
+                    loadExercise = { exerciseId ->
+                        if (exerciseId == plank) gate.await()
+                        container.exercises.get(exerciseId)
+                    },
+                )
+            }
+        }
+        composeRule.waitForText("Supino reto")
+        composeRule.onNodeWithText("Salvar").assertIsNotEnabled()
+
+        gate.complete(Unit)
+        composeRule.waitUntilIdle { picked.isEmpty() }
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Prancha"))
+        composeRule.onNodeWithText("Salvar").assertIsEnabled().performClick()
+        composeRule.waitUntilIdle { closed == 1 }
+
+        val saved = runBlocking { container.history.draftOf(id)!! }
+        assertEquals(listOf("Supino reto", "Prancha"), saved.exercises.map { it.name })
+    }
+
+    @Test
+    fun editor_addExerciseFailure_consumesIdsOnlyAfterRetrySuccess() {
+        val id = runBlocking { createFinishedSession() }
+        val squat = runBlocking {
+            container.exercises.create(
+                ExerciseDraft("Agachamento", MuscleGroup.QUADS, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, null, 90),
+            )
+        }
+        var fail = true
+        var consumed = 0
+        var picked by mutableStateOf(listOf(squat))
+
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SessionEditorScreen(
+                    sessionId = id,
+                    container = container,
+                    onClose = {},
+                    pickedExerciseIds = picked,
+                    onConsumePickedExercises = {
+                        consumed++
+                        picked = emptyList()
+                    },
+                    loadExercise = { exerciseId ->
+                        if (fail && exerciseId == squat) throw IllegalStateException("disk error")
+                        container.exercises.get(exerciseId)
+                    },
+                )
+            }
+        }
+        composeRule.waitForText("Não foi possível adicionar o exercício")
+        assertEquals(0, consumed)
+        composeRule.onNodeWithText("Agachamento").assertDoesNotExist()
+
+        fail = false
+        composeRule.onNodeWithText("Tentar de novo").performClick()
+        composeRule.waitUntilIdle { consumed == 1 }
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Agachamento"))
+        composeRule.onNodeWithText("Agachamento").assertIsDisplayed()
+        composeRule.onNodeWithText("Não foi possível adicionar o exercício").assertDoesNotExist()
+    }
+
+    @Test
+    fun editor_addExerciseFailure_doesNotRetryOnRotationOrPickerBack() {
+        val id = runBlocking { createFinishedSession() }
+        val squat = runBlocking {
+            container.exercises.create(
+                ExerciseDraft("Agachamento", MuscleGroup.QUADS, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, null, 90),
+            )
+        }
+        var fail = true
+        var consumed = 0
+        var picked by mutableStateOf(listOf(squat))
+        val restoration = StateRestorationTester(composeRule)
+
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SessionEditorScreen(
+                    sessionId = id,
+                    container = container,
+                    onClose = {},
+                    pickedExerciseIds = picked,
+                    onConsumePickedExercises = {
+                        consumed++
+                        picked = emptyList()
+                    },
+                    loadExercise = { exerciseId ->
+                        if (fail && exerciseId == squat) throw IllegalStateException("disk error")
+                        container.exercises.get(exerciseId)
+                    },
+                )
+            }
+        }
+        composeRule.waitForText("Não foi possível adicionar o exercício")
+        assertEquals(0, consumed)
+
+        fail = false
+        // Girar a tela não entra com os ids sozinho.
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForText("Não foi possível adicionar o exercício")
+        composeRule.onNodeWithText("Agachamento").assertDoesNotExist()
+        assertEquals(0, consumed)
+
+        // Abrir o seletor e voltar sem escolher descarta os ids que falharam.
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Adicionar exercício"))
+        composeRule.onNodeWithText("Adicionar exercício").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, consumed)
+        composeRule.onNodeWithText("Agachamento").assertDoesNotExist()
+        composeRule.onNodeWithText("Não foi possível adicionar o exercício").assertDoesNotExist()
     }
 }

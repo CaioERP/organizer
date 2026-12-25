@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -47,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -67,6 +71,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.data.repo.Exercise
 import com.personalorganizer.data.repo.SaveDraftResult
 import com.personalorganizer.data.repo.SessionDraft
 import com.personalorganizer.domain.workout.ExerciseType
@@ -104,6 +109,7 @@ fun SessionEditorScreen(
     onConsumePickedExercises: () -> Unit = {},
     saveDraft: (suspend (SessionDraft) -> SaveDraftResult)? = null,
     loadDraft: (suspend (Long) -> SessionDraft?)? = null,
+    loadExercise: (suspend (Long) -> Exercise?)? = null,
 ) {
     val vm: SessionEditorViewModel = viewModel(
         key = "session_editor_$sessionId",
@@ -121,6 +127,7 @@ fun SessionEditorScreen(
                 savedStateHandle = extras.createSavedStateHandle(),
                 saveDraft = saveDraft ?: container.history::save,
                 loadDraft = loadDraft ?: container.history::draftOf,
+                loadExercise = loadExercise ?: container.exercises::get,
             ) as T
         },
     )
@@ -156,13 +163,6 @@ fun SessionEditorScreen(
         }
     }
 
-    LaunchedEffect(state.addFailed) {
-        if (state.addFailed) {
-            Toast.makeText(context, R.string.history_add_failed, Toast.LENGTH_SHORT).show()
-            vm.addFailureHandled()
-        }
-    }
-
     LaunchedEffect(state.closed, state.gone) {
         if (state.gone) {
             Toast.makeText(context, R.string.history_session_gone, Toast.LENGTH_SHORT).show()
@@ -191,7 +191,14 @@ fun SessionEditorScreen(
         onAddWarmup = { key -> vm.addSet(key, warmup = true) },
         onRemoveSet = vm::removeSet,
         onRemoveExercise = vm::removeExercise,
-        onAddExercises = onAddExercises,
+        onAddExercises = {
+            if (state.addFailed) {
+                vm.discardFailedAdd()
+                onConsumePickedExercises()
+            }
+            onAddExercises()
+        },
+        onRetryAdd = { vm.retryAddExercises { onConsumePickedExercises() } },
         onSave = { vm.save(::closeOnce) },
         onRetryLoad = vm::retryLoad,
         onFocusHandled = vm::focusHandled,
@@ -219,6 +226,7 @@ internal fun SessionEditorContent(
     onRemoveSet: (String) -> Unit,
     onRemoveExercise: (String) -> Unit,
     onAddExercises: () -> Unit,
+    onRetryAdd: () -> Unit = {},
     onSave: () -> Unit,
     onRetryLoad: () -> Unit = {},
     onFocusHandled: () -> Unit = {},
@@ -254,7 +262,10 @@ internal fun SessionEditorContent(
                 .takeIf { it >= 0 }
                 ?.let { it + 1 }
         } ?: return@LaunchedEffect
-        if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+        val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        val fullyTopVisible = visible != null && visible.offset >= 0 &&
+            (visible.offset + visible.size <= listState.layoutInfo.viewportEndOffset)
+        if (index == 0 || !fullyTopVisible) {
             listState.scrollToItem(index)
         }
     }
@@ -293,11 +304,20 @@ internal fun SessionEditorContent(
                         .padding(horizontal = Space.screen, vertical = Space.m),
                     verticalArrangement = Arrangement.spacedBy(Space.xs),
                 ) {
+                    if (state.addFailed) {
+                        RetryBanner(
+                            message = stringResource(R.string.history_add_failed),
+                            onRetry = onRetryAdd,
+                        )
+                    }
                     if (state.saveFailed) {
-                        SaveFailedBanner(onRetry = {
-                            focusManager.clearFocus()
-                            onSave()
-                        })
+                        RetryBanner(
+                            message = stringResource(R.string.session_save_failed),
+                            onRetry = {
+                                focusManager.clearFocus()
+                                onSave()
+                            },
+                        )
                     }
                     if (state.noSetsError) {
                         Text(
@@ -312,7 +332,7 @@ internal fun SessionEditorContent(
                             focusManager.clearFocus()
                             onSave()
                         },
-                        enabled = state.loaded && !state.saving,
+                        enabled = state.loaded && !state.saving && !state.adding,
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     ) {
@@ -544,8 +564,10 @@ private fun PickerRow(
     val colors = MaterialTheme.organizerColors
     val stacked = LocalDensity.current.fontScale >= 1.5f
     val requester = remember { FocusRequester() }
+    val bringIntoView = remember { BringIntoViewRequester() }
     LaunchedEffect(focus) {
         if (focus) {
+            bringIntoView.bringIntoView()
             requester.requestFocus()
             onFocused()
         }
@@ -553,7 +575,10 @@ private fun PickerRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoView)
             .focusRequester(requester)
+            .focusProperties { canFocus = true }
+            .focusable(enabled = enabled)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { if (errorText != null) error(errorText) }
             .padding(horizontal = Space.l, vertical = Space.s),
@@ -932,20 +957,35 @@ private fun LoadFailed(onRetry: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SaveFailedBanner(onRetry: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.s),
-    ) {
-        Text(
-            text = stringResource(R.string.session_save_failed),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.organizerColors.alert,
-            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-        )
-        TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.session_retry))
+private fun RetryBanner(message: String, onRetry: () -> Unit) {
+    val stacked = LocalDensity.current.fontScale >= 1.5f
+    if (stacked) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.organizerColors.alert,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.session_retry))
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.organizerColors.alert,
+                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.session_retry))
+            }
         }
     }
 }

@@ -1,5 +1,8 @@
 package com.personalorganizer.feature.training.history
 
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,9 +33,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -43,11 +48,14 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.feature.training.labelRes
 import com.personalorganizer.feature.training.session.numericDigits
 import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.common.ListItemRow
 import com.personalorganizer.ui.common.OrganizerIconButton
 import com.personalorganizer.ui.common.ScreenTitle
+import com.personalorganizer.ui.common.deleteDocumentSafely
+import com.personalorganizer.ui.common.openForExport
 import com.personalorganizer.ui.common.rememberUndoAnnouncer
 import com.personalorganizer.ui.common.rememberUndoWindow
 import com.personalorganizer.ui.icons.OrganizerIcons
@@ -74,9 +82,26 @@ fun HistoryScreen(
         },
     )
     val state by vm.state.collectAsState()
+    val context = LocalContext.current
+    val appContext = context.applicationContext
     val snackbarHostState = remember { SnackbarHostState() }
     val undoAnnouncer = rememberUndoAnnouncer(snackbarHostState)
     val undoWindow = rememberUndoWindow()
+    var pickingExport by rememberSaveable { mutableStateOf(false) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri ->
+        pickingExport = false
+        if (uri != null) {
+            val resources = appContext.resources
+            vm.export(
+                muscleLabel = { resources.getString(it.labelRes) },
+                typeLabel = { resources.getString(it.labelRes) },
+                open = { openForExport { mode -> appContext.contentResolver.openOutputStream(uri, mode) } },
+                onFailureCleanup = { deleteDocumentSafely(appContext.contentResolver, uri) },
+            )
+        }
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         vm.flushPending()
@@ -99,11 +124,34 @@ fun HistoryScreen(
         }
     }
 
+    val exportDoneText = stringResource(R.string.history_export_done)
+    val exportFailedText = stringResource(R.string.history_export_failed)
+    LaunchedEffect(state.exportMessage) {
+        val message = state.exportMessage ?: return@LaunchedEffect
+        val text = when (message) {
+            HistoryExportMessage.Done -> exportDoneText
+            HistoryExportMessage.Failed -> exportFailedText
+        }
+        snackbarHostState.showSnackbar(text)
+        vm.consumeExportMessage()
+    }
+
     HistoryContent(
         state = state,
         snackbarHostState = snackbarHostState,
         onBack = onBack,
         onOpenSession = onOpenSession,
+        onExport = {
+            if (!state.exporting && !pickingExport) {
+                pickingExport = true
+                try {
+                    exportLauncher.launch("treinos-${state.today}.csv")
+                } catch (_: ActivityNotFoundException) {
+                    pickingExport = false
+                    vm.reportExportFailed()
+                }
+            }
+        },
     )
 }
 
@@ -113,6 +161,7 @@ fun HistoryContent(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onBack: () -> Unit,
     onOpenSession: (Long) -> Unit,
+    onExport: () -> Unit = {},
 ) {
     val colors = MaterialTheme.organizerColors
 
@@ -145,6 +194,14 @@ fun HistoryContent(
                     text = stringResource(R.string.history_title),
                     modifier = Modifier.weight(1f),
                 )
+                if (state.loaded && state.groups.isNotEmpty()) {
+                    OrganizerIconButton(
+                        icon = OrganizerIcons.ArrowUp,
+                        contentDescription = stringResource(R.string.history_export),
+                        onClick = onExport,
+                        enabled = !state.exporting,
+                    )
+                }
             }
 
             if (!state.loaded) {

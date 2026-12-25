@@ -914,7 +914,7 @@
         <item>dom.</item>
     </string-array>
     <string name="history_load_failed">Não foi possível abrir este treino.</string>
-    <string name="history_add_failed">Não foi possível adicionar o exercício. Tente de novo.</string>
+    <string name="history_add_failed">Não foi possível adicionar o exercício</string>
     <string name="history_remove_set_cd">Remover %1$s, %2$s</string>
     <string name="history_field_spoken">%1$s de %2$s, %3$s</string>
     <!-- Plano 17 Task 7: começar, finalizar, resumo e retomar -->
@@ -1004,4 +1004,9 @@
     <string name="widget_workout_open">Abrir</string>
     <string name="widget_workout_preview_subtitle">Próximo treino, último há 3 dias</string>
     <string name="widget_workout_preview_title">Treino A: peito e tríceps</string>
+
+    <!-- Plano 18, Task 5: exportar histórico para planilha -->
+    <string name="history_export">Exportar para planilha</string>
+    <string name="history_export_done">Histórico exportado</string>
+    <string name="history_export_failed">Não foi possível exportar</string>
 </resources>

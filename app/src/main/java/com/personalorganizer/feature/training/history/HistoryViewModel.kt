@@ -5,17 +5,29 @@ import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.repo.HistoryEntry
 import com.personalorganizer.data.repo.HistoryRepository
+import com.personalorganizer.domain.workout.ExerciseType
+import com.personalorganizer.domain.workout.MuscleGroup
+import com.personalorganizer.domain.workout.writeWorkoutCsv
 import com.personalorganizer.ui.common.PendingActionQueue
 import com.personalorganizer.ui.common.UNDO_WINDOW_MS
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.io.OutputStream
 import java.time.LocalDate
 import java.time.YearMonth
+
+enum class HistoryExportMessage { Done, Failed }
 
 data class HistoryMonthGroup(
     val month: YearMonth,
@@ -27,20 +39,27 @@ data class HistoryUiState(
     val today: LocalDate = LocalDate.now(),
     val groups: List<HistoryMonthGroup> = emptyList(),
     val hasPendingDeletion: Boolean = false,
+    val exporting: Boolean = false,
+    val exportMessage: HistoryExportMessage? = null,
 )
 
 class HistoryViewModel(
     private val history: HistoryRepository,
     private val logicalDay: LogicalDay,
     appScope: CoroutineScope? = null,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val queueScope = appScope ?: viewModelScope
     private val pendingQueue = PendingActionQueue(queueScope)
+    private val exporting = MutableStateFlow(false)
+    private val exportMessage = MutableStateFlow<HistoryExportMessage?>(null)
 
     val state: StateFlow<HistoryUiState> = combine(
         history.observeEntries(),
         pendingQueue.hidden,
-    ) { entries, hidden ->
+        exporting,
+        exportMessage,
+    ) { entries, hidden, isExporting, message ->
         val visible = entries.filterNot { sessionKey(it.id) in hidden }
         val grouped = visible
             .groupBy { YearMonth.from(it.day) }
@@ -50,6 +69,8 @@ class HistoryViewModel(
             today = logicalDay.today(),
             groups = grouped,
             hasPendingDeletion = hidden.isNotEmpty(),
+            exporting = isExporting,
+            exportMessage = message,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -69,6 +90,46 @@ class HistoryViewModel(
         queueScope.launch(start = CoroutineStart.UNDISPATCHED) {
             pendingQueue.flush()
         }
+    }
+
+    fun export(
+        muscleLabel: (MuscleGroup) -> String,
+        typeLabel: (ExerciseType) -> String,
+        open: () -> OutputStream?,
+        onFailureCleanup: () -> Unit = {},
+    ) {
+        if (exporting.value) return
+        exporting.value = true
+        exportMessage.value = null
+        viewModelScope.launch {
+            val outcome = try {
+                withContext(io) {
+                    val rows = history.exportRows(muscleLabel, typeLabel)
+                    val out = open() ?: throw IOException("sem destino")
+                    out.use { stream -> writeWorkoutCsv(rows.asSequence(), stream) }
+                }
+                HistoryExportMessage.Done
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                try {
+                    withContext(io) { onFailureCleanup() }
+                } catch (_: Throwable) {
+                }
+                HistoryExportMessage.Failed
+            } finally {
+                exporting.value = false
+            }
+            exportMessage.value = outcome
+        }
+    }
+
+    fun reportExportFailed() {
+        exportMessage.value = HistoryExportMessage.Failed
+    }
+
+    fun consumeExportMessage() {
+        exportMessage.value = null
     }
 
     private fun sessionKey(id: Long): String = "history_session_$id"
