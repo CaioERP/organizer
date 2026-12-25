@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
 import com.personalorganizer.domain.workout.BodyMetric
 import com.personalorganizer.domain.workout.formatMeasurement
+import com.personalorganizer.domain.workout.isAboveMaximum
 import com.personalorganizer.domain.workout.parseMeasurement
 import com.personalorganizer.feature.brain.formatShortDayMonth
 import com.personalorganizer.ui.icons.OrganizerIcons
@@ -142,8 +143,8 @@ fun MeasurementSheet(
             DayRow(day = day, today = today, onClick = { showPicker = true })
             BodyMetric.entries.forEach { metric ->
                 val text = typed[metric] ?: storedText(metric)
-                // Um dígito sozinho costuma ser o começo do número: só é apontado ao sair do campo.
-                val showError = metric in invalid && (focused != metric || text.trim().length > 1)
+                // Abaixo do mínimo ainda pode ser o começo do número (ex.: "10" rumo a "105"): só aponta ao sair do campo.
+                val showError = metric in invalid && (focused != metric || isAboveMaximum(metric, text))
                 val previous = data?.previous?.get(metric)
                 val supporting = when {
                     showError -> stringResource(
@@ -155,8 +156,9 @@ fun MeasurementSheet(
                 OutlinedTextField(
                     value = text,
                     onValueChange = { new ->
-                        // Voltar ao que está gravado é o mesmo que não ter mexido.
-                        typed = if (data != null && new == storedText(metric)) {
+                        // Voltar ao que está gravado é o mesmo que não ter mexido; enquanto o dia carrega,
+                        // apagar o campo também não pode virar exclusão quando o valor antigo chegar.
+                        typed = if ((data != null && new == storedText(metric)) || (data == null && new.isBlank())) {
                             typed - metric
                         } else {
                             typed + (metric to new)

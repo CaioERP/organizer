@@ -13,7 +13,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -24,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -267,6 +267,7 @@ class BodyScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h915dp-xhdpi")
     fun history_deleteLeaving_writes() {
         seedHistory()
         var visible by mutableStateOf(true)
@@ -278,10 +279,11 @@ class BodyScreenTest {
         assertFalse(storedOn18().isEmpty(), "a exclusão espera o Desfazer")
 
         visible = false
-        composeRule.waitUntilIdle { storedOn18().isEmpty() }
+        composeRule.waitUntilIdle(timeoutMillis = 2_000) { storedOn18().isEmpty() }
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h915dp-xhdpi")
     fun history_openingSheet_writesThePendingDeleteFirst() {
         seedHistory()
         showHistory()
@@ -291,9 +293,49 @@ class BodyScreenTest {
         composeRule.waitForText("Medida apagada")
         composeRule.onNodeWithText("04/12").performClick()
 
+        composeRule.waitForText("Salvar", timeoutMillis = 2_000)
         // Sem isso, a folha do dia apagado mostraria o valor e a exclusão atrasada apagaria o que fosse salvo.
-        composeRule.waitUntilIdle { storedOn18().isEmpty() }
+        composeRule.waitUntilIdle(timeoutMillis = 2_000) { storedOn18().isEmpty() }
         composeRule.onNodeWithText("Desfazer").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp-xhdpi")
+    fun history_deleteThenSaveDeletedDay_survivesUndoWindow() {
+        seedHistory()
+        showHistory()
+        composeRule.waitForText("18/12")
+
+        deleteRowOf18()
+        composeRule.waitForText("Medida apagada")
+        composeRule.onNodeWithText("04/12").performClick()
+        composeRule.waitForText("Salvar", timeoutMillis = 2_000)
+
+        composeRule.onNodeWithText("Data").performScrollTo().performClick()
+        composeRule.onNodeWithText("December 18, 2026", substring = true).performClick()
+        composeRule.onNodeWithText("OK").performClick()
+        composeRule.waitForIdle()
+
+        val weightField = composeRule.onNode(hasSetTextAction() and hasText("Peso (kg)")).performScrollTo()
+        weightField.performTextClearance()
+        weightField.performTextInput("81,9")
+        composeRule.onNodeWithText("Salvar").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntilIdle(timeoutMillis = 2_000) { storedOn18()[BodyMetric.WEIGHT] == 81_900 }
+
+        // Espera passar a janela de 5 s do Desfazer para garantir que a exclusão não dispare depois.
+        runBlocking { kotlinx.coroutines.delay(5_500) }
+        composeRule.waitForIdle()
+        assertEquals(mapOf(BodyMetric.WEIGHT to 81_900), storedOn18())
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-xhdpi", fontScale = 2f)
+    fun history_empty_scrollsInLandscapeWithLargeFont() {
+        showHistory()
+        composeRule.waitForText("Registre a primeira medida para acompanhar a mudança")
+
+        composeRule.onNodeWithText("Registrar medidas").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForText("Salvar", timeoutMillis = 2_000)
     }
 
     @Test
@@ -316,7 +358,7 @@ class BodyScreenTest {
         assertTrue(bounds.left >= 0.dp && bounds.right <= 360.dp, "$text fora da tela: $bounds")
         val layouts = mutableListOf<TextLayoutResult>()
         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-                // `hasVisualOverflow` não serve aqui: compara a caixa justa com a largura máxima do parágrafo.
+        // `hasVisualOverflow` não serve aqui: compara a caixa justa com a largura máxima do parágrafo.
         val layout = layouts.single()
         assertFalse(layout.didOverflowHeight, "$text cortado na altura")
         assertFalse((0 until layout.lineCount).any(layout::isLineEllipsized), "$text com reticências")

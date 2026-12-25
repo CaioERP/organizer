@@ -3,8 +3,10 @@ package com.personalorganizer.feature.training.body
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -17,16 +19,22 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.domain.workout.BodyMetric
 import com.personalorganizer.ui.theme.OrganizerTheme
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h915dp-xhdpi")
@@ -38,6 +46,8 @@ class MeasurementSheetTest {
     private val stored = mutableMapOf<LocalDate, Map<BodyMetric, Int>>()
     private val saved = mutableListOf<Pair<LocalDate, Map<BodyMetric, Int?>>>()
     private var dismissed = 0
+
+    private var loadDayOverride: (suspend (LocalDate) -> DayMeasurements)? = null
 
     private fun load(day: LocalDate): DayMeasurements {
         val previous = stored.filterKeys { it < day }.toSortedMap().values
@@ -51,7 +61,7 @@ class MeasurementSheetTest {
             MeasurementSheet(
                 today = today,
                 initialDay = today,
-                loadDay = { load(it) },
+                loadDay = { loadDayOverride?.invoke(it) ?: load(it) },
                 onSave = { day, values -> saved += day to values },
                 onDismiss = { dismissed++ },
             )
@@ -185,6 +195,44 @@ class MeasurementSheetTest {
     }
 
     @Test
+    fun sheet_typingPrefixBelowMinimum_isNotAnErrorWhileFocused() {
+        show()
+
+        type("Peso (kg)", "10")
+        composeRule.onNodeWithText("Confira o valor: de 20 a 400 kg").assertDoesNotExist()
+        save().assertIsNotEnabled()
+
+        // Completar para 105 kg não passa por falso alarme.
+        type("Peso (kg)", "5")
+        composeRule.onNodeWithText("Confira o valor: de 20 a 400 kg").assertDoesNotExist()
+        save().assertIsEnabled()
+
+        // Sair do campo com "10" continua apontando o erro.
+        replace("Peso (kg)", "10")
+        field("Cintura (cm)").performScrollTo().performClick()
+        composeRule.onNodeWithText("Confira o valor: de 20 a 400 kg").assertExists()
+    }
+
+    @Test
+    fun sheet_clearingWhileNewDayLoads_doesNotDeleteArrivingValue() {
+        val other = LocalDate.of(2026, 12, 18)
+        stored[other] = mapOf(BodyMetric.WEIGHT to 83_000)
+        val pendingOther = CompletableDeferred<DayMeasurements>()
+        loadDayOverride = { day -> if (day == other) pendingOther.await() else load(day) }
+        show()
+
+        type("Peso (kg)", "81")
+        pickDay("December 18, 2026")
+        replace("Peso (kg)", "")
+
+        pendingOther.complete(load(other))
+        composeRule.waitForIdle()
+
+        field("Peso (kg)").assert(hasText("83"))
+        save().assertIsNotEnabled()
+    }
+
+    @Test
     fun sheet_doubleTapSave_savesOnce() {
         show()
         type("Peso (kg)", "82,5")
@@ -245,5 +293,36 @@ class MeasurementSheetTest {
             listOf(LocalDate.of(2026, 12, 18) to mapOf<BodyMetric, Int?>(BodyMetric.WEIGHT to 81_700)),
             saved,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun font2_at360dp_withError_noClipping() {
+        stored[today.minusDays(6)] = mapOf(BodyMetric.WAIST to 910)
+        show()
+
+        type("Peso (kg)", "500")
+
+        listOf("Registrar medidas", "Data", "Hoje, 24 de dez", "Confira o valor: de 20 a 400 kg")
+            .forEach { assertFits(it) }
+        composeRule.onNodeWithText("Último: 91 cm").performScrollTo()
+        assertFits("Último: 91 cm")
+        save().performScrollTo()
+        assertFits("Salvar")
+        val button = save().getBoundsInRoot()
+        assertTrue(button.bottom - button.top >= 56.dp, "botão de 56 dp: ${button.bottom - button.top}")
+    }
+
+    private fun assertFits(text: String) {
+        val node = composeRule.onNodeWithText(text, useUnmergedTree = true)
+        node.performScrollTo().assertIsDisplayed()
+        val bounds = node.getBoundsInRoot()
+        assertTrue(bounds.left >= 0.dp && bounds.right <= 360.dp, "$text fora da tela: $bounds")
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertFalse(layout.didOverflowHeight, "$text cortado na altura")
+        assertFalse((0 until layout.lineCount).any(layout::isLineEllipsized), "$text com reticências")
     }
 }
