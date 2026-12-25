@@ -2,7 +2,6 @@ package com.personalorganizer.ui.common
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,19 +10,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimeInput
-import androidx.compose.material3.isInputValid
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,13 +31,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.coerceIn
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
+import com.personalorganizer.ui.theme.Space
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -146,10 +159,10 @@ fun TimePickerDialog(
 }
 
 /**
- * Seletor de horário minuto a minuto via digitação, usado em lembretes e treinos.
- * A confirmação é bloqueada enquanto o texto digitado não representar uma hora válida.
+ * Seletor de horário minuto a minuto com dois campos próprios (hora e minuto).
+ * Não depende do `TimeInput` do Material 3 porque ele trata campo vazio como 0 e mantém
+ * um estado válido separado do texto inválido após recriação da tela.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExactTimePickerDialog(
     title: String,
@@ -157,12 +170,16 @@ fun ExactTimePickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (LocalTime) -> Unit,
 ) {
-    val pickerState = rememberTimePickerState(
-        initialHour = initial.hour,
-        initialMinute = initial.minute,
-        is24Hour = true,
-    )
-    val inputValid = pickerState.isInputValid
+    var hourText by rememberSaveable { mutableStateOf(formatTwoDigits(initial.hour)) }
+    var minuteText by rememberSaveable { mutableStateOf(formatTwoDigits(initial.minute)) }
+    val minuteFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+
+    val parsedHour = hourText.toIntOrNull()
+    val parsedMinute = minuteText.toIntOrNull()
+    val hourError = hourText.isNotEmpty() && (parsedHour == null || parsedHour !in 0..23)
+    val minuteError = minuteText.isNotEmpty() && (parsedMinute == null || parsedMinute !in 0..59)
+    val canConfirm = parsedHour != null && parsedHour in 0..23 && parsedMinute != null && parsedMinute in 0..59
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -173,34 +190,187 @@ fun ExactTimePickerDialog(
             )
         },
         text = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                contentAlignment = Alignment.Center,
+            val stacked = LocalDensity.current.fontScale >= 1.3f
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                TimeInput(state = pickerState)
+                if (stacked) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(Space.m),
+                    ) {
+                        TimeDigitField(
+                            text = hourText,
+                            onTextChange = { hourText = it },
+                            label = stringResource(R.string.time_hour_label),
+                            isError = hourError,
+                            errorText = stringResource(R.string.time_hour_error),
+                            imeAction = ImeAction.Next,
+                            onImeAction = { minuteFocusRequester.requestFocus() },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TimeDigitField(
+                            text = minuteText,
+                            onTextChange = { minuteText = it },
+                            label = stringResource(R.string.time_minute_label),
+                            isError = minuteError,
+                            errorText = stringResource(R.string.time_minute_error),
+                            imeAction = ImeAction.Done,
+                            onImeAction = { focusManager.clearFocus() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(minuteFocusRequester),
+                        )
+                    }
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(Space.s),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        TimeDigitField(
+                            text = hourText,
+                            onTextChange = { hourText = it },
+                            label = stringResource(R.string.time_hour_label),
+                            isError = hourError,
+                            errorText = stringResource(R.string.time_hour_error),
+                            imeAction = ImeAction.Next,
+                            onImeAction = { minuteFocusRequester.requestFocus() },
+                            modifier = Modifier.widthIn(min = 96.dp, max = 112.dp),
+                        )
+                        Text(
+                            text = ":",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(top = Space.m),
+                        )
+                        TimeDigitField(
+                            text = minuteText,
+                            onTextChange = { minuteText = it },
+                            label = stringResource(R.string.time_minute_label),
+                            isError = minuteError,
+                            errorText = stringResource(R.string.time_minute_error),
+                            imeAction = ImeAction.Done,
+                            onImeAction = { focusManager.clearFocus() },
+                            modifier = Modifier
+                                .widthIn(min = 96.dp, max = 112.dp)
+                                .focusRequester(minuteFocusRequester),
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = inputValid,
+                enabled = canConfirm,
                 onClick = {
-                    if (pickerState.isInputValid) {
-                        onConfirm(LocalTime.of(pickerState.hour, pickerState.minute))
+                    val h = hourText.toIntOrNull()
+                    val m = minuteText.toIntOrNull()
+                    if (h != null && h in 0..23 && m != null && m in 0..59) {
+                        onConfirm(LocalTime.of(h, m))
                     }
                 },
+                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(stringResource(R.string.categories_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text(stringResource(R.string.common_cancel))
             }
         },
     )
 }
+
+@Composable
+private fun TimeDigitField(
+    text: String,
+    onTextChange: (String) -> Unit,
+    label: String,
+    isError: Boolean,
+    errorText: String,
+    imeAction: ImeAction,
+    onImeAction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var selection by remember { mutableStateOf(TextRange(text.length)) }
+    var composition by remember { mutableStateOf<TextRange?>(null) }
+    var focused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(focused) {
+        if (focused) {
+            selection = TextRange(0, text.length)
+        }
+    }
+
+    val fieldValue = TextFieldValue(
+        text = text,
+        selection = selection.coerceIn(0, text.length),
+        composition = composition,
+    )
+
+    OutlinedTextField(
+        value = fieldValue,
+        onValueChange = { next ->
+            val accepted = filterTwoDigits(current = text, selection = selection, nextText = next.text)
+            if (accepted == next.text) {
+                onTextChange(accepted)
+                selection = next.selection
+                composition = next.composition
+            } else {
+                onTextChange(accepted)
+                selection = TextRange(accepted.length)
+                composition = null
+            }
+        },
+        label = { Text(label) },
+        singleLine = true,
+        isError = isError,
+        supportingText = if (isError) {
+            {
+                Text(
+                    text = errorText,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+        } else {
+            null
+        },
+        textStyle = MaterialTheme.typography.titleLarge.copy(textAlign = TextAlign.Center),
+        shape = MaterialTheme.shapes.medium,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Number,
+            imeAction = imeAction,
+        ),
+        keyboardActions = KeyboardActions(
+            onNext = { onImeAction() },
+            onDone = { onImeAction() },
+        ),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .onFocusChanged { state ->
+                if (state.isFocused != focused) {
+                    focused = state.isFocused
+                    if (state.isFocused) {
+                        selection = TextRange(0, text.length)
+                    }
+                }
+            },
+    )
+}
+
+private fun filterTwoDigits(current: String, selection: TextRange, nextText: String): String {
+    if (selection.collapsed && current.length >= 2 && nextText.length > current.length && nextText.all(Char::isDigit)) {
+        return current
+    }
+    return nextText.filter(Char::isDigit).take(2)
+}
+
+private fun formatTwoDigits(value: Int): String = String.format(Locale.ROOT, "%02d", value)
 
 @Composable
 private fun TimeStepperColumn(

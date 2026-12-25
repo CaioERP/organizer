@@ -727,7 +727,11 @@ fun AppNav(
                             ImportantDateEditorScreen(
                                 id = route.id,
                                 container = container,
-                                onClose = { navController.popBackStack() },
+                                onClose = {
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.popBackStack()
+                                    }
+                                },
                             )
                         }
                         screen<ListDetailRoute> { entry ->

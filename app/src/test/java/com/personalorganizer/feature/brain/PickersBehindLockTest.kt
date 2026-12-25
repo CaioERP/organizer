@@ -4,12 +4,13 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -219,9 +220,10 @@ class PickersBehindLockTest {
     }
 
     private fun setTimeInput(hour: String, minute: String) {
-        val fields = composeRule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))
-        fields[0].performTextReplacement(hour)
-        fields[1].performTextReplacement(minute)
+        composeRule.onNode(hasText("Hora") and hasSetTextAction() and hasAnyAncestor(isDialog()))
+            .performTextReplacement(hour)
+        composeRule.onNode(hasText("Minuto") and hasSetTextAction() and hasAnyAncestor(isDialog()))
+            .performTextReplacement(minute)
     }
 
     @Test
@@ -301,6 +303,33 @@ class PickersBehindLockTest {
         restoration.emulateSavedInstanceStateRestore()
 
         inDialog("Salvar").performClick()
+        composeRule.onNodeWithText("14:37").assertExists()
+    }
+
+    @Test
+    fun reminder_coveringTimePickerKeepsTypedChoiceWhenUncovered() {
+        val container = container()
+        var covered by mutableStateOf(false)
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) { LockGate(covered) { reminderEditor(container)() } }
+        }
+        composeRule.onNodeWithText("Horário (opcional)").performClick()
+        setTimeInput("14", "37")
+        composeRule.onNode(hasText("Minuto") and hasSetTextAction() and hasAnyAncestor(isDialog()))
+            .assert(hasText("37"))
+
+        covered = true
+        composeRule.waitForIdle()
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+
+        covered = false
+        composeRule.waitForIdle()
+        composeRule.onNode(hasText("Hora") and hasSetTextAction() and hasAnyAncestor(isDialog()))
+            .assert(hasText("14"))
+        composeRule.onNode(hasText("Minuto") and hasSetTextAction() and hasAnyAncestor(isDialog()))
+            .assert(hasText("37"))
+        inDialog("Salvar").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("14:37").assertExists()
     }
 }

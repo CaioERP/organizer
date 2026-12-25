@@ -375,6 +375,10 @@
     <string name="reminder_time_optional">Horário (opcional)</string>
     <string name="reminder_time_title">Horário</string>
     <string name="reminder_time_none">Sem horário</string>
+    <string name="time_hour_label">Hora</string>
+    <string name="time_minute_label">Minuto</string>
+    <string name="time_hour_error">De 0 a 23</string>
+    <string name="time_minute_error">De 0 a 59</string>
     <string name="reminder_repeat_label">Repetição</string>
     <string name="reminder_repeat_once">Uma vez</string>
     <string name="reminder_repeat_daily">Todo dia</string>
