@@ -50,15 +50,83 @@ import java.time.LocalTime
 private val SMALL_WIDTH_THRESHOLD = 300.dp
 private val NORMAL_VERTICAL_PADDING = 12.dp
 private val COMPACT_VERTICAL_PADDING = Space.s
+private val CONTAINER_HORIZONTAL_PADDING = Space.m
+private val ICON_SIZE = 20.dp
+private val ICON_SPACER = 10.dp
+private val BUTTON_SPACER = Space.m
+private val BUTTON_HORIZONTAL_PADDING = Space.m
 private const val LINE_HEIGHT_FACTOR = 1.35f
 private const val SUBTITLE_SIZE_SP = 12f
 private const val TITLE_SIZE_SP = 17f
+private const val EMPTY_COMPACT_TITLE_SIZE_SP = 12f
 private const val ACTION_SIZE_SP = 13f
+private const val CHAR_WIDTH_FACTOR = 0.58f
+private const val EMPTY_CHAR_WIDTH_FACTOR = 0.48f
+private const val MIN_READABLE_TITLE_DP_AT_1X = 76f
 
-internal fun subtitleFitsVertically(size: DpSize, fontScale: Float): Boolean {
-    val availableDp = (size.height - NORMAL_VERTICAL_PADDING * 2).value
+internal data class WorkoutWidgetLayout(
+    val showSubtitle: Boolean,
+    val verticalPadding: Dp,
+    val showIcon: Boolean,
+    val showButton: Boolean,
+    val titleFontSize: TextUnit,
+)
+
+internal fun workoutWidgetLayout(
+    size: DpSize,
+    fontScale: Float,
+    title: String,
+    actionLabel: String,
+    isEmpty: Boolean,
+): WorkoutWidgetLayout {
     val twoLinesDp = (SUBTITLE_SIZE_SP + TITLE_SIZE_SP) * fontScale * LINE_HEIGHT_FACTOR
-    return twoLinesDp <= availableDp
+    val normalAvailableDp = (size.height - NORMAL_VERTICAL_PADDING * 2).value
+    val compactAvailableDp = (size.height - COMPACT_VERTICAL_PADDING * 2).value
+    val (showSubtitle, verticalPadding) = when {
+        twoLinesDp <= normalAvailableDp -> true to NORMAL_VERTICAL_PADDING
+        twoLinesDp <= compactAvailableDp -> true to COMPACT_VERTICAL_PADDING
+        else -> false to COMPACT_VERTICAL_PADDING
+    }
+    if (showSubtitle) {
+        return WorkoutWidgetLayout(
+            showSubtitle = true,
+            verticalPadding = verticalPadding,
+            showIcon = true,
+            showButton = true,
+            titleFontSize = TITLE_SIZE_SP.sp,
+        )
+    }
+
+    val innerWidthDp = (size.width - CONTAINER_HORIZONTAL_PADDING * 2).value
+    val iconBlockDp = ICON_SIZE.value + ICON_SPACER.value
+    val buttonTextWidthDp = actionLabel.length * ACTION_SIZE_SP * fontScale * CHAR_WIDTH_FACTOR
+    val buttonBlockDp = BUTTON_SPACER.value + BUTTON_HORIZONTAL_PADDING.value * 2 + buttonTextWidthDp
+    val availableWithBothDp = innerWidthDp - iconBlockDp - buttonBlockDp
+    val requiredTitleDp = if (isEmpty) {
+        title.length * TITLE_SIZE_SP * fontScale * EMPTY_CHAR_WIDTH_FACTOR
+    } else {
+        MIN_READABLE_TITLE_DP_AT_1X * fontScale
+    }
+    val small = size.width < SMALL_WIDTH_THRESHOLD
+    val fitsWithBoth = availableWithBothDp >= requiredTitleDp
+    val showIcon = fitsWithBoth || small
+    val showButton = fitsWithBoth || !small
+
+    val availableTitleDp = innerWidthDp -
+        (if (showIcon) iconBlockDp else 0f) -
+        (if (showButton) buttonBlockDp else 0f)
+    val titleFontSize = if (isEmpty && title.length * TITLE_SIZE_SP * fontScale * EMPTY_CHAR_WIDTH_FACTOR > availableTitleDp) {
+        EMPTY_COMPACT_TITLE_SIZE_SP.sp
+    } else {
+        TITLE_SIZE_SP.sp
+    }
+    return WorkoutWidgetLayout(
+        showSubtitle = false,
+        verticalPadding = verticalPadding,
+        showIcon = showIcon,
+        showButton = showButton,
+        titleFontSize = titleFontSize,
+    )
 }
 
 private fun buttonVerticalPadding(size: DpSize, containerVerticalPadding: Dp, fontScale: Float): Dp {
@@ -158,46 +226,50 @@ fun WorkoutWidgetContent(
     val workoutIntent = AppDeepLink.toIntent(context, AppDeepLink.Workout())
     val size = LocalSize.current
     val fontScale = context.resources.configuration.fontScale
-    val showSubtitle = subtitleFitsVertically(size, fontScale)
-    val containerVerticalPadding = if (showSubtitle) NORMAL_VERTICAL_PADDING else COMPACT_VERTICAL_PADDING
-    val actionVerticalPadding = buttonVerticalPadding(size, containerVerticalPadding, fontScale)
+    val layout = workoutWidgetLayout(
+        size = size,
+        fontScale = fontScale,
+        title = texts.title,
+        actionLabel = texts.actionLabel,
+        isEmpty = model == WorkoutWidgetModel.Empty,
+    )
+    val actionVerticalPadding = buttonVerticalPadding(size, layout.verticalPadding, fontScale)
 
-    if (showSubtitle) {
+    if (layout.showSubtitle) {
         Row(
-            modifier = widgetContainerModifier(containerVerticalPadding).clickable(actionStartActivity(workoutIntent)),
+            modifier = widgetContainerModifier(layout.verticalPadding).clickable(actionStartActivity(workoutIntent)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             WorkoutIcon(colors)
-            Spacer(modifier = GlanceModifier.width(10.dp))
+            Spacer(modifier = GlanceModifier.width(ICON_SPACER))
             Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
                     text = texts.displaySubtitle,
-                    style = TextStyle(color = colors.soft, fontSize = 12.sp),
+                    style = TextStyle(color = colors.soft, fontSize = SUBTITLE_SIZE_SP.sp),
                     maxLines = 1,
                 )
-                WorkoutTitle(texts.title, colors)
+                WorkoutTitle(texts.title, colors, fontSize = layout.titleFontSize)
             }
-            Spacer(modifier = GlanceModifier.width(12.dp))
+            Spacer(modifier = GlanceModifier.width(BUTTON_SPACER))
             WorkoutActionButton(texts.actionLabel, colors, actionVerticalPadding)
         }
     } else {
-        val titleSize = if (model == WorkoutWidgetModel.Empty) 12.sp else 17.sp
         val fullDescription = listOf(texts.title, texts.fullSubtitle, texts.actionLabel)
             .filter { it.isNotBlank() }
             .joinToString(", ")
         Row(
-            modifier = widgetContainerModifier(containerVerticalPadding)
+            modifier = widgetContainerModifier(layout.verticalPadding)
                 .clickable(actionStartActivity(workoutIntent))
                 .semantics { contentDescription = fullDescription },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (small) {
+            if (layout.showIcon) {
                 WorkoutIcon(colors)
-                Spacer(modifier = GlanceModifier.width(10.dp))
-                WorkoutTitle(texts.title, colors, GlanceModifier.defaultWeight(), fontSize = titleSize)
-            } else {
-                WorkoutTitle(texts.title, colors, GlanceModifier.defaultWeight(), fontSize = titleSize)
-                Spacer(modifier = GlanceModifier.width(12.dp))
+                Spacer(modifier = GlanceModifier.width(ICON_SPACER))
+            }
+            WorkoutTitle(texts.title, colors, GlanceModifier.defaultWeight(), fontSize = layout.titleFontSize)
+            if (layout.showButton) {
+                Spacer(modifier = GlanceModifier.width(BUTTON_SPACER))
                 WorkoutActionButton(texts.actionLabel, colors, actionVerticalPadding)
             }
         }

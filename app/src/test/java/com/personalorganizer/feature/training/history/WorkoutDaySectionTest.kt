@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -35,6 +36,7 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.concurrent.Executors
 import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
@@ -58,7 +60,12 @@ class WorkoutDaySectionTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        val queryExecutor = Executors.newSingleThreadExecutor()
+        cleanup.onClose { queryExecutor.shutdownNow() }
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .setQueryExecutor(queryExecutor)
+            .build()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val dataStore = PreferenceDataStoreFactory.create(
             scope = scope,
@@ -140,12 +147,14 @@ class WorkoutDaySectionTest {
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
                 Column {
-                    WorkoutDaySection(day = controlDay, container = container, onOpenSession = {})
                     WorkoutDaySection(day = day, container = container, onOpenSession = {})
+                    WorkoutDaySection(day = controlDay, container = container, onOpenSession = {})
                 }
             }
         }
         composeRule.waitForText("Treino controle")
+        runBlocking { container.history.observeOn(day).first() }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Treino controle").assertIsDisplayed()
         composeRule.onAllNodesWithText("Treinos").assertCountEquals(1)
     }
@@ -161,12 +170,16 @@ class WorkoutDaySectionTest {
         composeRule.setContent {
             OrganizerTheme(ThemeMode.LIGHT) {
                 Column {
-                    WorkoutDaySection(day = controlDay, container = container, onOpenSession = {})
                     WorkoutDaySection(day = future, container = container, onOpenSession = {})
+                    WorkoutDaySection(day = controlDay, container = container, onOpenSession = {})
                 }
             }
         }
         composeRule.waitForText("Treino controle")
+        // Com o executor sequencial do Room, compor `future` antes de `controlDay` e concluir uma consulta
+        // após ele garante que qualquer consulta pendente do dia futuro já respondeu antes da asserção.
+        runBlocking { container.history.observeOn(future).first() }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Treino controle").assertIsDisplayed()
         composeRule.onAllNodesWithText("Treinos").assertCountEquals(1)
         composeRule.onNodeWithText("Treino futuro").assertDoesNotExist()

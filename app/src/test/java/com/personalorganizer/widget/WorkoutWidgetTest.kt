@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.glance.action.ActionModifier
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
@@ -450,6 +451,148 @@ class WorkoutWidgetTest {
             assertTrue("Treino B" in texts)
             assertTrue("Começar" in texts)
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun allScales_allStatesAndSizes_keepHeightUnclippedAndSmallAt115Complete() {
+        val scales = listOf(1.0f, 1.15f, 1.3f, 1.5f, 1.8f, 2.0f)
+        val cases = listOf(
+            Triple(
+                WorkoutWidgetModel.Suggested("Treino B", exerciseCount = 6, lastDoneDay = today.minusDays(6)),
+                null as LocalTime?,
+                "Treino B" to "Começar",
+            ),
+            Triple(
+                WorkoutWidgetModel.Running("Treino B", startedAt = 1L),
+                LocalTime.of(18, 40),
+                "Treino B" to "Continuar",
+            ),
+            Triple(
+                WorkoutWidgetModel.Empty,
+                null,
+                "Monte seu treino" to "Abrir",
+            ),
+        )
+        for (scale in scales) {
+            for (size in listOf(smallSize, largeSize)) {
+                for ((model, startTime, expected) in cases) {
+                    val (expectedTitle, expectedAction) = expected
+                    val (container, textViews) = renderWidgetAtScale(
+                        size = size,
+                        fontScale = scale,
+                        model = model,
+                        startTime = startTime,
+                    )
+                    for (tv in textViews) {
+                        val bounds = rectInContainer(container, tv)
+                        assertTrue(
+                            bounds.top >= 0 && bounds.bottom <= container.height &&
+                                bounds.left >= 0 && bounds.right <= container.width,
+                            "View '${tv.text}' clipped at scale=$scale size=$size model=$model: bounds=$bounds container=${container.width}x${container.height}",
+                        )
+                        val layout = tv.layout
+                        if (layout != null && layout.lineCount > 0) {
+                            assertTrue(
+                                layout.getLineBottom(0) <= tv.height,
+                                "Text '${tv.text}' height clipped at scale=$scale size=$size model=$model: lineBottom=${layout.getLineBottom(0)} viewHeight=${tv.height}",
+                            )
+                        }
+                    }
+
+                    val byText = textViews.associateBy { it.text.toString() }
+                    val titleView = byText[expectedTitle]
+                    assertTrue(titleView != null, "Missing title '$expectedTitle' at scale=$scale size=$size model=$model")
+                    if (model != WorkoutWidgetModel.Empty) {
+                        val titleLayout = titleView.layout
+                        if (titleLayout != null && titleLayout.lineCount > 0) {
+                            assertEquals(
+                                0,
+                                titleLayout.getEllipsisCount(0),
+                                "Title '$expectedTitle' ellipsized at scale=$scale size=$size model=$model",
+                            )
+                        }
+                    }
+
+                    val actionView = byText[expectedAction]
+                    if (actionView != null) {
+                        val actionLayout = actionView.layout
+                        if (actionLayout != null && actionLayout.lineCount > 0) {
+                            assertEquals(
+                                0,
+                                actionLayout.getEllipsisCount(0),
+                                "Action '$expectedAction' ellipsized at scale=$scale size=$size model=$model",
+                            )
+                        }
+                    }
+
+                    if (scale == 1.15f && size == smallSize) {
+                        assertTrue(
+                            actionView != null,
+                            "Button '$expectedAction' must be present at 1.15x in small size for $model",
+                        )
+                        assertTrue(
+                            byText.keys.any {
+                                it.startsWith("Próximo treino") || it.startsWith("Treino em andamento") || it == "Treino"
+                            },
+                            "Subtitle must be present at 1.15x in small size for $model, found=${byText.keys}",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun emptyState_mediumFont115_doesNotShrinkTitleBelow1x() {
+        for (size in listOf(smallSize, largeSize)) {
+            val (_, views1x) = renderWidgetAtScale(size = size, fontScale = 1.0f, model = WorkoutWidgetModel.Empty)
+            val (_, views115x) = renderWidgetAtScale(size = size, fontScale = 1.15f, model = WorkoutWidgetModel.Empty)
+            val title1x = views1x.first { it.text.toString() == "Monte seu treino" }
+            val title115x = views115x.first { it.text.toString() == "Monte seu treino" }
+            assertTrue(
+                title115x.textSize >= title1x.textSize,
+                "Empty title shrank at 1.15x in $size: 1x=${title1x.textSize}px, 1.15x=${title115x.textSize}px",
+            )
+        }
+    }
+
+    @Test
+    fun layoutCalculation_tries8dpBeforeHidingSubtitle_andKeepsIconOrButtonWhenTitleFits() {
+        val smallAt1x = workoutWidgetLayout(smallSize, 1.0f, "Treino B", "Começar", isEmpty = false)
+        assertTrue(smallAt1x.showSubtitle)
+        assertEquals(12.dp, smallAt1x.verticalPadding)
+        assertTrue(smallAt1x.showIcon && smallAt1x.showButton)
+
+        val smallAt115x = workoutWidgetLayout(smallSize, 1.15f, "Treino B", "Começar", isEmpty = false)
+        assertTrue(smallAt115x.showSubtitle)
+        assertEquals(8.dp, smallAt115x.verticalPadding)
+        assertTrue(smallAt115x.showIcon && smallAt115x.showButton)
+
+        val smallAt13x = workoutWidgetLayout(smallSize, 1.3f, "Treino B", "Começar", isEmpty = false)
+        assertTrue(!smallAt13x.showSubtitle)
+        assertEquals(8.dp, smallAt13x.verticalPadding)
+        assertTrue(smallAt13x.showIcon && !smallAt13x.showButton)
+
+        // Wide & short: subtitle doesn't fit, but name has plenty of width alongside both icon and button.
+        val wideShortAt13x = workoutWidgetLayout(DpSize(320.dp, 64.dp), 1.3f, "Treino B", "Continuar", isEmpty = false)
+        assertTrue(!wideShortAt13x.showSubtitle)
+        assertTrue(wideShortAt13x.showIcon && wideShortAt13x.showButton)
+
+        val largeAt15x = workoutWidgetLayout(largeSize, 1.5f, "Treino B", "Continuar", isEmpty = false)
+        assertTrue(largeAt15x.showSubtitle)
+        assertEquals(12.dp, largeAt15x.verticalPadding)
+
+        val largeAt2x = workoutWidgetLayout(largeSize, 2.0f, "Treino B", "Continuar", isEmpty = false)
+        assertTrue(!largeAt2x.showSubtitle)
+        assertTrue(!largeAt2x.showIcon && largeAt2x.showButton)
+
+        // Empty state keeps 17sp while it fits and only shrinks when it wouldn't fit.
+        val emptySmallAt13x = workoutWidgetLayout(smallSize, 1.3f, "Monte seu treino", "Abrir", isEmpty = true)
+        assertEquals(17.sp, emptySmallAt13x.titleFontSize)
+        val emptySmallAt2x = workoutWidgetLayout(smallSize, 2.0f, "Monte seu treino", "Abrir", isEmpty = true)
+        assertEquals(12.sp, emptySmallAt2x.titleFontSize)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.personalorganizer
 
 import android.app.Application
+import android.content.res.Configuration
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.personalorganizer.data.backup.PendingRestore
@@ -21,9 +22,11 @@ class App : Application() {
         @VisibleForTesting internal set
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var lastFontScale: Float = 0f
 
     override fun onCreate() {
         super.onCreate()
+        lastFontScale = resources.configuration.fontScale
         // Antes de o Room e o DataStore abrirem os arquivos: aplica uma restauração de backup pendente.
         PendingRestore.applyIfPresent(filesDir, getDatabasePath("organizer.db"))
         // O que o timer guardou fala do banco que uma restauração substituiu: sai antes de ele nascer.
@@ -57,6 +60,22 @@ class App : Application() {
         appScope.launch {
             com.personalorganizer.widget.widgetRefreshTriggers(container).collect {
                 WidgetUpdater.updateAll(this@App)
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (newConfig.fontScale != lastFontScale) {
+            lastFontScale = newConfig.fontScale
+            appScope.launch {
+                try {
+                    WidgetUpdater.updateAll(this@App)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.e("App", "Falha ao atualizar os widgets após mudança de fonte", e)
+                }
             }
         }
     }

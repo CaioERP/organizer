@@ -1,6 +1,7 @@
 package com.personalorganizer.widget
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import androidx.glance.appwidget.updateAll
 import com.personalorganizer.AppContainer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,7 +32,12 @@ object WidgetUpdater {
         suppressNextTrigger.set(false)
     }
 
+    @VisibleForTesting
+    @Volatile
+    internal var onUpdateAllForTest: ((Context) -> Unit)? = null
+
     suspend fun updateAll(context: Context) {
+        onUpdateAllForTest?.invoke(context)
         CheckInWidget().updateAll(context)
         CounterWidget().updateAll(context)
         YesNoWidget().updateAll(context)
