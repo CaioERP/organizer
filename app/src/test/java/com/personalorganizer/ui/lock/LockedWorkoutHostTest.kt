@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
@@ -38,8 +41,9 @@ import com.personalorganizer.ui.theme.OrganizerTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -78,8 +82,8 @@ class LockedWorkoutHostTest {
                 .allowMainThreadQueries()
                 .build(),
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        closeAfterUi.onClose { scope.cancel() }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        closeAfterUi.onClose { runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() } }
         val clock = object : Clock() {
             override fun getZone(): ZoneId = ZoneOffset.UTC
             override fun withZone(zone: ZoneId): Clock = this
@@ -336,5 +340,140 @@ class LockedWorkoutHostTest {
         show = true
         composeRule.waitForText("65")
         composeRule.onNodeWithText("65").assertIsDisplayed()
+    }
+
+    @Test
+    fun picker_addTwice_addsBothExercises() {
+        val id = startWorkout()
+        runBlocking {
+            container.exercises.create(
+                ExerciseDraft(
+                    name = "Crucifixo host",
+                    muscle = MuscleGroup.CHEST,
+                    type = ExerciseType.LOAD_REPS,
+                    equipment = Equipment.DUMBBELL,
+                    loadStepGrams = 2_000,
+                    note = null,
+                    defaultRestSeconds = 60,
+                ),
+            )
+            container.exercises.create(
+                ExerciseDraft(
+                    name = "Desenvolvimento host",
+                    muscle = MuscleGroup.SHOULDERS,
+                    type = ExerciseType.LOAD_REPS,
+                    equipment = Equipment.DUMBBELL,
+                    loadStepGrams = 2_000,
+                    note = null,
+                    defaultRestSeconds = 60,
+                ),
+            )
+        }
+        composeRule.setContent {
+            val pass by container.workoutPass.pass.collectAsState()
+            OrganizerTheme(ThemeMode.LIGHT) {
+                if (pass is WorkoutPass.Pass.Session || pass is WorkoutPass.Pass.Summary) {
+                    LockedWorkoutHost(
+                        pass = pass,
+                        container = container,
+                        onLeave = {},
+                        onDiscard = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForText("Supino")
+
+        // Primeira abertura: adiciona Crucifixo host.
+        composeRule.onNodeWithText("Adicionar exercício").performScrollTo().performClick()
+        composeRule.waitForText("Adicionar exercícios")
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("host")
+        composeRule.waitForText("Crucifixo host")
+        composeRule.onNodeWithText("Crucifixo host").performClick()
+        composeRule.onNodeWithText("Adicionar 1 exercício").performClick()
+        composeRule.waitForText("Finalizar")
+        composeRule.waitForText("Crucifixo host")
+
+        // Segunda abertura: a escolha precisa estar limpa e destravada para adicionar Desenvolvimento host.
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Adicionar exercício"))
+        composeRule.onNodeWithText("Adicionar exercício").performClick()
+        composeRule.waitForText("Adicionar exercícios")
+        composeRule.onAllNodesWithText("Adicionar 1 exercício").assertCountEquals(0)
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("host")
+        composeRule.waitForText("Desenvolvimento host")
+        composeRule.onNodeWithText("Desenvolvimento host").performClick()
+        composeRule.onNodeWithText("Adicionar 1 exercício").performClick()
+        composeRule.waitForText("Finalizar")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Desenvolvimento host"))
+        composeRule.waitForText("Desenvolvimento host")
+
+        val names = runBlocking { container.sessions.observeSession(id).first()!!.exercises.map { it.name } }
+        assertEquals(listOf("Supino", "Crucifixo host", "Desenvolvimento host"), names)
+    }
+
+    @Test
+    fun picker_swapTwiceWithoutConfirmedSets() {
+        val id = startWorkout(prefill = false)
+        runBlocking {
+            container.exercises.create(
+                ExerciseDraft(
+                    name = "Crucifixo host",
+                    muscle = MuscleGroup.CHEST,
+                    type = ExerciseType.LOAD_REPS,
+                    equipment = Equipment.DUMBBELL,
+                    loadStepGrams = 2_000,
+                    note = null,
+                    defaultRestSeconds = 60,
+                ),
+            )
+            container.exercises.create(
+                ExerciseDraft(
+                    name = "Supino inclinado host",
+                    muscle = MuscleGroup.CHEST,
+                    type = ExerciseType.LOAD_REPS,
+                    equipment = Equipment.BARBELL,
+                    loadStepGrams = 2_500,
+                    note = null,
+                    defaultRestSeconds = 90,
+                ),
+            )
+        }
+        composeRule.setContent {
+            val pass by container.workoutPass.pass.collectAsState()
+            OrganizerTheme(ThemeMode.LIGHT) {
+                if (pass is WorkoutPass.Pass.Session || pass is WorkoutPass.Pass.Summary) {
+                    LockedWorkoutHost(
+                        pass = pass,
+                        container = container,
+                        onLeave = {},
+                        onDiscard = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForText("Supino")
+
+        // Primeira troca (sem série confirmada, o sessionExerciseId continua o mesmo).
+        composeRule.onNodeWithContentDescription("Mais opções para Supino").performClick()
+        composeRule.onNodeWithText("Trocar exercício").performClick()
+        composeRule.waitForText("Vale só para hoje")
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("host")
+        composeRule.waitForText("Crucifixo host")
+        composeRule.onNodeWithText("Crucifixo host").performClick()
+        composeRule.waitForText("Finalizar")
+        composeRule.waitForText("Crucifixo host")
+
+        // Segunda troca no mesmo sessionExerciseId.
+        composeRule.onNodeWithContentDescription("Mais opções para Crucifixo host").performClick()
+        composeRule.onNodeWithText("Trocar exercício").performClick()
+        composeRule.waitForText("Vale só para hoje")
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("host")
+        composeRule.waitForText("Supino inclinado host")
+        composeRule.onNodeWithText("Supino inclinado host").performClick()
+        composeRule.waitForText("Finalizar")
+        composeRule.waitForText("Supino inclinado host")
+
+        val names = runBlocking { container.sessions.observeSession(id).first()!!.exercises.map { it.name } }
+        assertEquals(listOf("Supino inclinado host"), names)
     }
 }

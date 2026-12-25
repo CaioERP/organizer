@@ -91,9 +91,7 @@ class MainActivity : FragmentActivity() {
             }
             LaunchedEffect(pendingDiscardWorkout) {
                 if (pendingDiscardWorkout) {
-                    if (deepLinkFlow.value == null) {
-                        deepLinkFlow.value = AppDeepLink.Workout(discard = true)
-                    }
+                    deliverWorkoutDiscard()
                     container.lockAuth.consumeDiscardWorkout()
                 }
             }
@@ -194,8 +192,8 @@ class MainActivity : FragmentActivity() {
     private fun requestUnlock(purpose: LockAuthCoordinator.Purpose = LockAuthCoordinator.Purpose.Unlock) {
         val container = container
         if (BiometricGate.availability(this) != LockAvailability.Available) {
-            if (purpose == LockAuthCoordinator.Purpose.DiscardWorkout && deepLinkFlow.value == null) {
-                deepLinkFlow.value = AppDeepLink.Workout(discard = true)
+            if (purpose == LockAuthCoordinator.Purpose.DiscardWorkout) {
+                deliverWorkoutDiscard()
             }
             container.appLock.unlock()
             container.appScope.launch { container.lockPreferences.setEnabled(false) }
@@ -203,6 +201,14 @@ class MainActivity : FragmentActivity() {
         }
         // Se já há um prompt aberto (ex.: a Activity foi recriada), o pedido é ignorado.
         container.lockAuth.request(purpose)
+    }
+
+    /** Só entrega o pedido de descarte quando não há outro link (ex.: texto compartilhado) esperando. */
+    private fun deliverWorkoutDiscard() {
+        val current = deepLinkFlow.value
+        if (current == null || current is AppDeepLink.Workout) {
+            deepLinkFlow.value = AppDeepLink.Workout(discard = true)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

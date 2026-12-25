@@ -8,9 +8,11 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.printToString
@@ -281,6 +283,7 @@ class MainActivityLockTest {
             waitForText("Supino")
             scenario.onActivity { app.container.lockAuth.onSuccess() }
 
+            composeRule.waitUntil(5_000) { !app.container.appLock.locked.value }
             waitForText("Nada foi confirmado. Descartar este treino?")
             assertFalse(app.container.appLock.locked.value)
         }
@@ -288,7 +291,7 @@ class MainActivityLockTest {
 
     @Test
     fun discardRequest_withPendingSharedLink_deliversSharedLinkInsteadOfDiscard() {
-        startActiveWorkout(withConfirmedSet = false)
+        val id = startActiveWorkout(withConfirmedSet = false)
         val sendIntent = Intent(app, MainActivity::class.java).apply {
             action = Intent.ACTION_SEND
             type = "text/plain"
@@ -306,7 +309,14 @@ class MainActivityLockTest {
             waitForText("Salvar link")
             composeRule.onAllNodesWithText("Salvar link").onFirst().assertIsDisplayed()
             composeRule.onNodeWithText("https://example.com/prioritario").assertIsDisplayed()
+            composeRule.onNodeWithText("Nada foi confirmado. Descartar este treino?").assertDoesNotExist()
             composeRule.onNodeWithText("Descartar este treino?").assertDoesNotExist()
+
+            // Fechar o editor de link volta ao app sem abrir descarte e mantendo o treino ativo.
+            composeRule.onNodeWithContentDescription("Fechar").performClick()
+            waitForText("Dias")
+            composeRule.onNodeWithText("Nada foi confirmado. Descartar este treino?").assertDoesNotExist()
+            assertTrue(runBlocking { app.container.sessions.observeSession(id).first() != null })
         }
     }
 
@@ -374,8 +384,8 @@ class MainActivityLockTest {
 
     @Test
     fun unlock_noDeviceLock_afterDiscardRequest_opensDialog() {
-        startActiveWorkout(withConfirmedSet = false)
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        val id = startActiveWorkout(withConfirmedSet = false)
+        ActivityScenario.launch(MainActivity::class.java).use {
             waitForText("Supino")
             setBiometricAvailable(false)
 
@@ -383,8 +393,108 @@ class MainActivityLockTest {
             waitForText("Nada foi confirmado. Descartar este treino?")
             composeRule.onNodeWithText("Descartar").performClick()
 
+            composeRule.waitUntil(5_000) { !app.container.appLock.locked.value }
             waitForText("Nada foi confirmado. Descartar este treino?")
-            assertFalse(app.container.appLock.locked.value)
+            composeRule.onNodeWithText("Descartar").performClick()
+            composeRule.waitUntil(5_000) {
+                runBlocking { app.container.sessions.observeSession(id).first() == null }
+            }
+            waitForText("Treino avulso")
+        }
+    }
+
+    @Test
+    fun discardRequest_openedFromNotification_opensDiscardDialog() {
+        val id = startActiveWorkout(withConfirmedSet = false)
+        val notifIntent = AppDeepLink.toIntent(app, AppDeepLink.Workout())
+        ActivityScenario.launch<MainActivity>(notifIntent).use { scenario ->
+            waitForText("Supino")
+
+            composeRule.onNodeWithText("Finalizar").performClick()
+            waitForText("Nada foi confirmado. Descartar este treino?")
+            composeRule.onNodeWithText("Descartar").performClick()
+            composeRule.waitForIdle()
+
+            scenario.onActivity { app.container.lockAuth.onSuccess() }
+            composeRule.waitUntil(5_000) { !app.container.appLock.locked.value }
+            waitForText("Nada foi confirmado. Descartar este treino?")
+            composeRule.onNodeWithText("Descartar").performClick()
+            composeRule.waitUntil(5_000) {
+                runBlocking { app.container.sessions.observeSession(id).first() == null }
+            }
+            waitForText("Treino avulso")
+        }
+    }
+
+    @Test
+    fun discardRequest_openedFromNotification_noDeviceLock_opensDiscardDialog() {
+        val id = startActiveWorkout(withConfirmedSet = false)
+        val notifIntent = AppDeepLink.toIntent(app, AppDeepLink.Workout())
+        ActivityScenario.launch<MainActivity>(notifIntent).use {
+            waitForText("Supino")
+            setBiometricAvailable(false)
+
+            composeRule.onNodeWithText("Finalizar").performClick()
+            waitForText("Nada foi confirmado. Descartar este treino?")
+            composeRule.onNodeWithText("Descartar").performClick()
+
+            composeRule.waitUntil(5_000) { !app.container.appLock.locked.value }
+            waitForText("Nada foi confirmado. Descartar este treino?")
+            composeRule.onNodeWithText("Descartar").performClick()
+            composeRule.waitUntil(5_000) {
+                runBlocking { app.container.sessions.observeSession(id).first() == null }
+            }
+            waitForText("Treino avulso")
+        }
+    }
+
+    @Test
+    fun picker_rotation_keepsSelectionAndQuery() {
+        val id = startActiveWorkout(withConfirmedSet = false)
+        runBlocking {
+            app.container.exercises.create(
+                ExerciseDraft(
+                    name = "Crucifixo exclusivo",
+                    muscle = MuscleGroup.CHEST,
+                    type = ExerciseType.LOAD_REPS,
+                    equipment = Equipment.DUMBBELL,
+                    loadStepGrams = 2_000,
+                    note = null,
+                    defaultRestSeconds = 60,
+                ),
+            )
+            app.container.exercises.create(
+                ExerciseDraft(
+                    name = "Desenvolvimento exclusivo",
+                    muscle = MuscleGroup.SHOULDERS,
+                    type = ExerciseType.LOAD_REPS,
+                    equipment = Equipment.DUMBBELL,
+                    loadStepGrams = 2_000,
+                    note = null,
+                    defaultRestSeconds = 60,
+                ),
+            )
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            waitForText("Supino")
+
+            composeRule.onNodeWithText("Adicionar exercício").performScrollTo().performClick()
+            waitForText("Adicionar exercícios")
+            composeRule.onNode(hasSetTextAction()).performTextInput("exclusivo")
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Crucifixo exclusivo").performClick()
+            waitForText("Adicionar 1 exercício")
+
+            scenario.recreate()
+            waitForText("Adicionar 1 exercício")
+            composeRule.onNodeWithText("exclusivo").assertIsDisplayed()
+            composeRule.onNodeWithText("Desenvolvimento exclusivo").assertIsDisplayed()
+
+            composeRule.onNodeWithText("Adicionar 1 exercício").performClick()
+            waitForText("Supino")
+            waitForText("Crucifixo exclusivo")
+            val names = runBlocking { app.container.sessions.observeSession(id).first()!!.exercises.map { it.name } }
+            assertEquals(listOf("Supino", "Crucifixo exclusivo"), names)
         }
     }
 

@@ -14,6 +14,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -35,22 +36,22 @@ import com.personalorganizer.ui.nav.RouteFrame
 
 private sealed interface LockedRoute {
     data object Session : LockedRoute
-    data object AddExercise : LockedRoute
-    data class SwapExercise(val sessionExerciseId: Long) : LockedRoute
+    data class AddExercise(val visitId: Int) : LockedRoute
+    data class SwapExercise(val sessionExerciseId: Long, val visitId: Int) : LockedRoute
 
     companion object {
         val Saver = listSaver<LockedRoute, Any>(
             save = { route ->
                 when (route) {
                     Session -> listOf(0)
-                    AddExercise -> listOf(1)
-                    is SwapExercise -> listOf(2, route.sessionExerciseId)
+                    is AddExercise -> listOf(1, route.visitId)
+                    is SwapExercise -> listOf(2, route.sessionExerciseId, route.visitId)
                 }
             },
             restore = { saved ->
                 when (saved.firstOrNull() as? Int) {
-                    1 -> AddExercise
-                    2 -> SwapExercise(saved[1] as Long)
+                    1 -> AddExercise(saved[1] as Int)
+                    2 -> SwapExercise(saved[1] as Long, saved[2] as Int)
                     else -> Session
                 }
             },
@@ -60,13 +61,27 @@ private sealed interface LockedRoute {
 
 private class LockedHostStoreOwner : ViewModel(), ViewModelStoreOwner {
     override val viewModelStore = ViewModelStore()
+    private val pickerStores = mutableMapOf<Int, ViewModelStore>()
+
+    fun pickerOwner(visitId: Int): ViewModelStoreOwner {
+        val store = pickerStores.getOrPut(visitId) { ViewModelStore() }
+        return object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = store
+        }
+    }
+
+    fun clearPickerStore(visitId: Int) {
+        pickerStores.remove(visitId)?.clear()
+    }
 
     fun clearStore() {
         viewModelStore.clear()
+        pickerStores.values.forEach { it.clear() }
+        pickerStores.clear()
     }
 
     override fun onCleared() {
-        viewModelStore.clear()
+        clearStore()
     }
 
     companion object {
@@ -81,6 +96,30 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/**
+ * Dá a cada abertura da escolha de exercício a própria loja de ViewModels: limpa ao sair da rota
+ * (depois que a gravação já terminou) e mantida se a Activity girar com a escolha aberta.
+ */
+@Composable
+private fun PickerStoreScope(
+    hostOwner: LockedHostStoreOwner,
+    visitId: Int,
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val pickerOwner = remember(hostOwner, visitId) { hostOwner.pickerOwner(visitId) }
+    DisposableEffect(hostOwner, visitId) {
+        onDispose {
+            if (context.findActivity()?.isChangingConfigurations != true) {
+                hostOwner.clearPickerStore(visitId)
+            }
+        }
+    }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides pickerOwner) {
+        content()
+    }
 }
 
 /** Treino, escolha de exercício e resumo, sem `AppNav`. Qualquer outra saída chama [onLeave]. */
@@ -110,6 +149,7 @@ fun LockedWorkoutHost(
     var route by rememberSaveable(pass, stateSaver = LockedRoute.Saver) {
         mutableStateOf(LockedRoute.Session)
     }
+    var nextVisitId by rememberSaveable(pass) { mutableIntStateOf(1) }
     var skippedSets by rememberSaveable { mutableIntStateOf(0) }
 
     CompositionLocalProvider(LocalViewModelStoreOwner provides hostOwner) {
@@ -134,9 +174,9 @@ fun LockedWorkoutHost(
                                         container.workoutPass.showSummary(finishedId)
                                     },
                                     onDiscard = onLeave,
-                                    onAddExercise = { route = LockedRoute.AddExercise },
+                                    onAddExercise = { route = LockedRoute.AddExercise(nextVisitId++) },
                                     onSwapExercise = { sessionExerciseId ->
-                                        route = LockedRoute.SwapExercise(sessionExerciseId)
+                                        route = LockedRoute.SwapExercise(sessionExerciseId, nextVisitId++)
                                     },
                                     openDiscard = false,
                                     onDiscardRequest = onDiscard,
@@ -145,25 +185,29 @@ fun LockedWorkoutHost(
                                     },
                                 )
                             }
-                            LockedRoute.AddExercise -> {
-                                BackHandler { route = LockedRoute.Session }
-                                ExerciseListScreen(
-                                    container = container,
-                                    pick = ExercisePick.ForSession(pass.id),
-                                    onBack = { route = LockedRoute.Session },
-                                    onEdit = {},
-                                    onCreate = null,
-                                )
+                            is LockedRoute.AddExercise -> {
+                                PickerStoreScope(hostOwner = hostOwner, visitId = current.visitId) {
+                                    BackHandler { route = LockedRoute.Session }
+                                    ExerciseListScreen(
+                                        container = container,
+                                        pick = ExercisePick.ForSession(pass.id),
+                                        onBack = { route = LockedRoute.Session },
+                                        onEdit = {},
+                                        onCreate = null,
+                                    )
+                                }
                             }
                             is LockedRoute.SwapExercise -> {
-                                BackHandler { route = LockedRoute.Session }
-                                ExerciseListScreen(
-                                    container = container,
-                                    pick = ExercisePick.Swap(current.sessionExerciseId),
-                                    onBack = { route = LockedRoute.Session },
-                                    onEdit = {},
-                                    onCreate = null,
-                                )
+                                PickerStoreScope(hostOwner = hostOwner, visitId = current.visitId) {
+                                    BackHandler { route = LockedRoute.Session }
+                                    ExerciseListScreen(
+                                        container = container,
+                                        pick = ExercisePick.Swap(current.sessionExerciseId),
+                                        onBack = { route = LockedRoute.Session },
+                                        onEdit = {},
+                                        onCreate = null,
+                                    )
+                                }
                             }
                         }
                     }
