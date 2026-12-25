@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.training
 
+import com.personalorganizer.domain.workout.suggestedWorkoutId
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.time.LogicalDay
@@ -57,10 +58,13 @@ class TrainingViewModel(
         workouts.observeSummaries(),
         pendingQueue.hidden,
     ) { list, hidden ->
+        val visible = list.filterNot { workoutKey(it.id) in hidden }
+        // O selo é recalculado sobre o que está na tela: o treino com exclusão pendente não o segura.
+        val suggested = suggestedWorkoutId(visible)
         TrainingUiState(
             loaded = true,
             today = logicalDay.today(),
-            workouts = list.filterNot { workoutKey(it.id) in hidden },
+            workouts = visible.map { it.copy(suggested = it.id == suggested) },
         )
     }.stateIn(
         scope = viewModelScope,

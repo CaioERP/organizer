@@ -1,5 +1,19 @@
 package com.personalorganizer.feature.training.builder
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -236,5 +250,136 @@ class WorkoutBuilderScreenTest {
         }
         composeRule.onNodeWithText("No bi-set, o descanso vem depois do segundo exercício").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Diminuir Descanso").assertDoesNotExist()
+    }
+
+    @Composable
+    private fun Builder(
+        state: WorkoutBuilderUiState,
+        onMoveBlock: (Long, Int) -> Unit = { _, _ -> },
+        onAnnouncementShown: () -> Unit = {},
+    ) {
+        OrganizerTheme(ThemeMode.LIGHT) {
+            WorkoutBuilderContent(
+                state = state,
+                onBack = {},
+                onRename = {},
+                onAddExercises = {},
+                onEditExercise = {},
+                onUpdateTarget = { _, _ -> },
+                onMoveBlock = onMoveBlock,
+                onJoinWithNext = {},
+                onSplit = {},
+                onRemoveItem = {},
+                onAnnouncementShown = onAnnouncementShown,
+            )
+        }
+    }
+
+    private fun builderState(vararg blocks: List<WorkoutItem>) =
+        WorkoutBuilderUiState(loaded = true, name = "Treino A", blocks = blocks.toList())
+
+    @Test
+    fun superset_showsRestOnlyOnTheSecondExercise() {
+        composeRule.setContent {
+            Builder(builderState(listOf(item(1, "Supino reto", true), item(2, "Crucifixo"))))
+        }
+        composeRule.onAllNodesWithText("3 séries de 8 a 10").assertCountEquals(1)
+        composeRule.onAllNodesWithText("3 séries de 8 a 10, descanso 1min30").assertCountEquals(1)
+    }
+
+    @Test
+    fun announcement_isSpokenWithoutVisibleText_andThenConsumed() {
+        var shown = 0
+        val message = "Supino reto, posição 2 de 2"
+        composeRule.setContent {
+            Builder(
+                builderState(listOf(item(1, "Supino reto"))).copy(announcement = message),
+                onAnnouncementShown = { shown++ },
+            )
+        }
+        composeRule.onNodeWithText(message).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(message)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        composeRule.mainClock.advanceTimeBy(15_000)
+        composeRule.waitForIdle()
+        assertEquals(1, shown)
+    }
+
+    @Test
+    fun handle_hasFullTouchTarget_apartFromTheName() {
+        composeRule.setContent { Builder(builderState(listOf(item(1, "Supino reto")))) }
+        val handle = composeRule.onNodeWithTag("drag_handle", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val name = composeRule.onNodeWithText("Supino reto", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(handle.right - handle.left >= 48.dp, "width ${handle.right - handle.left}")
+        assertTrue(handle.bottom - handle.top >= 48.dp, "height ${handle.bottom - handle.top}")
+        assertTrue(name.left - handle.right >= 8.dp, "gap ${name.left - handle.right}")
+    }
+
+    @Test
+    fun moveActions_areOnTheFocusableRows() {
+        composeRule.setContent {
+            Builder(
+                builderState(
+                    listOf(item(1, "Supino reto", true), item(2, "Crucifixo")),
+                    listOf(item(3, "Voador")),
+                ),
+            )
+        }
+        val nodes = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+            .fetchSemanticsNodes()
+        assertEquals(3, nodes.size)
+        assertTrue(nodes.all { SemanticsActions.OnClick in it.config })
+    }
+
+    @Test
+    fun drag_movesTheCardWithTheFinger() {
+        composeRule.setContent { Builder(builderState(listOf(item(1, "Supino reto")))) }
+        val name = { composeRule.onNodeWithText("Supino reto", useUnmergedTree = true).getUnclippedBoundsInRoot().top }
+        val before = name()
+        composeRule.onNodeWithTag("drag_handle", useUnmergedTree = true).performTouchInput {
+            down(center)
+            moveBy(Offset(0f, viewConfiguration.touchSlop + 20.dp.toPx()))
+        }
+        composeRule.waitForIdle()
+        assertTrue(name() > before, "card did not move: $before -> ${name()}")
+    }
+
+    @Test
+    fun drag_survivesAChangeInTheAllowedDirections() {
+        val moves = mutableListOf<Pair<Long, Int>>()
+        var state by mutableStateOf(builderState(listOf(item(1, "Supino reto"))))
+        composeRule.setContent { Builder(state, onMoveBlock = { id, delta -> moves += id to delta }) }
+        val handle = composeRule.onNodeWithTag("drag_handle", useUnmergedTree = true)
+        handle.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, viewConfiguration.touchSlop + 1f))
+        }
+        state = builderState(listOf(item(1, "Supino reto")), listOf(item(2, "Crucifixo")))
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("drag_handle", useUnmergedTree = true)[0].performTouchInput {
+            moveBy(Offset(0f, 70.dp.toPx()))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(1L to 1), moves)
+    }
+
+    @Test
+    fun cardioTime_walksOnMultiplesOfTheStep() {
+        val base = item(1, "Corrida")
+        val cardio = base.copy(
+            exercise = base.exercise.copy(type = ExerciseType.CARDIO, equipment = null),
+            target = WorkoutTarget(1, 0, null, null, 60, 0),
+        )
+        var saved: WorkoutTarget? = null
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                WorkoutItemSheet(item = cardio, isFirstOfSuperset = false, onDismiss = {}, onSave = { saved = it })
+            }
+        }
+        composeRule.onNodeWithContentDescription("Diminuir Tempo alvo").performClick()
+        composeRule.onNodeWithContentDescription("Aumentar Tempo alvo").performClick()
+        composeRule.onNodeWithText("Salvar").performClick()
+        assertEquals(60, saved?.seconds)
     }
 }

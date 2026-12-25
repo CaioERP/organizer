@@ -173,4 +173,25 @@ class ExerciseListViewModelTest {
         assertTrue(pickState.hiddenReady.isEmpty())
         pickJob.cancel()
     }
+
+    @Test
+    fun pick_tapAfterDone_doesNotAddAgain() = runBlocking {
+        exercises.ensureCatalog()
+        val supino = exercises.observeVisible().first().first { it.catalogKey == "supino_reto" }
+        val workoutId = workouts.create("Treino A")
+        val vm = ExerciseListViewModel(exercises, workouts, pickForWorkoutId = workoutId)
+        val job = launch { vm.state.collect {} }
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+
+        vm.toggleSelection(supino.id)
+        var doneCount = 0
+        vm.addSelected { doneCount++ }
+        withTimeout(5_000) { while (doneCount == 0) kotlinx.coroutines.yield() }
+        vm.addSelected { doneCount++ }
+        kotlinx.coroutines.delay(500)
+
+        assertEquals(1, doneCount)
+        assertEquals(1, workouts.observeWorkout(workoutId).first()!!.items.size)
+        job.cancel()
+    }
 }

@@ -202,13 +202,13 @@ class AdaptiveNavigationTest {
     }
 
     /** Entrega insets de janela à raiz do Compose, como o sistema faria com barras e recorte de câmera. */
-    private fun dispatchInsets(startDp: Int = 0, endDp: Int = 0, bottomDp: Int = 0, imeDp: Int = 0, cutoutStartDp: Int = 0, cutoutEndDp: Int = 0) {
+    private fun dispatchInsets(startDp: Int = 0, endDp: Int = 0, bottomDp: Int = 0, imeDp: Int = 0, cutoutStartDp: Int = 0, cutoutEndDp: Int = 0, topDp: Int = 0) {
         val density = composeRule.density.density
         fun px(dp: Int) = (dp * density).toInt()
         composeRule.runOnUiThread {
             val content = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
             val builder = WindowInsetsCompat.Builder()
-                .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(px(startDp), 0, px(endDp), px(bottomDp)))
+                .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(px(startDp), px(topDp), px(endDp), px(bottomDp)))
                 .setVisible(WindowInsetsCompat.Type.systemBars(), true)
             if (cutoutStartDp > 0 || cutoutEndDp > 0) {
                 builder.setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(px(cutoutStartDp), 0, px(cutoutEndDp), 0))
@@ -297,5 +297,20 @@ class AdaptiveNavigationTest {
         val full = composeRule.onNodeWithTag("full").getBoundsInRoot()
         assertEquals(0.dp, full.left)
         assertEquals(1000.dp, full.right)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp")
+    fun trainingTitle_sitsAtTheSameHeightAsToday() {
+        launch()
+        dispatchInsets(topDp = 32, bottomDp = 48)
+        // O cabeçalho de Hoje começa pela data; é essa margem que o título de Treino repete.
+        val today = composeRule.onNode(hasText("dezembro", substring = true)).getUnclippedBoundsInRoot().top
+
+        composeRule.onNode(isTab and hasText("Treino")).performClick()
+        composeRule.waitForText("Montar do zero")
+
+        val training = composeRule.onNode(hasText("Treino") and !isTab).getUnclippedBoundsInRoot().top
+        assertEquals(today, training)
     }
 }

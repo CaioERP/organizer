@@ -1,5 +1,8 @@
 package com.personalorganizer.feature.training.builder
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.data.repo.WorkoutRepository
@@ -19,7 +22,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Resumo do alvo de um exercício no treino montado (vírgula, sem ponto médio). */
-fun targetSummary(target: WorkoutTarget, type: ExerciseType): String {
+fun targetSummary(target: WorkoutTarget, type: ExerciseType, showRest: Boolean = true): String {
     val parts = mutableListOf<String>()
     if (target.warmupSets > 0) {
         parts += "${target.warmupSets} de aquecimento"
@@ -40,10 +43,8 @@ fun targetSummary(target: WorkoutTarget, type: ExerciseType): String {
             "${target.sets} $seriesWord de $duration"
         }
     }
-    parts += if (target.restSeconds == 0) {
-        "sem descanso"
-    } else {
-        "descanso ${formatDuration(target.restSeconds)}"
+    if (showRest) {
+        parts += if (target.restSeconds == 0) "sem descanso" else "descanso ${formatDuration(target.restSeconds)}"
     }
     return parts.joinToString(", ")
 }
@@ -65,6 +66,7 @@ class WorkoutBuilderViewModel(
     private val queueScope = appScope ?: viewModelScope
     private val pendingQueue = PendingActionQueue(queueScope)
     private val announcement = MutableStateFlow<String?>(null)
+    private val moveLock = Mutex()
 
     val state: StateFlow<WorkoutBuilderUiState> = combine(
         workouts.observeWorkout(workoutId),
@@ -109,17 +111,27 @@ class WorkoutBuilderViewModel(
 
     fun moveBlock(itemId: Long, delta: Int) {
         if (delta == 0) return
-        val currentBlocks = state.value.blocks
-        val blockIndex = currentBlocks.indexOfFirst { block -> block.any { it.id == itemId } }
-        val targetIndex = blockIndex + delta
-        if (blockIndex < 0 || targetIndex !in currentBlocks.indices) return
-        val label = currentBlocks[blockIndex].firstOrNull { it.id == itemId }?.exercise?.name
-            ?: currentBlocks[blockIndex].first().exercise.name
-        announcement.value = "$label, posição ${targetIndex + 1} de ${currentBlocks.size}"
         viewModelScope.launch {
-            pendingQueue.flush()
-            workouts.moveBlock(itemId, delta)
+            // A posição anunciada vem do banco, depois de gravar: dois toques seguidos não leem a tela antiga.
+            moveLock.withLock {
+                pendingQueue.flush()
+                val before = blockPosition(itemId) ?: return@withLock
+                workouts.moveBlock(itemId, delta)
+                val after = blockPosition(itemId) ?: return@withLock
+                if (after.index != before.index) {
+                    announcement.value = "${after.label}, posição ${after.index + 1} de ${after.count}"
+                }
+            }
         }
+    }
+
+    private data class BlockPosition(val label: String, val index: Int, val count: Int)
+
+    private suspend fun blockPosition(itemId: Long): BlockPosition? {
+        val blocks = blocksOf(workouts.observeWorkout(workoutId).first()?.items.orEmpty())
+        val index = blocks.indexOfFirst { block -> block.any { it.id == itemId } }
+        if (index < 0) return null
+        return BlockPosition(blocks[index].first { it.id == itemId }.exercise.name, index, blocks.size)
     }
 
     fun joinWithNext(itemId: Long) {

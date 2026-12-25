@@ -176,6 +176,23 @@ class WorkoutBuilderViewModelTest {
     }
 
     @Test
+    fun move_twiceInARow_announcesTheFinalPosition() = runBlocking {
+        val w = workouts.create("A")
+        workouts.addExercises(w, listOf(own("Supino reto"), own("Crucifixo"), own("Voador")))
+        val vm = WorkoutBuilderViewModel(w, workouts)
+        val job = launch { vm.state.collect {} }
+        val loaded = withTimeout(5_000) { vm.state.first { it.loaded && it.blocks.size == 3 } }
+        val id = loaded.blocks[0].single().id
+
+        vm.moveBlock(id, +1)
+        vm.moveBlock(id, +1)
+        kotlinx.coroutines.delay(1_000)
+
+        assertEquals("Supino reto, posição 3 de 3", vm.state.value.announcement)
+        job.cancel()
+    }
+
+    @Test
     fun deletedWorkout_closes() = runBlocking {
         val w = workouts.create("A")
         val vm = WorkoutBuilderViewModel(w, workouts)

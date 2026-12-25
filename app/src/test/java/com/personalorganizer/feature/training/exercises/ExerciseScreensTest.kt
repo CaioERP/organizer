@@ -193,4 +193,55 @@ class ExerciseScreensTest {
         composeRule.onNodeWithText("Salvar").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Voltar").assertIsDisplayed()
     }
+
+    @Test
+    fun muscleWithOnlyHidden_saysTheGroupIsEmpty() {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ExerciseListContent(
+                    state = ExerciseListUiState(
+                        loaded = true,
+                        selectedMuscle = MuscleGroup.ABS,
+                        hiddenReady = listOf(exercise(1, "Desenvolvimento")),
+                    ),
+                    onBack = {},
+                    onQueryChange = {},
+                    onSelectMuscle = {},
+                    onToggleHiddenExpanded = {},
+                    onShowAgain = {},
+                    onToggleSelection = {},
+                    onEdit = {},
+                    onCreate = {},
+                    onAddSelected = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Nenhum exercício neste grupo").assertIsDisplayed()
+        composeRule.onNodeWithText("Escondidos (1)").assertIsDisplayed()
+    }
+
+    @Test
+    fun editorOfMissingExercise_closes() {
+        var closed = 0
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ExerciseEditorContent(
+                    state = ExerciseEditorUiState(loaded = true, isNew = false, notFound = true),
+                    onClose = { closed++ },
+                    onNameChange = {},
+                    onMuscleChange = {},
+                    onTypeChange = {},
+                    onEquipmentChange = {},
+                    onStepLoad = {},
+                    onNoteChange = {},
+                    onStepRest = {},
+                    onSave = {},
+                    onToggleHidden = {},
+                    onDelete = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, closed)
+    }
 }

@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.training.exercises
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -116,6 +117,9 @@ fun ExerciseEditorContent(
         if (state.dirty) showDiscardConfirm = true else onClose()
     }
     BackHandler(enabled = state.dirty, onBack = attemptClose)
+    LaunchedEffect(state.notFound) {
+        if (state.notFound) onClose()
+    }
 
     Scaffold(
         modifier = Modifier.imePadding(),

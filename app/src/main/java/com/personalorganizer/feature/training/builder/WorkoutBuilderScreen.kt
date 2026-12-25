@@ -1,5 +1,13 @@
 package com.personalorganizer.feature.training.builder
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.zIndex
+import com.personalorganizer.ui.common.UNDO_WINDOW_MS
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -116,6 +124,7 @@ fun WorkoutBuilderScreen(
         onMoveBlock = vm::moveBlock,
         onJoinWithNext = vm::joinWithNext,
         onSplit = vm::split,
+        onAnnouncementShown = vm::clearAnnouncement,
         onRemoveItem = { itemId ->
             vm.removeItem(itemId, undoWindow())
             undoAnnouncer.announce(R.string.workout_item_removed_message) { vm.undoRemove() }
@@ -136,6 +145,7 @@ fun WorkoutBuilderContent(
     onJoinWithNext: (Long) -> Unit,
     onSplit: (Long) -> Unit,
     onRemoveItem: (Long) -> Unit,
+    onAnnouncementShown: () -> Unit = {},
 ) {
     val colors = MaterialTheme.organizerColors
     var showNameDialog by rememberSaveable { mutableStateOf(false) }
@@ -147,7 +157,8 @@ fun WorkoutBuilderContent(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.navigationBarsPadding()) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { innerPadding ->
         BoxWithConstraints(
             modifier = Modifier
@@ -183,16 +194,7 @@ fun WorkoutBuilderContent(
                     )
                 }
 
-                if (state.announcement != null) {
-                    Text(
-                        text = state.announcement,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.soft,
-                        modifier = Modifier
-                            .padding(horizontal = Space.screen)
-                            .semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
+                MoveAnnouncement(state.announcement, onAnnouncementShown)
 
                 if (!state.loaded) {
                     Box(modifier = Modifier.fillMaxSize())
@@ -285,6 +287,27 @@ fun WorkoutBuilderContent(
     }
 }
 
+/** Região viva sem texto na tela: só o leitor de tela ouve, e o aviso se apaga depois. */
+@Composable
+private fun MoveAnnouncement(announcement: String?, onShown: () -> Unit) {
+    val currentOnShown by rememberUpdatedState(onShown)
+    LaunchedEffect(announcement) {
+        if (announcement != null) {
+            delay(UNDO_WINDOW_MS)
+            currentOnShown()
+        }
+    }
+    // O nó existe sempre: o TalkBack anuncia mudanças, não a chegada de um nó novo.
+    Box(
+        modifier = Modifier
+            .size(1.dp)
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                if (announcement != null) contentDescription = announcement
+            },
+    )
+}
+
 @Composable
 private fun WorkoutBlockCard(
     block: List<WorkoutItem>,
@@ -303,7 +326,7 @@ private fun WorkoutBlockCard(
     val colors = MaterialTheme.organizerColors
     val isSuperset = block.size == 2
     val dragThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
-    var dragAccum by remember(block.first().id) { mutableFloatStateOf(0f) }
+    var dragOffset by remember(block.first().id) { mutableFloatStateOf(0f) }
     val moveUpLabel = stringResource(R.string.workout_move_up)
     val moveDownLabel = stringResource(R.string.workout_move_down)
     val actions = buildList {
@@ -317,9 +340,9 @@ private fun WorkoutBlockCard(
         border = BorderStroke(1.dp, colors.line),
         modifier = Modifier
             .fillMaxWidth()
-            .semantics {
-                if (actions.isNotEmpty()) customActions = actions
-            },
+            // O cartão arrastado acompanha o dedo, por cima dos vizinhos.
+            .zIndex(if (dragOffset != 0f) 1f else 0f)
+            .graphicsLayer { translationY = dragOffset },
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             if (isSuperset) {
@@ -338,8 +361,10 @@ private fun WorkoutBlockCard(
                     item = item,
                     showHandle = index == 0,
                     dragThresholdPx = dragThresholdPx,
-                    dragAccum = dragAccum,
-                    onDragAccumChange = { dragAccum = it },
+                    onDragOffsetChange = { dragOffset = it },
+                    // No bi-set o descanso só vem depois do segundo exercício.
+                    showRest = !(isSuperset && index == 0),
+                    accessibilityActions = actions,
                     canMoveUp = canMoveUp,
                     canMoveDown = canMoveDown,
                     isSuperset = isSuperset,
@@ -363,8 +388,9 @@ private fun WorkoutBlockItemRow(
     item: WorkoutItem,
     showHandle: Boolean,
     dragThresholdPx: Float,
-    dragAccum: Float,
-    onDragAccumChange: (Float) -> Unit,
+    onDragOffsetChange: (Float) -> Unit,
+    showRest: Boolean,
+    accessibilityActions: List<CustomAccessibilityAction>,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     isSuperset: Boolean,
@@ -380,53 +406,61 @@ private fun WorkoutBlockItemRow(
 ) {
     val colors = MaterialTheme.organizerColors
     var menuExpanded by remember { mutableStateOf(false) }
+    // O gesto não reinicia quando o cartão muda de lugar; lê os limites e as ações mais novos.
+    val currentCanMoveUp by rememberUpdatedState(canMoveUp)
+    val currentCanMoveDown by rememberUpdatedState(canMoveDown)
+    val currentMoveUp by rememberUpdatedState(onMoveUp)
+    val currentMoveDown by rememberUpdatedState(onMoveDown)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
+            .semantics {
+                if (accessibilityActions.isNotEmpty()) customActions = accessibilityActions
+            }
             .clickable(onClick = onClick)
             .padding(horizontal = Space.s, vertical = Space.s),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        horizontalArrangement = Arrangement.spacedBy(Space.s),
     ) {
         if (showHandle) {
-            Icon(
-                imageVector = OrganizerIcons.DragHandle,
-                contentDescription = stringResource(R.string.workout_drag_handle_cd),
-                tint = colors.soft,
+            Box(
                 modifier = Modifier
-                    .pointerInput(item.id, canMoveUp, canMoveDown) {
+                    .testTag("drag_handle")
+                    .size(48.dp)
+                    .pointerInput(item.id) {
                         var accum = 0f
+                        fun moveTo(value: Float) {
+                            accum = value
+                            onDragOffsetChange(value)
+                        }
                         detectVerticalDragGestures(
-                            onDragEnd = {
-                                accum = 0f
-                                onDragAccumChange(0f)
-                            },
-                            onDragCancel = {
-                                accum = 0f
-                                onDragAccumChange(0f)
-                            },
+                            onDragEnd = { moveTo(0f) },
+                            onDragCancel = { moveTo(0f) },
                         ) { _, dragAmount ->
-                            accum += dragAmount
-                            if (accum <= -dragThresholdPx && canMoveUp) {
-                                accum = 0f
-                                onDragAccumChange(0f)
-                                onMoveUp()
-                            } else if (accum >= dragThresholdPx && canMoveDown) {
-                                accum = 0f
-                                onDragAccumChange(0f)
-                                onMoveDown()
+                            val next = accum + dragAmount
+                            if (next <= -dragThresholdPx && currentCanMoveUp) {
+                                moveTo(0f)
+                                currentMoveUp()
+                            } else if (next >= dragThresholdPx && currentCanMoveDown) {
+                                moveTo(0f)
+                                currentMoveDown()
                             } else {
-                                onDragAccumChange(accum)
+                                moveTo(next)
                             }
                         }
-                    }
-                    .padding(Space.s)
-                    .size(24.dp),
-            )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = OrganizerIcons.DragHandle,
+                    contentDescription = stringResource(R.string.workout_drag_handle_cd),
+                    tint = colors.soft,
+                )
+            }
         } else {
-            Box(modifier = Modifier.size(40.dp))
+            Box(modifier = Modifier.size(48.dp))
         }
 
         Column(modifier = Modifier.weight(1f)) {
@@ -436,7 +470,7 @@ private fun WorkoutBlockItemRow(
                 color = colors.ink,
             )
             Text(
-                text = targetSummary(item.target, item.exercise.type),
+                text = targetSummary(item.target, item.exercise.type, showRest),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.soft,
             )

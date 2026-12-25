@@ -175,4 +175,72 @@ class ExerciseEditorViewModelTest {
         val own = repo.observeVisible().first().filter { !it.isReady }
         assertEquals(listOf("Único"), own.map { it.name })
     }
+
+    @Test
+    fun save_tapAfterDone_savesOnce() = runBlocking {
+        val vm = ExerciseEditorViewModel(exerciseId = null, prefillName = "Único", repo = repo)
+        var doneCount = 0
+
+        vm.save { doneCount++ }
+        withTimeout(5_000) { while (doneCount == 0) kotlinx.coroutines.yield() }
+        vm.save { doneCount++ }
+        kotlinx.coroutines.delay(500)
+
+        assertEquals(1, doneCount)
+        assertEquals(1, repo.observeVisible().first().count { !it.isReady })
+    }
+
+    @Test
+    fun delete_tapAfterDone_closesOnce() = runBlocking {
+        val id = repo.create(
+            ExerciseDraft("Meu", MuscleGroup.ABS, ExerciseType.BODYWEIGHT, null, 2_500, null),
+        )
+        val vm = ExerciseEditorViewModel(exerciseId = id, repo = repo)
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        var doneCount = 0
+
+        vm.delete { doneCount++ }
+        withTimeout(5_000) { while (doneCount == 0) kotlinx.coroutines.yield() }
+        vm.delete { doneCount++ }
+        kotlinx.coroutines.delay(500)
+
+        assertEquals(1, doneCount)
+    }
+
+    @Test
+    fun hide_tapAfterDone_closesOnce() = runBlocking {
+        repo.ensureCatalog()
+        val supino = repo.observeVisible().first().first { it.catalogKey == "supino_reto" }
+        val vm = ExerciseEditorViewModel(exerciseId = supino.id, repo = repo)
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        var doneCount = 0
+
+        vm.toggleHidden { doneCount++ }
+        withTimeout(5_000) { while (doneCount == 0) kotlinx.coroutines.yield() }
+        vm.toggleHidden { doneCount++ }
+        kotlinx.coroutines.delay(500)
+
+        assertEquals(1, doneCount)
+    }
+
+    @Test
+    fun typeRoundTrip_keepsEquipmentAndStep() = runBlocking {
+        val vm = ExerciseEditorViewModel(exerciseId = null, repo = repo)
+        vm.setEquipment(Equipment.DUMBBELL)
+
+        vm.setType(ExerciseType.TIME)
+        vm.setType(ExerciseType.LOAD_REPS)
+
+        assertEquals(Equipment.DUMBBELL, vm.state.value.equipment)
+        assertEquals(2_000, vm.state.value.loadStepGrams)
+    }
+
+    @Test
+    fun unknownId_isReportedAsNotFound() = runBlocking {
+        val vm = ExerciseEditorViewModel(exerciseId = 999_999, repo = repo)
+
+        val state = withTimeout(5_000) { vm.state.first { it.loaded } }
+
+        assertTrue(state.notFound)
+    }
 }

@@ -21,12 +21,17 @@ class WorkoutTemplatesViewModel(
         creating = true
         _busy.value = true
         viewModelScope.launch {
+            // Só a falha solta a trava: depois de onCreated(), a tela ainda aceita toques durante a saída.
+            var done = false
             try {
                 workouts.createFromTemplate(template)
+                done = true
                 onCreated()
             } finally {
-                creating = false
-                _busy.value = false
+                if (!done) {
+                    creating = false
+                    _busy.value = false
+                }
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.personalorganizer.data.repo
 
+import com.personalorganizer.domain.workout.ExerciseType
 import androidx.room.withTransaction
 import com.personalorganizer.data.catalog.WorkoutTemplate
 import com.personalorganizer.data.db.AppDatabase
@@ -97,15 +98,19 @@ class WorkoutRepository(
                 val workoutId = dao.insertWorkout(WorkoutEntity(name = day.name, sortOrder = nextOrder++, createdAt = now))
                 val items = day.items.mapIndexedNotNull { index, item ->
                     val exercise = byKey[item.exerciseKey] ?: return@mapIndexedNotNull null
+                    // O tipo do exercício pode ter mudado desde o modelo; alvo que não serve cai no padrão.
+                    val usesReps = exercise.type == ExerciseType.LOAD_REPS || exercise.type == ExerciseType.BODYWEIGHT
+                    val fits = if (usesReps) item.repsMin != null && item.repsMax != null else item.seconds != null
+                    val fallback = defaultTarget(exercise.type, exercise.defaultRestSeconds)
                     WorkoutItemEntity(
                         workoutId = workoutId,
                         exerciseId = exercise.id,
                         position = index,
                         sets = item.sets,
                         warmupSets = 0,
-                        targetRepsMin = item.repsMin,
-                        targetRepsMax = item.repsMax,
-                        targetSeconds = item.seconds,
+                        targetRepsMin = if (fits) item.repsMin else fallback.repsMin,
+                        targetRepsMax = if (fits) item.repsMax else fallback.repsMax,
+                        targetSeconds = if (fits) item.seconds else fallback.seconds,
                         restSeconds = exercise.defaultRestSeconds,
                         supersetWithNext = false,
                     )
@@ -177,7 +182,9 @@ class WorkoutRepository(
         if (exerciseIds.isEmpty()) return
         db.withTransaction {
             if (dao.getWorkout(workoutId) == null) return@withTransaction
-            val byId = dao.getExercisesByIds(exerciseIds.distinct()).associateBy { it.id }
+            val byId = dao.getExercisesByIds(exerciseIds.distinct())
+                .filter { it.archivedAt == null }
+                .associateBy { it.id }
             var position = dao.getItems(workoutId).size
             val items = exerciseIds.mapNotNull { exerciseId ->
                 val exercise = byId[exerciseId] ?: return@mapNotNull null

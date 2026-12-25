@@ -284,6 +284,39 @@ class WorkoutRepositoryTest {
     }
 
     @Test
+    fun createFromTemplate_exerciseWithAnotherType_getsDefaultTargetKeepingSets() = runBlocking {
+        exercises.ensureCatalog()
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE exercises SET type = 'TIME' WHERE catalogKey = 'supino_reto'",
+        )
+        val template = WorkoutTemplates.all.single { it.key == "corpo_inteiro" }
+        val templateItem = template.days.first().items.first { it.exerciseKey == "supino_reto" }
+
+        val id = repo.createFromTemplate(template).first()
+
+        val item = repo.observeWorkout(id).first()!!.items.first { it.exercise.catalogKey == "supino_reto" }
+        assertEquals(templateItem.sets, item.target.sets)
+        assertNull(item.target.repsMin)
+        assertNull(item.target.repsMax)
+        assertEquals(30, item.target.seconds)
+    }
+
+    @Test
+    fun addExercises_skipsArchived() = runBlocking {
+        exercises.ensureCatalog()
+        val supino = exercises.observeVisible().first().first { it.catalogKey == "supino_reto" }
+        exercises.setHidden(supino.id, true)
+        val w = repo.create("Treino")
+        val other = own("Meu")
+
+        repo.addExercises(w, listOf(supino.id, other))
+
+        val items = repo.observeWorkout(w).first()!!.items
+        assertEquals(listOf(other), items.map { it.exercise.id })
+        assertEquals(0, db.workouts().getItems(w).single().position)
+    }
+
+    @Test
     fun summaries_lastDoneUsesOnlyFinishedSessions() = runBlocking {
         val w = repo.create("A")
         repo.addExercises(w, listOf(own("Supino")))

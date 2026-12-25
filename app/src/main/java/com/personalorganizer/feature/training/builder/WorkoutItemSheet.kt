@@ -150,8 +150,9 @@ fun WorkoutItemSheet(
                 NumberStepper(
                     label = stringResource(R.string.workout_item_time),
                     valueText = formatDuration(seconds),
-                    onDecrease = { seconds = (seconds - timeStep).coerceAtLeast(MIN_TARGET_SECONDS) },
-                    onIncrease = { seconds = (seconds + timeStep).coerceAtMost(MAX_TARGET_SECONDS) },
+                    // Anda para o múltiplo vizinho: o piso de 5 s não desalinha os minutos do cardio.
+                    onDecrease = { seconds = ((seconds - 1) / timeStep * timeStep).coerceAtLeast(MIN_TARGET_SECONDS) },
+                    onIncrease = { seconds = ((seconds / timeStep + 1) * timeStep).coerceAtMost(MAX_TARGET_SECONDS) },
                     canDecrease = seconds > MIN_TARGET_SECONDS,
                     canIncrease = seconds < MAX_TARGET_SECONDS,
                 )

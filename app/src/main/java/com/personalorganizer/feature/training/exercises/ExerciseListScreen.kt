@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.training.exercises
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -114,6 +115,7 @@ fun ExerciseListContent(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (state.isPicker) {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -144,6 +146,8 @@ fun ExerciseListContent(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding()
+                // Na biblioteca não há barra inferior para guardar o recuo de navegação.
+                .then(if (state.isPicker) Modifier else Modifier.navigationBarsPadding())
                 .padding(innerPadding),
         ) {
             Row(
@@ -249,6 +253,16 @@ fun ExerciseListContent(
                                         Text(stringResource(R.string.exercises_create_named, trimmed))
                                     }
                                 },
+                            )
+                        }
+                    }
+
+                    // Só os escondidos sobraram: a lista continua, mas diz que o grupo está vazio.
+                    if (state.exercises.isEmpty() && state.query.trim().isEmpty()) {
+                        item(key = "empty_group") {
+                            EmptyState(
+                                icon = OrganizerIcons.Dumbbell,
+                                message = stringResource(R.string.exercises_empty),
                             )
                         }
                     }

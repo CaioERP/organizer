@@ -112,12 +112,17 @@ class ExerciseListViewModel(
         adding = true
         saving.value = true
         viewModelScope.launch {
+            // Só a falha solta a trava: depois de onDone(), a tela ainda aceita toques durante a saída.
+            var done = false
             try {
                 repo.addExercises(workoutId, ids)
+                done = true
                 onDone()
             } finally {
-                adding = false
-                saving.value = false
+                if (!done) {
+                    adding = false
+                    saving.value = false
+                }
             }
         }
     }

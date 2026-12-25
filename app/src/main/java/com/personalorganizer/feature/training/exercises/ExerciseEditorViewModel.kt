@@ -43,6 +43,7 @@ data class ExerciseEditorUiState(
     @param:StringRes val typeErrorRes: Int? = null,
     val saving: Boolean = false,
     val dirty: Boolean = false,
+    val notFound: Boolean = false,
 )
 
 class ExerciseEditorViewModel(
@@ -86,7 +87,7 @@ class ExerciseEditorViewModel(
             viewModelScope.launch {
                 val existing = repo.get(exerciseId)
                 if (existing == null) {
-                    _state.update { it.copy(loaded = true) }
+                    _state.update { it.copy(loaded = true, notFound = true) }
                     return@launch
                 }
                 val hasHistory = repo.hasHistory(exerciseId)
@@ -94,7 +95,7 @@ class ExerciseEditorViewModel(
                     name = existing.name,
                     muscle = existing.muscle,
                     type = existing.type,
-                    equipment = existing.equipment,
+                    equipment = existing.equipment.takeIf { existing.type == ExerciseType.LOAD_REPS },
                     loadStepGrams = existing.loadStepGrams,
                     note = existing.note.orEmpty(),
                     defaultRestSeconds = existing.defaultRestSeconds,
@@ -125,7 +126,7 @@ class ExerciseEditorViewModel(
                 name = next.name,
                 muscle = next.muscle,
                 type = next.type,
-                equipment = next.equipment,
+                equipment = next.equipment.takeIf { next.type == ExerciseType.LOAD_REPS },
                 loadStepGrams = next.loadStepGrams,
                 note = next.note,
                 defaultRestSeconds = next.defaultRestSeconds,
@@ -140,9 +141,11 @@ class ExerciseEditorViewModel(
 
     fun setType(value: ExerciseType) = updateEditing { current ->
         if (current.hasHistory) return@updateEditing current
-        val nextEquipment = when (value) {
-            ExerciseType.LOAD_REPS -> current.equipment ?: Equipment.BARBELL
-            else -> null
+        // O equipamento escolhido fica guardado para a volta; save() só o grava em carga e repetições.
+        val nextEquipment = if (value == ExerciseType.LOAD_REPS) {
+            current.equipment ?: Equipment.BARBELL
+        } else {
+            current.equipment
         }
         val nextStep = if (
             value == ExerciseType.LOAD_REPS &&
@@ -185,6 +188,7 @@ class ExerciseEditorViewModel(
             _state.update { it.copy(nameErrorRes = R.string.exercise_error_name_required) }
             return
         }
+        // Só a falha solta a trava: depois de fechar, a tela ainda aceita toques durante a transição.
         inFlight = true
         _state.update { it.copy(saving = true, nameErrorRes = null, typeErrorRes = null) }
         val draft = ExerciseDraft(
@@ -197,18 +201,22 @@ class ExerciseEditorViewModel(
             defaultRestSeconds = current.defaultRestSeconds,
         )
         viewModelScope.launch {
+            var done = false
             try {
                 if (exerciseId == null) {
                     repo.create(draft)
                 } else {
                     repo.update(exerciseId, draft)
                 }
+                done = true
                 onDone()
             } catch (_: ExerciseTypeLocked) {
                 _state.update { it.copy(typeErrorRes = R.string.exercise_type_locked_hint, hasHistory = true) }
             } finally {
-                inFlight = false
-                _state.update { it.copy(saving = false) }
+                if (!done) {
+                    inFlight = false
+                    _state.update { it.copy(saving = false) }
+                }
             }
         }
     }
@@ -219,11 +227,13 @@ class ExerciseEditorViewModel(
         inFlight = true
         val targetHidden = !_state.value.archived
         viewModelScope.launch {
+            var done = false
             try {
                 repo.setHidden(id, targetHidden)
+                done = true
                 onDone()
             } finally {
-                inFlight = false
+                if (!done) inFlight = false
             }
         }
     }
@@ -233,11 +243,13 @@ class ExerciseEditorViewModel(
         if (inFlight || _state.value.isReady) return
         inFlight = true
         viewModelScope.launch {
+            var done = false
             try {
                 repo.delete(id)
+                done = true
                 onDone()
             } finally {
-                inFlight = false
+                if (!done) inFlight = false
             }
         }
     }

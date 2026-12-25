@@ -95,4 +95,19 @@ class WorkoutTemplatesTest {
         composeRule.onNodeWithText("Corpo inteiro").assertIsDisplayed()
         composeRule.onNodeWithText("Prancha", substring = true).assertIsDisplayed()
     }
+
+    @Test
+    fun useTemplate_tapAfterDone_doesNotCreateAgain() = runBlocking {
+        val full = WorkoutTemplates.all.single { it.key == "corpo_inteiro" }
+        val vm = WorkoutTemplatesViewModel(workouts)
+        var created = 0
+
+        vm.useTemplate(full) { created++ }
+        withTimeout(5_000) { while (created == 0) kotlinx.coroutines.yield() }
+        vm.useTemplate(full) { created++ }
+        kotlinx.coroutines.delay(500)
+
+        assertEquals(1, created)
+        assertEquals(1, workouts.observeSummaries().first().size)
+    }
 }
