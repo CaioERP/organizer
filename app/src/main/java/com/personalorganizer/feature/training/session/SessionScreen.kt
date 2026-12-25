@@ -440,7 +440,7 @@ fun SessionScreen(
             },
             onRetry = {
                 if (vm.hasPendingFinish) onFinishingChange(true)
-                vm.retry()
+                vm.retryStale()
             },
             onDismiss = vm::dismissStaleForVisit,
         )

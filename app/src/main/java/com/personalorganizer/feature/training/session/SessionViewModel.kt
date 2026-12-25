@@ -499,7 +499,42 @@ class SessionViewModel(
     fun showLoad(sessionExerciseId: Long) =
         mutableState.update { it.copy(addedLoad = it.addedLoad + sessionExerciseId) }
 
+    /**
+     * O "Tentar de novo" da barra nunca encerra nem apaga o treino por conta própria: o que mudou desde a falha
+     * (exercício trocado, série removida, descanso) não passa por aqui. Repete as gravações comuns; se alguma falhar de
+     * novo, a barra continua. Depois, um descarte volta a pedir a confirmação e um fim volta a ser pedido como se a
+     * pessoa tivesse tocado em "Finalizar", relendo o treino.
+     */
     fun retry() {
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var again: (() -> Unit)? = null
+            writes.withLock {
+                val pending = failed.map { it.key to it.value }
+                val ending = pending.filter { it.first.kind in TERMINAL_KINDS }
+                failed.clear()
+                syncPendingFinish()
+                mutableState.update { it.copy(saveFailed = false) }
+                pending.filter { it.first.kind !in TERMINAL_KINDS }
+                    .forEach { (key, item) -> attempt(key, item.relatedSetIds, item.action) }
+                if (failed.isNotEmpty()) {
+                    ending.forEach { (key, item) -> failed[key] = item }
+                    syncPendingFinish()
+                    return@withLock
+                }
+                ending.forEach { (key, item) ->
+                    when (key.kind) {
+                        WriteKind.DISCARD -> again = ::requestDiscard
+                        WriteKind.FINISH -> if (again == null) again = ::requestFinish
+                        else -> attempt(key, item.relatedSetIds, item.action)
+                    }
+                }
+            }
+            again?.invoke()
+        }
+    }
+
+    /** O diálogo de treino parado é modal: nada muda por baixo, então repetir usa o horário que a pessoa escolheu. */
+    fun retryStale() {
         appScope.launch(start = CoroutineStart.UNDISPATCHED) {
             writes.withLock {
                 val pending = failed.map { it.key to it.value }

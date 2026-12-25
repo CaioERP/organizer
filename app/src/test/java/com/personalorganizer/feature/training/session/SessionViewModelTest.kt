@@ -1083,6 +1083,112 @@ class SessionViewModelTest {
         assertNull(fixture.session(id).endedAt)
     }
 
+    private suspend fun failDiscard(vm: SessionViewModel) {
+        failSessionsOn("DELETE")
+        vm.discardSession()
+        vm.await { saveFailed && !finishing }
+        stopFailingSessions()
+    }
+
+    @Test
+    fun retry_afterAFailedDiscardAndAnAddedExercise_asksAgainInsteadOfDiscarding() = runBlocking<Unit> {
+        val id = prefilled()
+        val vm = open(id)
+        failDiscard(vm)
+        sessions.addExercises(id, listOf(fixture.own("Remada")))
+
+        vm.retry()
+
+        val ui = vm.await { finishPrompt != null }
+        assertTrue(ui.finishPrompt is FinishPrompt.Discard)
+        assertTrue(sessionExists(id))
+        assertEquals(2, fixture.session(id).exercises.size)
+        vm.discardSession()
+        vm.await { discarded }
+        assertFalse(sessionExists(id))
+    }
+
+    @Test
+    fun retry_afterAFailedFinishAndAnAddedExercise_asksAboutPendingSets() = runBlocking<Unit> {
+        val id = prefilled()
+        sessions.observeSession(id).first()!!.exercises.flatMap { it.sets }.forEach { sessions.confirm(it.id) }
+        val vm = open(id)
+        failSessionsOn("UPDATE")
+        vm.requestFinish()
+        vm.await { saveFailed && !finishing }
+        stopFailingSessions()
+        sessions.addExercises(id, listOf(fixture.own("Remada")))
+
+        vm.retry()
+
+        val ui = vm.await { finishPrompt != null }
+        assertTrue(ui.finishPrompt is FinishPrompt.PendingSets)
+        assertNull(fixture.session(id).endedAt)
+    }
+
+    @Test
+    fun retry_afterAFailedDiscardWithARemovalOpen_keepsTheWorkout() = runBlocking<Unit> {
+        val id = prefilled()
+        val vm = open(id)
+        failDiscard(vm)
+        vm.removeSet(fixture.set(id, 0).id, windowMs = 60_000)
+
+        vm.retry()
+
+        vm.await { finishPrompt != null }
+        assertTrue(sessionExists(id))
+        assertEquals(3, fixture.session(id).exercises[0].sets.size)
+    }
+
+    @Test
+    fun retry_afterAFailedDiscardAndUndoRemoval_keepsTheWorkoutAndTheSet() = runBlocking<Unit> {
+        val id = prefilled()
+        val vm = open(id)
+        failDiscard(vm)
+        vm.removeSet(fixture.set(id, 0).id, windowMs = 60_000)
+        assertTrue(vm.undoRemoveSet())
+
+        vm.retry()
+
+        vm.await { finishPrompt != null }
+        assertTrue(sessionExists(id))
+        assertEquals(3, fixture.session(id).exercises[0].sets.size)
+    }
+
+    @Test
+    fun retry_afterAFailedFinishWithARemovalOpen_doesNotKeepTheRemovedSet() = runBlocking<Unit> {
+        val id = prefilled()
+        sessions.observeSession(id).first()!!.exercises.flatMap { it.sets }.forEach { sessions.confirm(it.id) }
+        val vm = open(id)
+        failSessionsOn("UPDATE")
+        vm.requestFinish()
+        vm.await { saveFailed && !finishing }
+        stopFailingSessions()
+        vm.removeSet(fixture.set(id, 0).id, windowMs = 60_000)
+
+        vm.retry()
+
+        vm.await { finishSummary != null }
+        assertEquals(2, fixture.session(id).exercises[0].sets.size)
+    }
+
+    @Test
+    fun retryStale_afterAFailedStaleFinish_endsAtTheChosenTime() = runBlocking<Unit> {
+        val id = prefilled()
+        sessions.confirm(fixture.set(id, 0).id)
+        val chosen = fixture.now.toEpochMilli()
+        val vm = open(id)
+        failSessionsOn("UPDATE")
+        vm.finishStale(chosen)
+        vm.await { saveFailed && !finishing }
+        stopFailingSessions()
+
+        vm.retryStale()
+
+        vm.await { finishSummary != null }
+        assertEquals(chosen, fixture.session(id).endedAt)
+    }
+
     private suspend fun giveUpAndKeepWorking(vm: SessionViewModel, id: Long) {
         // O descarte falhou e a pessoa seguiu treinando: ela mexeu no treino, então o descarte não vale mais.
         vm.typeLoad(fixture.set(id, 1).id, "50")
