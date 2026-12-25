@@ -373,6 +373,7 @@
     <string name="reminder_title_placeholder">O que lembrar?</string>
     <string name="reminder_note_placeholder">Nota (opcional)</string>
     <string name="reminder_time_optional">Horário (opcional)</string>
+    <string name="reminder_time_title">Horário</string>
     <string name="reminder_time_none">Sem horário</string>
     <string name="reminder_repeat_label">Repetição</string>
     <string name="reminder_repeat_once">Uma vez</string>
