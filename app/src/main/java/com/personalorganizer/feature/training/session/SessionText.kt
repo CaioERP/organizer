@@ -56,6 +56,15 @@ fun setDescription(
     return (listOf(label) + spoken + state + listOfNotNull(record?.let(::recordText))).joinToString(", ")
 }
 
+/** O campo da carga para o leitor de tela: "carga, 40 quilos", "carga, vazia". */
+fun loadFieldDescription(text: String): String {
+    val number = text.trimEnd(',', '.').replace('.', ',')
+    return "carga, " + if (number.isEmpty()) "vazia" else spokenCount(number, "quilo", "quilos")
+}
+
+/** "repetições, 10", "repetições, vazias". */
+fun repsFieldDescription(text: String): String = "repetições, " + text.ifEmpty { "vazias" }
+
 /** "Última vez (18/12): 40 kg × 10, 10, 8"; com cargas diferentes, cada série por inteiro. */
 fun lastTimeText(lastTime: LastTime?, type: ExerciseType, today: LocalDate): String {
     val sets = lastTime?.sets.orEmpty()

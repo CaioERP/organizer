@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
@@ -21,6 +22,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -132,16 +135,29 @@ fun SetRow(
                 }
             }
             if (onToggle != null) {
-                Box(Modifier.padding(end = Space.s).size(56.dp), contentAlignment = Alignment.Center) {
+                // O alvo é a área toda de 56 dp, não só a caixa.
+                Box(
+                    modifier = Modifier
+                        .padding(end = Space.s)
+                        .size(56.dp)
+                        .toggleable(
+                            value = confirmed,
+                            interactionSource = null,
+                            indication = ripple(bounded = false, radius = 24.dp),
+                            role = Role.Checkbox,
+                            onValueChange = onToggle,
+                        )
+                        .semantics { contentDescription = spokenLabel },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Checkbox(
                         checked = confirmed,
-                        onCheckedChange = onToggle,
+                        onCheckedChange = null,
                         colors = CheckboxDefaults.colors(
                             checkedColor = colors.action,
                             checkmarkColor = colors.onAction,
                             uncheckedColor = colors.outline,
                         ),
-                        modifier = Modifier.semantics { contentDescription = spokenLabel },
                     )
                 }
             }

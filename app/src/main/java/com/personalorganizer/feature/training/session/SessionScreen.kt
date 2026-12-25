@@ -6,6 +6,8 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +49,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -104,6 +109,8 @@ internal class SessionActions(
     val onCommit: (setId: Long) -> Unit = {},
     val onShowLoad: (sessionExerciseId: Long) -> Unit = {},
     val onFocusHandled: () -> Unit = {},
+    /** Verdadeiro quando um toque agora é o resto de um toque duplo em "Confirmar série". */
+    val ignoresTap: () -> Boolean = { false },
 )
 
 /**
@@ -172,6 +179,7 @@ fun SessionScreen(
             onCommit = vm::commit,
             onShowLoad = { vm.showLoad(it) },
             onFocusHandled = { vm.focusHandled() },
+            ignoresTap = vm::justConfirmed,
         )
     }
     val imeVisible = WindowInsets.isImeVisible
@@ -196,7 +204,7 @@ internal fun SessionContent(
     val background = MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxSize().background(background), contentAlignment = Alignment.TopCenter) {
         Scaffold(
-            modifier = Modifier.widthIn(max = CONTENT_MAX_WIDTH).imePadding(),
+            modifier = Modifier.widthIn(max = CONTENT_MAX_WIDTH).imePadding().cancelTaps(actions.ignoresTap),
             containerColor = background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = { TopBar(state.session?.name.orEmpty(), elapsedMinutes, state.session != null, actions) },
@@ -213,6 +221,21 @@ internal fun SessionContent(
                 Exercises(state, today, actions, Modifier.fillMaxSize().padding(innerPadding))
             }
         }
+    }
+}
+
+/**
+ * Depois de confirmar, a série encolhe e outra coisa aparece sob o dedo: o toque que começa nesse instante não
+ * aciona nada. Só o levantar do dedo é consumido, então arrastar a lista continua valendo.
+ */
+private fun Modifier.cancelTaps(ignores: () -> Boolean): Modifier = pointerInput(ignores) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (!ignores()) return@awaitEachGesture
+        do {
+            val changes = awaitPointerEvent(PointerEventPass.Initial).changes
+            changes.filter { it.changedToUp() }.forEach { it.consume() }
+        } while (changes.any { it.pressed })
     }
 }
 

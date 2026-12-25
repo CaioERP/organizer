@@ -207,6 +207,94 @@ class SessionViewModelTest {
         Unit
     }
 
+    private fun sql(statement: String) = fixture.db.openHelper.writableDatabase.execSQL(statement)
+
+    private fun failOn(operation: String) =
+        sql("CREATE TRIGGER fail_sets BEFORE $operation ON workout_sets BEGIN SELECT RAISE(ABORT, 'x'); END")
+
+    private fun stopFailing() = sql("DROP TRIGGER fail_sets")
+
+    private suspend fun setCount(sessionId: Long) = fixture.session(sessionId).exercises[0].sets.size
+
+    @Test
+    fun retry_doesNotRepeatATapAlreadyRedone() = runBlocking {
+        val id = prefilled()
+        val vm = open(id)
+        val first = fixture.set(id, 0).id
+        failOn("UPDATE")
+        vm.confirmOpen(first)
+        vm.await { saveFailed }
+
+        stopFailing()
+        vm.confirmOpen(first)
+        fixture.await { confirmedCount(id) == 1 }
+        vm.await { !saveFailed }
+        vm.toggle(first, checked = false)
+        fixture.await { confirmedCount(id) == 0 }
+
+        vm.retry()
+        delay(200)
+
+        assertEquals(0, confirmedCount(id))
+    }
+
+    @Test
+    fun retry_doesNotAddASecondSet() = runBlocking {
+        val id = fixture.start(fixture.own("Supino"))
+        val vm = open(id)
+        val exercise = fixture.session(id).exercises[0].id
+        failOn("INSERT")
+        vm.addSet(exercise)
+        vm.await { saveFailed }
+
+        stopFailing()
+        vm.addSet(exercise)
+        vm.await { !saveFailed }
+        vm.retry()
+        delay(200)
+
+        assertEquals(4, setCount(id))
+    }
+
+    @Test
+    fun retry_doesNotRemoveASetConfirmedAfterTheFailedRemoval() = runBlocking {
+        val id = prefilled()
+        val vm = open(id)
+        val first = fixture.set(id, 0).id
+        failOn("DELETE")
+        vm.removeSet(first)
+        vm.await { saveFailed }
+
+        stopFailing()
+        vm.confirmOpen(first)
+        vm.await { !saveFailed }
+        vm.retry()
+        delay(200)
+
+        assertEquals(3, setCount(id))
+    }
+
+    @Test
+    fun anotherSuccess_keepsThePendingFailure() = runBlocking {
+        val id = prefilled()
+        val vm = open(id)
+        val first = fixture.set(id, 0).id
+        val exercise = fixture.session(id).exercises[0].id
+        failOn("UPDATE")
+        vm.confirmOpen(first)
+        vm.await { saveFailed }
+
+        vm.addSet(exercise)
+        fixture.await { setCount(id) == 4 }
+        assertTrue(vm.state.value.saveFailed)
+
+        stopFailing()
+        vm.retry()
+        fixture.await { confirmedCount(id) == 1 }
+        vm.await { !saveFailed }
+        Unit
+    }
+
     @Test
     fun closedSession_closesScreen() = runBlocking {
         val id = fixture.start(fixture.own("Supino"))

@@ -28,13 +28,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Um segundo toque em "Confirmar série" antes disto é o mesmo toque, não a série seguinte. */
+/** Um toque antes disto depois de "Confirmar série" é o mesmo toque, não um sobre a série seguinte. */
 internal const val DOUBLE_TAP_MS = 500L
 
 private const val MAX_LOAD_GRAMS = 1_000_000
 private const val MAX_REPS = 999
-private const val LOAD_LENGTH = 7
-private const val REPS_LENGTH = 3
+internal const val LOAD_LENGTH = 7
+internal const val REPS_LENGTH = 3
+
+private enum class WriteKind { VALUES, CONFIRMATION, REMOVAL, ADDITION }
+
+/** O que um toque grava. [target] é a série; em [WriteKind.ADDITION], o exercício. */
+private data class WriteKey(val target: Long, val kind: WriteKind)
 
 /** O que foi digitado e ainda não está no banco; null no campo que não foi mexido. */
 data class SetDraft(val load: String? = null, val reps: String? = null)
@@ -91,8 +96,8 @@ class SessionViewModel(
 
     private val writes = Mutex()
 
-    /** Gravações que falharam, na ordem; só mexidas dentro de [writes]. */
-    private val failed = mutableListOf<suspend () -> Unit>()
+    /** Gravações que falharam, na ordem, a última de cada chave; só mexidas dentro de [writes]. */
+    private val failed = LinkedHashMap<WriteKey, suspend () -> Unit>()
 
     @Volatile
     private var lastConfirmAt: Long? = null
@@ -109,10 +114,12 @@ class SessionViewModel(
         )
     }
 
+    /** Verdadeiro no instante seguinte a uma confirmação: o que chega agora é o resto de um toque duplo. */
+    fun justConfirmed(): Boolean = lastConfirmAt?.let { elapsedRealtime() - it < DOUBLE_TAP_MS } == true
+
     fun confirmOpen(setId: Long) {
-        val now = elapsedRealtime()
-        if (lastConfirmAt?.let { now - it < DOUBLE_TAP_MS } == true) return
-        lastConfirmAt = now
+        if (justConfirmed()) return
+        lastConfirmAt = elapsedRealtime()
         confirm(setId, moveOn = true)
     }
 
@@ -121,7 +128,7 @@ class SessionViewModel(
         if (checked) {
             confirm(setId, moveOn = setId == mutableState.value.openSetId)
         } else {
-            write {
+            write(WriteKey(setId, WriteKind.CONFIRMATION)) {
                 runner.unconfirm(setId)
                 reload()
             }
@@ -135,7 +142,7 @@ class SessionViewModel(
     }
 
     /** "Concluir edição" numa série já confirmada. */
-    fun done(setId: Long) = write {
+    fun done(setId: Long) = write(WriteKey(setId, WriteKind.VALUES)) {
         if (save(setId)) mutableState.update { it.copy(chosenSetId = it.chosenSetId.takeIf { id -> id != setId }) }
     }
 
@@ -170,19 +177,19 @@ class SessionViewModel(
 
     /** Grava o que foi digitado na série (saída do campo). */
     fun commit(setId: Long) {
-        if (setId in mutableState.value.drafts) write { save(setId) }
+        if (setId in mutableState.value.drafts) write(WriteKey(setId, WriteKind.VALUES)) { save(setId) }
     }
 
     /** A tela saiu de vista. */
     fun flush() = mutableState.value.drafts.keys.forEach(::commit)
 
-    fun removeSet(setId: Long) = write {
+    fun removeSet(setId: Long) = write(WriteKey(setId, WriteKind.REMOVAL)) {
         sessions.removeSet(setId)
         reload()
         mutableState.update { it.copy(drafts = it.drafts - setId) }
     }
 
-    fun addSet(sessionExerciseId: Long) = write {
+    fun addSet(sessionExerciseId: Long) = write(WriteKey(sessionExerciseId, WriteKind.ADDITION)) {
         sessions.addSet(sessionExerciseId, warmup = false)
         reload()
     }
@@ -193,10 +200,10 @@ class SessionViewModel(
     fun retry() {
         appScope.launch(start = CoroutineStart.UNDISPATCHED) {
             writes.withLock {
-                val pending = failed.toList()
+                val pending = failed.map { it.key to it.value }
                 failed.clear()
                 mutableState.update { it.copy(saveFailed = false) }
-                pending.forEach { attempt(it) }
+                pending.forEach { (key, action) -> attempt(key, action) }
             }
         }
     }
@@ -205,7 +212,7 @@ class SessionViewModel(
 
     fun confirmHandled() = mutableState.update { it.copy(confirmed = false) }
 
-    private fun confirm(setId: Long, moveOn: Boolean) = write {
+    private fun confirm(setId: Long, moveOn: Boolean) = write(WriteKey(setId, WriteKind.CONFIRMATION)) {
         val open = mutableState.value.openSetId
         if (!save(setId)) {
             lastConfirmAt = null
@@ -220,8 +227,9 @@ class SessionViewModel(
             }
             is ConfirmResult.Confirmed -> {
                 val record = reload()?.exercises?.firstNotNullOfOrNull { recordsOf(it)[setId] }
-                // O prazo do toque duplo conta de quando a próxima série aparece.
-                lastConfirmAt = elapsedRealtime()
+                // O prazo do toque duplo conta de quando a próxima série aparece. Marcar a caixa de outra série
+                // não move nada, então não abre prazo.
+                if (moveOn) lastConfirmAt = elapsedRealtime()
                 mutableState.update {
                     it.copy(
                         chosenSetId = if (moveOn) result.nextSetId else open,
@@ -265,6 +273,7 @@ class SessionViewModel(
         }
         // Se digitaram mais enquanto gravava, o rascunho novo fica.
         mutableState.update { if (it.drafts[setId] == draft) it.copy(drafts = it.drafts - setId) else it }
+        settle(WriteKey(setId, WriteKind.VALUES))
         return true
     }
 
@@ -284,20 +293,34 @@ class SessionViewModel(
     private suspend fun reload(): WorkoutSession? =
         sessions.observeSession(sessionId).first().also(::show)
 
-    private fun write(action: suspend () -> Unit) {
-        appScope.launch(start = CoroutineStart.UNDISPATCHED) { writes.withLock { attempt(action) } }
+    private fun write(key: WriteKey, action: suspend () -> Unit) {
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) { writes.withLock { attempt(key, action) } }
     }
 
-    private suspend fun attempt(action: suspend () -> Unit) {
+    private suspend fun attempt(key: WriteKey, action: suspend () -> Unit) {
         try {
             action()
+            settle(key)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
             lastConfirmAt = null
-            failed += action
+            failed.remove(key)
+            failed[key] = action
             mutableState.update { it.copy(saveFailed = true) }
         }
+    }
+
+    /** O que [key] grava acabou de dar certo: uma falha que ele supera não pode mais ser repetida. */
+    private fun settle(key: WriteKey) {
+        failed.remove(key)
+        when (key.kind) {
+            // Mexer na série depois de uma remoção que falhou é querer a série.
+            WriteKind.VALUES, WriteKind.CONFIRMATION -> failed.remove(key.copy(kind = WriteKind.REMOVAL))
+            WriteKind.REMOVAL -> failed.keys.removeAll { it.target == key.target && it.kind != WriteKind.ADDITION }
+            WriteKind.ADDITION -> Unit
+        }
+        if (failed.isEmpty()) mutableState.update { it.copy(saveFailed = false) }
     }
 }
 

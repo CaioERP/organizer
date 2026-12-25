@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -14,9 +15,15 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -28,6 +35,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -35,14 +44,17 @@ import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.RecordKind
 import com.personalorganizer.domain.workout.SetValues
+import com.personalorganizer.domain.workout.StartResult
 import com.personalorganizer.testing.CloseAfterUiRule
 import com.personalorganizer.testing.waitForText
 import com.personalorganizer.testing.waitUntilIdle
 import com.personalorganizer.ui.theme.OrganizerTheme
+import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +62,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 
 @RunWith(RobolectricTestRunner::class)
 class SessionScreenTest {
@@ -121,6 +134,8 @@ class SessionScreenTest {
         tapConfirm()
         composeRule.waitForText("Série 2 de 3")
 
+        // Logo depois da confirmação um toque ainda é o resto do toque duplo.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
         composeRule.onNode(hasContentDescription("Série 1") and isToggleable()).performScrollTo().performClick()
 
         composeRule.waitUntilIdle { saved(id)[0].confirmedAt == null }
@@ -243,7 +258,7 @@ class SessionScreenTest {
     }
 
     private suspend fun emptySession() = fixture.session(
-        (fixture.container.sessions.start(null) as com.personalorganizer.domain.workout.StartResult.Started).id,
+        (fixture.container.sessions.start(null) as StartResult.Started).id,
     )
 
     @Test
@@ -268,6 +283,222 @@ class SessionScreenTest {
         composeRule.onNode(isToggleable()).assertDoesNotExist()
         composeRule.onNodeWithText("40 kg × 10", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("Recorde", useUnmergedTree = true).assertExists()
+    }
+
+    private fun field(tag: String) = composeRule.onNodeWithTag(tag)
+
+    private fun fieldText(tag: String) = field(tag).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+
+    private fun description(tag: String) =
+        field(tag).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+
+    private fun isAnnounced(tag: String) =
+        field(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion) != null
+
+    /** Uma tecla por vez, como no teclado. */
+    private fun type(tag: String, text: String) {
+        field(tag).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        text.forEach { field(tag).performTextInput(it.toString()) }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun typedValue_isWhatGetsSaved() {
+        val id = empty()
+        show(id)
+
+        type("session-reps", "1012")
+        type("session-load", "100,1234")
+
+        val reps = fieldText("session-reps")
+        val load = fieldText("session-load")
+        assertEquals("101", reps)
+        assertEquals("100,123", load)
+
+        tapConfirm()
+        composeRule.waitUntilIdle { saved(id)[0].confirmedAt != null }
+        assertEquals(reps.toInt(), saved(id)[0].values.reps)
+        assertEquals(100_123, saved(id)[0].values.loadGrams)
+    }
+
+    @Test
+    fun editorFields_sayValueAndUnit() {
+        show(empty())
+
+        assertEquals("carga, vazia", description("session-load"))
+        assertEquals("repetições, 8", description("session-reps"))
+    }
+
+    @Test
+    fun editorFields_announceOnlyButtonChanges() {
+        show(prefilled())
+        assertEquals("carga, 40 quilos", description("session-load"))
+        assertFalse(isAnnounced("session-load"))
+        assertFalse(isAnnounced("session-reps"))
+
+        composeRule.onNodeWithContentDescription("Aumentar carga").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("carga, 42,5 quilos", description("session-load"))
+        assertTrue(isAnnounced("session-load"))
+        assertFalse(isAnnounced("session-reps"))
+
+        type("session-load", "50")
+
+        assertEquals("carga, 50 quilos", description("session-load"))
+        assertFalse(isAnnounced("session-load"))
+    }
+
+    @Test
+    fun editorError_belongsToTheField() {
+        show(empty())
+
+        tapConfirm()
+        composeRule.waitForText("Informe a carga")
+
+        assertEquals("Informe a carga", field("session-load").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error))
+        assertNull(field("session-reps").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error))
+        composeRule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion) and hasText("Informe a carga"),
+        ).assertExists()
+    }
+
+    /**
+     * Dois toques no mesmo ponto de "Confirmar série", o segundo já com a série seguinte desenhada.
+     * [horizontal] é a posição no botão, de 0 (esquerda) a 1 (direita). Devolve o ponto.
+     */
+    private fun doubleTapConfirm(id: Long, horizontal: Float, waitFor: String = "Supino"): Offset {
+        show(id, waitFor = waitFor)
+        val bounds = composeRule.onNodeWithText("Confirmar série").fetchSemanticsNode().boundsInRoot
+        val point = Offset(bounds.left + bounds.width * horizontal, bounds.center.y)
+        tapAt(point)
+        composeRule.waitForText("Série 2 de 3")
+        composeRule.waitUntilIdle { saved(id)[0].confirmedAt != null }
+        tapAt(point)
+        return point
+    }
+
+    private fun tapAt(point: Offset) {
+        composeRule.onRoot().performTouchInput { click(point) }
+        composeRule.waitForIdle()
+    }
+
+    /** O que o segundo toque poderia ter mudado na série que abriu. */
+    private fun openSet(): String {
+        val focused = listOf("session-load", "session-reps").filter {
+            field(it).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
+        }
+        return "carga=${fieldText("session-load")} reps=${fieldText("session-reps")} foco=$focused"
+    }
+
+    private fun assertDoubleTapChangesNothing(horizontal: Float) {
+        val id = prefilled()
+        doubleTapConfirm(id, horizontal)
+
+        assertEquals("carga=40 reps=10 foco=[]", openSet())
+        assertEquals(1, saved(id).count { it.confirmedAt != null })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h740dp")
+    fun doubleTap_leftOfConfirm_changesNothing() = assertDoubleTapChangesNothing(0.27f)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h740dp")
+    fun doubleTap_centreOfConfirm_changesNothing() = assertDoubleTapChangesNothing(0.5f)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h740dp")
+    fun doubleTap_rightOfConfirm_changesNothing() = assertDoubleTapChangesNothing(0.92f)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h740dp")
+    fun doubleTap_bodyweight_doesNotAddTheLoadField() {
+        val id = empty("Barra fixa", ExerciseType.BODYWEIGHT)
+        doubleTapConfirm(id, 0.1f, waitFor = "Barra fixa")
+
+        composeRule.onNodeWithTag("session-load").assertDoesNotExist()
+        composeRule.onNodeWithTag("session-reps").assertIsNotFocused()
+        assertEquals("8", fieldText("session-reps"))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h740dp")
+    fun afterTheDoubleTapWindow_stepButtonsWork() {
+        val id = prefilled()
+        doubleTapConfirm(id, 0.92f)
+
+        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
+        composeRule.onNodeWithContentDescription("Aumentar repetições").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("11", fieldText("session-reps"))
+        composeRule.waitUntilIdle { saved(id)[1].values.reps == 11 }
+    }
+
+    /** No bi-set a tela anda para o parceiro, e sob o dedo sobra outra coisa da lista ("Adicionar série"). */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h740dp")
+    fun doubleTap_biSet_changesNothingElsewhere() {
+        val id = runBlocking {
+            val bench = fixture.own("Supino")
+            val rowing = fixture.own("Remada")
+            fixture.past(bench, SetValues(loadGrams = 40_000, reps = 10))
+            fixture.past(rowing, SetValues(loadGrams = 30_000, reps = 10))
+            val workout = fixture.container.workouts.create("Bi-set")
+            fixture.container.workouts.addExercises(workout, listOf(bench, rowing))
+            val first = fixture.container.workouts.observeWorkout(workout).first()!!.items.first()
+            check(fixture.container.workouts.joinWithNext(first.id))
+            (fixture.container.sessions.start(workout) as StartResult.Started).id
+        }
+        show(id)
+        val bounds = composeRule.onNodeWithText("Confirmar série").fetchSemanticsNode().boundsInRoot
+        val point = Offset(bounds.left + bounds.width * 0.27f, bounds.center.y)
+
+        tapAt(point)
+        composeRule.waitUntilIdle { saved(id)[0].confirmedAt != null }
+        tapAt(point)
+        // A gravação roda em outra thread: dá tempo a ela antes de dizer que não houve.
+        Thread.sleep(200)
+        composeRule.waitForIdle()
+
+        val exercises = runBlocking { fixture.session(id).exercises }
+        assertEquals(listOf(3, 3), exercises.map { it.sets.size })
+        assertEquals(1, exercises.sumOf { exercise -> exercise.sets.count { it.confirmedAt != null } })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h740dp")
+    fun rightAfterConfirm_theListStillScrolls() {
+        show(prefilled(), fontScale = 2f)
+        tapConfirm()
+        composeRule.waitForText("Pular")
+        val list = composeRule.onNode(hasScrollToIndexAction())
+        fun scrolled() = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        composeRule.waitForIdle()
+        val before = scrolled()
+
+        list.performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+
+        assertTrue(scrolled() > before, "a lista devia ter rolado: $before -> ${scrolled()}")
+    }
+
+    @Test
+    fun checkbox_hasA56dpTarget() {
+        show(empty())
+
+        composeRule.onNode(hasContentDescription("Série 2") and isToggleable())
+            .assertWidthIsAtLeast(56.dp)
+            .assertHeightIsAtLeast(56.dp)
     }
 
     private companion object {

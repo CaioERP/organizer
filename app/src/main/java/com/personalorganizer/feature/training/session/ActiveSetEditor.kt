@@ -38,7 +38,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -103,6 +106,11 @@ internal fun ActiveSetEditor(
                 spokenName = stringResource(R.string.session_load_spoken),
                 text = values.load,
                 unit = stringResource(R.string.session_kg),
+                description = loadFieldDescription(values.load),
+                errorMessage = error
+                    ?.takeIf { it == FieldErrorKind.MISSING_LOAD || it == FieldErrorKind.LOAD_RANGE }
+                    ?.let { errorText(it) },
+                maxLength = LOAD_LENGTH,
                 keyboardType = KeyboardType.Decimal,
                 allowed = { it.isDigit() || it == ',' || it == '.' },
                 testTag = "session-load",
@@ -118,6 +126,9 @@ internal fun ActiveSetEditor(
             spokenName = stringResource(R.string.session_reps_spoken),
             text = values.reps,
             unit = null,
+            description = repsFieldDescription(values.reps),
+            errorMessage = error?.takeIf { it == FieldErrorKind.MISSING_REPS }?.let { errorText(it) },
+            maxLength = REPS_LENGTH,
             keyboardType = KeyboardType.Number,
             allowed = Char::isDigit,
             testTag = "session-reps",
@@ -133,7 +144,7 @@ internal fun ActiveSetEditor(
                 text = errorText(error),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.alert,
-                modifier = Modifier.padding(horizontal = Space.s),
+                modifier = Modifier.padding(horizontal = Space.s).semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         if (values.load == null) {
@@ -171,6 +182,9 @@ private fun ValueRow(
     spokenName: String,
     text: String,
     unit: String?,
+    description: String,
+    errorMessage: String?,
+    maxLength: Int,
     keyboardType: KeyboardType,
     allowed: (Char) -> Boolean,
     testTag: String,
@@ -187,6 +201,12 @@ private fun ValueRow(
     } else {
         MaterialTheme.typography.displayMedium
     }.merge(OrganizerTextStyles.numeric).copy(color = colors.ink, textAlign = TextAlign.Center)
+    // Região viva só para o que muda pelos botões; na digitação o leitor de tela já ecoa as teclas.
+    var announce by remember { mutableStateOf(false) }
+    val step = { up: Boolean ->
+        announce = true
+        onStep(up)
+    }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val labelAbove = fontScale >= 1.3f || maxWidth < 300.dp
@@ -200,7 +220,7 @@ private fun ValueRow(
                 StepButton(
                     icon = OrganizerIcons.Minus,
                     description = stringResource(R.string.stepper_decrease, spokenName),
-                    onClick = { onStep(false) },
+                    onClick = { step(false) },
                 )
                 FlowRow(
                     modifier = Modifier.weight(1f).padding(horizontal = Space.xs),
@@ -210,13 +230,19 @@ private fun ValueRow(
                     NumberField(
                         text = text,
                         style = numberStyle,
-                        spokenName = spokenName,
+                        description = description,
+                        errorMessage = errorMessage,
+                        announce = announce,
+                        maxLength = maxLength,
                         keyboardType = keyboardType,
                         allowed = allowed,
                         testTag = testTag,
                         focus = focus,
                         onFocused = onFocused,
-                        onChange = onChange,
+                        onChange = {
+                            announce = false
+                            onChange(it)
+                        },
                         onBlur = onBlur,
                     )
                     if (unit != null) {
@@ -226,7 +252,7 @@ private fun ValueRow(
                 StepButton(
                     icon = OrganizerIcons.Add,
                     description = stringResource(R.string.stepper_increase, spokenName),
-                    onClick = { onStep(true) },
+                    onClick = { step(true) },
                 )
             }
         }
@@ -238,7 +264,11 @@ private fun ValueRow(
 private fun NumberField(
     text: String,
     style: TextStyle,
-    spokenName: String,
+    /** O leitor de tela fala isto no lugar do texto do campo: leva também o valor. */
+    description: String,
+    errorMessage: String?,
+    announce: Boolean,
+    maxLength: Int,
     keyboardType: KeyboardType,
     allowed: (Char) -> Boolean,
     testTag: String,
@@ -271,8 +301,10 @@ private fun NumberField(
 
     BasicTextField(
         value = value,
-        onValueChange = { new ->
+        onValueChange = onValueChange@{ new ->
             val filtered = new.text.filter(allowed)
+            // O que passa do limite é recusado aqui: o campo nunca mostra o que não vai ser gravado.
+            if (filtered.length > maxLength && filtered.length > value.text.length) return@onValueChange
             val changed = filtered != value.text
             value = if (filtered == new.text) new else TextFieldValue(filtered, TextRange(filtered.length))
             if (changed) onChange(filtered)
@@ -292,7 +324,11 @@ private fun NumberField(
                 if (focused && !it.isFocused) onBlur()
                 focused = it.isFocused
             }
-            .semantics { contentDescription = spokenName },
+            .semantics {
+                contentDescription = description
+                if (announce) liveRegion = LiveRegionMode.Polite
+                if (errorMessage != null) error(errorMessage)
+            },
         decorationBox = { field ->
             Box(Modifier.heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
                 // O traço sai quando o campo tem o cursor: os dois cruzados parecem um sinal de somar.
