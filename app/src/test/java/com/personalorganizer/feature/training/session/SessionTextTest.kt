@@ -127,4 +127,19 @@ class SessionTextTest {
             lastTimeText(last(SetValues(seconds = 45), SetValues(seconds = 60)), ExerciseType.TIME, today),
         )
     }
+
+    @Test
+    fun timedAndCardioHelpers() {
+        assertEquals("45 s", timedTargetText(45))
+        assertEquals("1min30", timedTargetText(90))
+        assertEquals("1:30", stopwatchClockText(90))
+        assertEquals("24:00:00", stopwatchClockText(86_400))
+        assertEquals("3,2", distanceInputText(3_200))
+        assertEquals("3,25", distanceInputText(3_250))
+        assertEquals("minutos, vazios", minutesFieldDescription(""))
+        assertEquals("minutos, 1 minuto", minutesFieldDescription("1"))
+        assertEquals("segundos, 30 segundos", secondsFieldDescription("30"))
+        assertEquals("distância, vazia", distanceFieldDescription(""))
+        assertEquals("distância, 3,2 quilômetros", distanceFieldDescription("3.2"))
+    }
 }

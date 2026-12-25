@@ -65,6 +65,31 @@ fun loadFieldDescription(text: String): String {
 /** "repetições, 10", "repetições, vazias". */
 fun repsFieldDescription(text: String): String = "repetições, " + text.ifEmpty { "vazias" }
 
+/** "minutos, 20", "minutos, vazios". */
+fun minutesFieldDescription(text: String): String = "minutos, " + if (text.isEmpty()) "vazios" else spokenCount(text, "minuto", "minutos")
+
+/** "segundos, 30", "segundos, vazios". */
+fun secondsFieldDescription(text: String): String = "segundos, " + if (text.isEmpty()) "vazios" else spokenCount(text, "segundo", "segundos")
+
+/** "distância, 3,2 quilômetros", "distância, vazia". */
+fun distanceFieldDescription(text: String): String {
+    val number = text.trimEnd(',', '.').replace('.', ',')
+    return "distância, " + if (number.isEmpty()) "vazia" else spokenCount(number, "quilômetro", "quilômetros")
+}
+
+/** 45 → "45 s"; 90 → "1min30". */
+fun timedTargetText(seconds: Int): String = if (seconds < 60) "$seconds s" else formatDuration(seconds)
+
+/** 90 → "1:30"; 3605 → "1:00:05". */
+fun stopwatchClockText(seconds: Int): String = if (seconds >= 3_600) {
+    "${seconds / 3_600}:${((seconds % 3_600) / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}"
+} else {
+    clockText(seconds)
+}
+
+/** 3200 → "3,2". */
+fun distanceInputText(meters: Int): String = kilometers(meters)
+
 /** "Última vez (18/12): 40 kg × 10, 10, 8"; com cargas diferentes, cada série por inteiro. */
 fun lastTimeText(lastTime: LastTime?, type: ExerciseType, today: LocalDate): String {
     val sets = lastTime?.sets.orEmpty()

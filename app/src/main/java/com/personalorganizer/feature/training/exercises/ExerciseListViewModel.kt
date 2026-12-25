@@ -3,6 +3,7 @@ package com.personalorganizer.feature.training.exercises
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.text.normalizeKey
+import com.personalorganizer.core.workout.WorkoutRunner
 import com.personalorganizer.data.repo.Exercise
 import com.personalorganizer.data.repo.ExerciseRepository
 import com.personalorganizer.data.repo.SessionRepository
@@ -47,6 +48,7 @@ class ExerciseListViewModel(
     private val workouts: WorkoutRepository? = null,
     private val sessions: SessionRepository? = null,
     private val pick: ExercisePick = ExercisePick.Library,
+    private val runner: WorkoutRunner? = null,
 ) : ViewModel() {
     private val query = MutableStateFlow("")
     private val selectedMuscle = MutableStateFlow<MuscleGroup?>(null)
@@ -182,7 +184,16 @@ class ExerciseListViewModel(
         if (pick !is ExercisePick.Swap) return
         val repo = sessions ?: return
         if (exerciseId == currentExerciseId.value || adding) return
-        commitAndLeave({ repo.swap(pick.sessionExerciseId, exerciseId) }, onDone)
+        commitAndLeave(
+            action = {
+                if (runner != null) {
+                    runner.swap(pick.sessionExerciseId, exerciseId)
+                } else {
+                    repo.swap(pick.sessionExerciseId, exerciseId)
+                }
+            },
+            onDone = onDone,
+        )
     }
 
     private fun commitAndLeave(action: suspend () -> Unit, onDone: () -> Unit) {

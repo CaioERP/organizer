@@ -60,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -80,11 +81,16 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.core.workout.RestTimer
+import com.personalorganizer.core.workout.TimerKind
+import com.personalorganizer.core.workout.TimerRun
+import com.personalorganizer.core.workout.TimerState
 import com.personalorganizer.data.settings.DEFAULT_BAR_GRAMS
 import com.personalorganizer.domain.workout.Equipment
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.SessionExercise
 import com.personalorganizer.domain.workout.SessionSet
+import com.personalorganizer.domain.workout.WorkoutSession
 import com.personalorganizer.domain.workout.formatKg
 import com.personalorganizer.domain.workout.recordsOf
 import com.personalorganizer.domain.workout.suggestedLoadGrams
@@ -123,6 +129,14 @@ internal class SessionActions(
     val onRepsChange: (setId: Long, text: String) -> Unit = { _, _ -> },
     val onStepLoad: (setId: Long, up: Boolean) -> Unit = { _, _ -> },
     val onStepReps: (setId: Long, up: Boolean) -> Unit = { _, _ -> },
+    val onStepTime: (setId: Long, up: Boolean) -> Unit = { _, _ -> },
+    val onStartTimedSet: (setId: Long) -> Unit = {},
+    val onStopTimedSet: (setId: Long) -> Unit = {},
+    val onMinutesChange: (setId: Long, text: String) -> Unit = { _, _ -> },
+    val onSecondsChange: (setId: Long, text: String) -> Unit = { _, _ -> },
+    val onDistanceChange: (setId: Long, text: String) -> Unit = { _, _ -> },
+    val onStartStopwatch: (setId: Long) -> Unit = {},
+    val onStopStopwatch: (setId: Long) -> Unit = {},
     val onCommit: (setId: Long) -> Unit = {},
     val onShowLoad: (sessionExerciseId: Long) -> Unit = {},
     val onApplySuggestion: (sessionExerciseId: Long) -> Unit = {},
@@ -231,6 +245,14 @@ fun SessionScreen(
             onRepsChange = { id, text -> vm.typeReps(id, text) },
             onStepLoad = vm::stepLoad,
             onStepReps = vm::stepReps,
+            onStepTime = vm::stepTime,
+            onStartTimedSet = vm::startTimedSet,
+            onStopTimedSet = vm::stopTimedSet,
+            onMinutesChange = vm::typeMinutes,
+            onSecondsChange = vm::typeSeconds,
+            onDistanceChange = vm::typeDistance,
+            onStartStopwatch = vm::startStopwatch,
+            onStopStopwatch = vm::stopStopwatch,
             onCommit = vm::commit,
             onShowLoad = { vm.showLoad(it) },
             onApplySuggestion = vm::applySuggestedLoad,
@@ -247,6 +269,8 @@ fun SessionScreen(
         state = state,
         today = container.logicalDay.today(),
         elapsedMinutes = rememberElapsedMinutes(state.session?.startedAt, container.logicalDay::nowMillis),
+        nowMillis = container.logicalDay::nowMillis,
+        timer = container.restTimer,
         snackbarHostState = snackbarHostState,
         actions = actions,
         timerBar = { RestTimerBar(timer = container.restTimer, sessionId = sessionId, imeVisible = imeVisible) },
@@ -287,6 +311,8 @@ internal fun SessionContent(
     state: SessionUiState,
     today: LocalDate,
     elapsedMinutes: Int,
+    nowMillis: () -> Long = System::currentTimeMillis,
+    timer: RestTimer? = null,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     actions: SessionActions = SessionActions(),
     timerBar: @Composable () -> Unit = {},
@@ -302,7 +328,12 @@ internal fun SessionContent(
             bottomBar = {
                 Column(Modifier.navigationBarsPadding().cancelTaps(actions.ignoresTap)) {
                     if (state.saveFailed) SaveFailed(actions.onRetry)
-                    RecordAnnouncer(state)
+                    Box(Modifier.size(1.dp)) {
+                        RecordAnnouncer(state)
+                        if (timer != null && state.session != null) {
+                            TimedSetAnnouncer(timer = timer, sessionId = state.session.id, session = state.session)
+                        }
+                    }
                     timerBar()
                 }
             },
@@ -312,6 +343,8 @@ internal fun SessionContent(
                 Exercises(
                     state = state,
                     today = today,
+                    nowMillis = nowMillis,
+                    timer = timer,
                     actions = actions,
                     modifier = Modifier
                         .fillMaxSize()
@@ -343,6 +376,8 @@ private fun Modifier.cancelTaps(ignores: () -> Boolean): Modifier = pointerInput
 private fun Exercises(
     state: SessionUiState,
     today: LocalDate,
+    nowMillis: () -> Long,
+    timer: RestTimer?,
     actions: SessionActions,
     modifier: Modifier = Modifier,
 ) {
@@ -375,9 +410,12 @@ private fun Exercises(
         }
         items(session.exercises, key = { it.id }) { exercise ->
             ExerciseCard(
+                sessionId = session.id,
                 exercise = exercise,
                 state = state,
                 today = today,
+                nowMillis = nowMillis,
+                timer = timer,
                 actions = actions,
                 onRequestRemove = {
                     if (exercise.sets.any { it.confirmedAt != null }) {
@@ -463,9 +501,12 @@ private fun spokenLabel(position: SetPosition): String = stringResource(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExerciseCard(
+    sessionId: Long,
     exercise: SessionExercise,
     state: SessionUiState,
     today: LocalDate,
+    nowMillis: () -> Long,
+    timer: RestTimer?,
     actions: SessionActions,
     onRequestRemove: () -> Unit,
     editorModifier: Modifier,
@@ -597,20 +638,50 @@ private fun ExerciseCard(
 
             exercise.sets.forEach { set ->
                 key(set.id) {
-                    val open = set.id == state.openSetId &&
-                        (exercise.type == ExerciseType.LOAD_REPS || exercise.type == ExerciseType.BODYWEIGHT)
+                    val open = set.id == state.openSetId
                     val error = state.error?.takeIf { it.setId == set.id }?.kind
                     val position = positionOf(exercise, set)
-                    if (open) {
+                    val title = stringResource(
+                        if (position.warmup) R.string.session_warmup_of else R.string.session_set_of,
+                        position.number,
+                        position.total,
+                    )
+                    if (open && (exercise.type == ExerciseType.LOAD_REPS || exercise.type == ExerciseType.BODYWEIGHT)) {
                         ActiveSetEditor(
                             setId = set.id,
                             sessionExerciseId = exercise.id,
-                            title = stringResource(
-                                if (position.warmup) R.string.session_warmup_of else R.string.session_set_of,
-                                position.number,
-                                position.total,
-                            ),
+                            title = title,
                             values = editorValues(exercise, set, state),
+                            confirmed = set.confirmedAt != null,
+                            record = records[set.id],
+                            error = error,
+                            focus = state.focus?.takeIf { it.setId == set.id }?.kind,
+                            actions = actions,
+                            modifier = editorModifier,
+                        )
+                    } else if (open && exercise.type == ExerciseType.TIME && timer != null) {
+                        val targetSeconds = state.drafts[set.id]?.targetSeconds
+                            ?: set.values.seconds
+                            ?: exercise.targetSeconds
+                            ?: 30
+                        TimedSetEditor(
+                            setId = set.id,
+                            sessionId = sessionId,
+                            title = title,
+                            targetSeconds = targetSeconds.coerceIn(MIN_TIME_SECONDS, MAX_TIME_SECONDS),
+                            confirmed = set.confirmedAt != null,
+                            record = records[set.id],
+                            timer = timer,
+                            actions = actions,
+                            modifier = editorModifier,
+                        )
+                    } else if (open && exercise.type == ExerciseType.CARDIO) {
+                        CardioSetEditor(
+                            setId = set.id,
+                            title = title,
+                            values = cardioEditorValues(set, state),
+                            stopwatchStartedAt = set.stopwatchStartedAt,
+                            nowMillis = nowMillis,
                             confirmed = set.confirmedAt != null,
                             record = records[set.id],
                             error = error,
@@ -674,6 +745,15 @@ private fun editorValues(exercise: SessionExercise, set: SessionSet, state: Sess
         load = load.takeIf { hasLoad },
         reps = draft?.reps ?: set.values.reps?.toString().orEmpty(),
     )
+}
+
+private fun cardioEditorValues(set: SessionSet, state: SessionUiState): CardioEditorValues {
+    val draft = state.drafts[set.id]
+    val totalSeconds = set.values.seconds
+    val minutes = draft?.minutes ?: totalSeconds?.div(60)?.toString().orEmpty()
+    val seconds = draft?.seconds ?: totalSeconds?.rem(60)?.takeIf { it > 0 }?.toString()?.padStart(2, '0').orEmpty()
+    val distance = draft?.distance ?: set.values.distanceMeters?.let(::distanceInputText).orEmpty()
+    return CardioEditorValues(minutes = minutes, seconds = seconds, distance = distance)
 }
 
 /** Algarismos em `numeric`: o zero da Atkinson é cortado. */
@@ -757,6 +837,52 @@ private fun RecordAnnouncer(state: SessionUiState) {
     } else {
         ""
     }
+    Box(
+        Modifier
+            .size(1.dp)
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = announcement
+            },
+    )
+}
+
+/** Início e fim da série por tempo; fica sempre composto fora do editor para o fim ser lido mesmo ao fechar. */
+@Composable
+private fun TimedSetAnnouncer(timer: RestTimer, sessionId: Long, session: WorkoutSession?) {
+    val timerState by timer.state.collectAsState()
+    val context = LocalContext.current
+    var activeRun by remember { mutableStateOf<TimerRun?>(null) }
+    var announcement by remember { mutableStateOf("") }
+
+    LaunchedEffect(timerState, session) {
+        val current = timerState
+        if (current is TimerState.Running && current.run.sessionId == sessionId && current.run.kind == TimerKind.SET) {
+            if (activeRun?.token != current.run.token) {
+                activeRun = current.run
+                announcement = context.getString(R.string.timed_set_started, spokenDuration(current.run.totalSeconds))
+            }
+        } else {
+            val pending = activeRun ?: return@LaunchedEffect
+            val set = session?.find(pending.setId)?.second
+            val endedByDeadline = current is TimerState.Ended && current.run.token == pending.token
+            val movedToRest = current is TimerState.Running &&
+                current.run.sessionId == sessionId &&
+                current.run.kind == TimerKind.REST &&
+                current.run.setId == pending.setId
+            if (endedByDeadline || set?.confirmedAt != null || movedToRest) {
+                val doneSeconds = set?.values?.seconds ?: pending.totalSeconds
+                announcement = context.getString(R.string.timed_set_finished, spokenDuration(doneSeconds))
+                activeRun = null
+            } else if (set == null && session != null) {
+                activeRun = null
+            } else if (current is TimerState.Idle) {
+                delay(150)
+                activeRun = null
+            }
+        }
+    }
+
     Box(
         Modifier
             .size(1.dp)

@@ -2,10 +2,13 @@ package com.personalorganizer.feature.training.session
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.personalorganizer.core.workout.TimerKind
+import com.personalorganizer.core.workout.TimerState
 import com.personalorganizer.core.workout.WorkoutRunner
 import com.personalorganizer.data.repo.ExerciseRepository
 import com.personalorganizer.data.repo.SessionRepository
 import com.personalorganizer.domain.workout.ConfirmResult
+import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.MissingValue
 import com.personalorganizer.domain.workout.RecordKind
 import com.personalorganizer.domain.workout.SessionExercise
@@ -39,14 +42,21 @@ internal const val DOUBLE_TAP_MS = 500L
 
 private const val MAX_LOAD_GRAMS = 1_000_000
 private const val MAX_REPS = 999
+internal const val MIN_TIME_SECONDS = 5
+internal const val MAX_TIME_SECONDS = 7_200
+internal const val TIME_STEP_SECONDS = 5
+private const val MAX_CARDIO_MINUTES = 1_440
 internal const val LOAD_LENGTH = 7
 internal const val REPS_LENGTH = 3
+internal const val CARDIO_MINUTES_LENGTH = 4
+internal const val CARDIO_SECONDS_LENGTH = 2
+internal const val DISTANCE_LENGTH = 7
 
-private enum class WriteKind { VALUES, CONFIRMATION, REMOVAL, ADDITION, SUGGESTION, NOTE, EXERCISE_REMOVAL }
+private enum class WriteKind { VALUES, CONFIRMATION, TIMED, STOPWATCH, REMOVAL, ADDITION, SUGGESTION, NOTE, EXERCISE_REMOVAL }
 
 private enum class FlushScope { NONE, SAME_EXERCISE, ALL }
 
-private val SET_KINDS = setOf(WriteKind.VALUES, WriteKind.CONFIRMATION, WriteKind.REMOVAL)
+private val SET_KINDS = setOf(WriteKind.VALUES, WriteKind.CONFIRMATION, WriteKind.TIMED, WriteKind.STOPWATCH, WriteKind.REMOVAL)
 private val EXERCISE_KINDS = setOf(WriteKind.ADDITION, WriteKind.SUGGESTION, WriteKind.EXERCISE_REMOVAL)
 
 /** O que um toque grava. [target] é a série, o exercício da sessão, ou o exercício da biblioteca em [WriteKind.NOTE]. */
@@ -55,9 +65,24 @@ private data class WriteKey(val target: Long, val kind: WriteKind)
 private data class FailedWrite(val relatedSetIds: Set<Long>, val action: suspend () -> Unit)
 
 /** O que foi digitado e ainda não está no banco; null no campo que não foi mexido. */
-data class SetDraft(val load: String? = null, val reps: String? = null)
+data class SetDraft(
+    val load: String? = null,
+    val reps: String? = null,
+    val targetSeconds: Int? = null,
+    val minutes: String? = null,
+    val seconds: String? = null,
+    val distance: String? = null,
+)
 
-enum class FieldErrorKind { MISSING_LOAD, MISSING_REPS, MISSING_TIME, LOAD_RANGE }
+enum class FieldErrorKind {
+    MISSING_LOAD,
+    MISSING_REPS,
+    MISSING_TIME,
+    MISSING_CARDIO,
+    CARDIO_SECONDS_RANGE,
+    CARDIO_TIME_RANGE,
+    LOAD_RANGE,
+}
 
 data class FieldError(val setId: Long, val kind: FieldErrorKind)
 
@@ -70,6 +95,7 @@ data class SessionUiState(
     val session: WorkoutSession? = null,
     /** A série que a pessoa abriu ou que veio depois de uma confirmação. */
     val chosenSetId: Long? = null,
+    val runningTimedSetId: Long? = null,
     val drafts: Map<Long, SetDraft> = emptyMap(),
     val error: FieldError? = null,
     /** Campo que deve receber o foco, uma vez. */
@@ -82,10 +108,15 @@ data class SessionUiState(
     val record: RecordNotice? = null,
     val hasPendingRemoval: Boolean = false,
 ) {
-    /** A série aberta: a escolhida ou a próxima pendente. Null com tudo confirmado. */
+    /** A série aberta: a escolhida, a em contagem/cronômetro, ou a próxima pendente. Null com tudo confirmado. */
     val openSetId: Long?
         get() = session?.let { current ->
-            chosenSetId?.takeIf { current.find(it) != null } ?: nextSetId(current, null)
+            chosenSetId?.takeIf { current.find(it) != null }
+                ?: runningTimedSetId?.takeIf { current.find(it)?.second?.confirmedAt == null }
+                ?: current.exercises.firstNotNullOfOrNull { ex ->
+                    ex.sets.firstOrNull { it.confirmedAt == null && it.stopwatchStartedAt != null }?.id
+                }
+                ?: nextSetId(current, null)
         }
 }
 
@@ -110,7 +141,11 @@ class SessionViewModel(
     private val pendingRemovals = PendingActionQueue(appScope)
     private val removalExerciseByKey = ConcurrentHashMap<String, Long>()
 
-    val state: StateFlow<SessionUiState> = combine(mutableState, pendingRemovals.hidden) { ui, hidden ->
+    val state: StateFlow<SessionUiState> = combine(
+        mutableState,
+        pendingRemovals.hidden,
+        runner.timerState,
+    ) { ui, hidden, timerState ->
         val filtered = if (hidden.isEmpty() || ui.session == null) {
             ui.session
         } else {
@@ -120,7 +155,15 @@ class SessionViewModel(
                 },
             )
         }
-        ui.copy(session = filtered, hasPendingRemoval = hidden.isNotEmpty())
+        val runningTimedSetId = (timerState as? TimerState.Running)
+            ?.run
+            ?.takeIf { it.sessionId == sessionId && it.kind == TimerKind.SET }
+            ?.setId
+        ui.copy(
+            session = filtered,
+            runningTimedSetId = runningTimedSetId,
+            hasPendingRemoval = hidden.isNotEmpty(),
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
@@ -135,14 +178,30 @@ class SessionViewModel(
     @Volatile
     private var lastOpenChangeAt: Long? = null
 
+    @Volatile
+    private var lastStopwatchTapAt: Long? = null
+
     init {
         viewModelScope.launch { sessions.observeSession(sessionId).collect(::show) }
     }
 
     private fun show(session: WorkoutSession?) = mutableState.update {
+        val previous = it.session
+        val chosen = it.chosenSetId
+        val advancedChosen = if (
+            session != null &&
+            chosen != null &&
+            previous?.find(chosen)?.second?.confirmedAt == null &&
+            session.find(chosen)?.second?.confirmedAt != null
+        ) {
+            nextSetId(session, chosen)
+        } else {
+            chosen
+        }
         it.copy(
             loaded = true,
             session = session ?: it.session,
+            chosenSetId = advancedChosen,
             closed = it.closed || session == null || session.endedAt != null,
         )
     }
@@ -219,6 +278,104 @@ class SessionViewModel(
         commit(setId)
     }
 
+    fun stepTime(setId: Long, up: Boolean) {
+        val (exercise, set) = state.value.session?.find(setId) ?: return
+        val current = mutableState.value.drafts[setId]?.targetSeconds
+            ?: set.values.seconds
+            ?: exercise.targetSeconds
+            ?: 30
+        val next = if (up) {
+            ((current / TIME_STEP_SECONDS + 1) * TIME_STEP_SECONDS).coerceAtMost(MAX_TIME_SECONDS)
+        } else {
+            ((current - 1) / TIME_STEP_SECONDS * TIME_STEP_SECONDS).coerceAtLeast(MIN_TIME_SECONDS)
+        }
+        if (next == current && set.values.seconds != null) return
+        type(setId) { it.copy(targetSeconds = next) }
+        commit(setId)
+    }
+
+    fun startTimedSet(setId: Long) {
+        if (justChangedOpenSet()) return
+        lastOpenChangeAt = elapsedRealtime()
+        write(WriteKey(setId, WriteKind.TIMED), FlushScope.ALL) {
+            if (save(setId)) runner.startTimedSet(setId)
+        }
+    }
+
+    fun stopTimedSet(setId: Long) {
+        if (justChangedOpenSet()) return
+        lastOpenChangeAt = elapsedRealtime()
+        write(WriteKey(setId, WriteKind.TIMED), FlushScope.ALL) {
+            val open = state.value.openSetId
+            runner.stopTimedSet(setId)
+            val updated = reload()
+            val done = updated?.find(setId)?.second?.confirmedAt != null
+            if (done) {
+                val record = updated.exercises.firstNotNullOfOrNull { recordsOf(it)[setId] }
+                lastOpenChangeAt = elapsedRealtime()
+                mutableState.update {
+                    it.copy(
+                        chosenSetId = nextSetId(updated, setId),
+                        error = null,
+                        focus = null,
+                        confirmed = true,
+                        record = record?.let { kind -> RecordNotice(setId, kind) },
+                    )
+                }
+            } else {
+                mutableState.update { it.copy(chosenSetId = open) }
+            }
+        }
+    }
+
+    fun typeMinutes(setId: Long, text: String) = type(setId) {
+        it.copy(minutes = text.filter(Char::isDigit).take(CARDIO_MINUTES_LENGTH))
+    }
+
+    fun typeSeconds(setId: Long, text: String) = type(setId) {
+        it.copy(seconds = text.filter(Char::isDigit).take(CARDIO_SECONDS_LENGTH))
+    }
+
+    fun typeDistance(setId: Long, text: String) = type(setId) {
+        it.copy(distance = filterDistanceInput(text))
+    }
+
+    fun startStopwatch(setId: Long) {
+        if (justChangedStopwatch()) return
+        lastStopwatchTapAt = elapsedRealtime()
+        val exerciseId = exerciseIdOf(setId)
+        mutableState.update { ui ->
+            val current = ui.drafts[setId] ?: SetDraft()
+            val updated = current.copy(minutes = null, seconds = null)
+            val nextDrafts = if (updated == SetDraft()) ui.drafts - setId else ui.drafts + (setId to updated)
+            ui.copy(drafts = nextDrafts, error = ui.error?.takeIf { e -> e.setId != setId })
+        }
+        write(WriteKey(setId, WriteKind.STOPWATCH), FlushScope.SAME_EXERCISE, flushExerciseId = exerciseId) {
+            save(setId)
+            sessions.startStopwatch(setId)
+            reload()
+        }
+    }
+
+    fun stopStopwatch(setId: Long) {
+        if (justChangedStopwatch()) return
+        lastStopwatchTapAt = elapsedRealtime()
+        val exerciseId = exerciseIdOf(setId)
+        mutableState.update { ui ->
+            val current = ui.drafts[setId] ?: SetDraft()
+            val updated = current.copy(minutes = null, seconds = null)
+            val nextDrafts = if (updated == SetDraft()) ui.drafts - setId else ui.drafts + (setId to updated)
+            ui.copy(drafts = nextDrafts, error = ui.error?.takeIf { e -> e.setId != setId })
+        }
+        write(WriteKey(setId, WriteKind.STOPWATCH), FlushScope.SAME_EXERCISE, flushExerciseId = exerciseId) {
+            sessions.stopStopwatch(setId)
+            reload()
+        }
+    }
+
+    private fun justChangedStopwatch(): Boolean =
+        lastStopwatchTapAt?.let { elapsedRealtime() - it < DOUBLE_TAP_MS } == true
+
     /** Grava o que foi digitado na série (saída do campo). */
     fun commit(setId: Long) {
         val key = setKey(setId)
@@ -242,13 +399,14 @@ class SessionViewModel(
         if (justChangedOpenSet()) return false
         val exerciseId = exerciseIdOf(setId) ?: return false
         if (setId == state.value.openSetId) lastOpenChangeAt = elapsedRealtime()
+        runner.clearTimedSetIfActive(setId)
         val key = setKey(setId)
         removalExerciseByKey[key] = exerciseId
         pendingRemovals.submit(key, windowMs) {
             removalExerciseByKey.remove(key)
             writes.withLock {
                 attempt(WriteKey(setId, WriteKind.REMOVAL)) {
-                    sessions.removeSet(setId)
+                    runner.removeSet(setId)
                     reload()
                     mutableState.update { it.copy(drafts = it.drafts - setId) }
                 }
@@ -293,7 +451,7 @@ class SessionViewModel(
             flushExerciseId = sessionExerciseId,
             relatedSetIds = setIds,
         ) {
-            sessions.removeExercise(sessionExerciseId)
+            runner.removeExercise(sessionExerciseId)
             reload()
             mutableState.update { ui ->
                 ui.copy(
@@ -335,7 +493,13 @@ class SessionViewModel(
             when (val result = runner.confirm(setId)) {
                 is ConfirmResult.Missing -> {
                     lastOpenChangeAt = null
-                    val error = FieldError(setId, result.what.errorKind)
+                    val type = state.value.session?.find(setId)?.first?.type
+                    val kind = if (type == ExerciseType.CARDIO && result.what == MissingValue.TIME) {
+                        FieldErrorKind.MISSING_CARDIO
+                    } else {
+                        result.what.errorKind
+                    }
+                    val error = FieldError(setId, kind)
                     mutableState.update { it.copy(chosenSetId = setId, error = error, focus = error) }
                 }
                 is ConfirmResult.Confirmed -> {
@@ -378,8 +542,36 @@ class SessionViewModel(
             values = values.copy(loadGrams = grams?.toInt())
         }
         draft.reps?.let { text -> values = values.copy(reps = text.toIntOrNull()?.takeIf { it > 0 }) }
+        draft.targetSeconds?.let { sec ->
+            values = values.copy(seconds = sec.coerceIn(MIN_TIME_SECONDS, MAX_TIME_SECONDS))
+        }
+        if (draft.minutes != null || draft.seconds != null) {
+            val minText = draft.minutes ?: (set.values.seconds?.div(60))?.toString().orEmpty()
+            val secText = draft.seconds ?: (set.values.seconds?.rem(60))?.toString().orEmpty()
+            val sec = if (secText.isBlank()) 0 else secText.toIntOrNull() ?: return reject(setId, FieldErrorKind.CARDIO_SECONDS_RANGE)
+            if (sec !in 0..59) return reject(setId, FieldErrorKind.CARDIO_SECONDS_RANGE)
+            val min = if (minText.isBlank()) 0 else minText.toIntOrNull() ?: return reject(setId, FieldErrorKind.CARDIO_TIME_RANGE)
+            if (min > MAX_CARDIO_MINUTES) return reject(setId, FieldErrorKind.CARDIO_TIME_RANGE)
+            val total = min * 60 + sec
+            values = values.copy(seconds = total.takeIf { it > 0 })
+        }
+        draft.distance?.let { text ->
+            val meters = if (text.isBlank()) {
+                null
+            } else {
+                distanceMetersOf(text) ?: return reject(setId, FieldErrorKind.MISSING_CARDIO)
+            }
+            values = values.copy(distanceMeters = meters?.takeIf { it > 0 })
+        }
         if (set.confirmedAt != null) {
-            missingValue(exercise.type, values)?.let { return reject(setId, it.errorKind) }
+            missingValue(exercise.type, values)?.let {
+                val kind = if (exercise.type == ExerciseType.CARDIO && it == MissingValue.TIME) {
+                    FieldErrorKind.MISSING_CARDIO
+                } else {
+                    it.errorKind
+                }
+                return reject(setId, kind)
+            }
         }
         if (values != set.values) {
             sessions.updateValues(setId, values)
@@ -472,9 +664,10 @@ class SessionViewModel(
         failed.remove(key)
         when (key.kind) {
             // Mexer na série depois de uma remoção que falhou é querer a série.
-            WriteKind.VALUES, WriteKind.CONFIRMATION -> failed.remove(key.copy(kind = WriteKind.REMOVAL))
+            WriteKind.VALUES, WriteKind.CONFIRMATION, WriteKind.TIMED, WriteKind.STOPWATCH ->
+                failed.remove(key.copy(kind = WriteKind.REMOVAL))
             WriteKind.REMOVAL -> failed.keys.removeAll {
-                it.target == key.target && (it.kind == WriteKind.VALUES || it.kind == WriteKind.CONFIRMATION)
+                it.target == key.target && it.kind in SET_KINDS && it.kind != WriteKind.REMOVAL
             }
             WriteKind.ADDITION, WriteKind.SUGGESTION, WriteKind.NOTE -> Unit
             WriteKind.EXERCISE_REMOVAL -> failed.keys.removeAll {
@@ -497,4 +690,33 @@ internal fun loadGramsOf(text: String): Long? {
     val number = text.trim().replace(',', '.').removeSuffix(".")
     val complete = if (number.startsWith(".")) "0$number" else number
     return complete.toBigDecimalOrNull()?.movePointRight(3)?.setScale(0, RoundingMode.HALF_UP)?.toLong()
+}
+
+/** "3,25" ou "3.25" → 3250; null se não é um número. */
+internal fun distanceMetersOf(text: String): Int? {
+    val number = text.trim().replace(',', '.').removeSuffix(".")
+    if (number.isEmpty()) return null
+    val complete = if (number.startsWith(".")) "0$number" else number
+    return complete.toBigDecimalOrNull()?.movePointRight(3)?.setScale(0, RoundingMode.HALF_UP)?.toInt()
+}
+
+/** Aceita dígitos, uma vírgula ou ponto, e até duas casas decimais. */
+internal fun filterDistanceInput(text: String): String {
+    val out = StringBuilder()
+    var decimals = -1
+    for (ch in text) {
+        when {
+            ch.isDigit() -> {
+                if (decimals >= 2) continue
+                out.append(ch)
+                if (decimals >= 0) decimals++
+            }
+            (ch == ',' || ch == '.') && decimals < 0 -> {
+                out.append(ch)
+                decimals = 0
+            }
+        }
+        if (out.length >= DISTANCE_LENGTH) break
+    }
+    return out.toString()
 }

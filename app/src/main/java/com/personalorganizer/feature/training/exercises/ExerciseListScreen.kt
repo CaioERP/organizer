@@ -86,6 +86,7 @@ fun ExerciseListScreen(
                     workouts = container.workouts,
                     sessions = container.sessions,
                     pick = pick,
+                    runner = container.workoutRunner,
                 ) as T
         },
     )

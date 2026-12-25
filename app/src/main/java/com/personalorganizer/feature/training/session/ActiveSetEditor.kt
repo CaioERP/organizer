@@ -1,5 +1,7 @@
 package com.personalorganizer.feature.training.session
 
+import android.animation.ValueAnimator
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -92,27 +95,11 @@ internal fun ActiveSetEditor(
             .padding(horizontal = Space.s, vertical = Space.m),
         verticalArrangement = Arrangement.spacedBy(Space.s),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = Space.s),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.s),
-        ) {
-            FlowRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(Space.s),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                if (record != null) RecordBadge()
-            }
-            OrganizerIconButton(
-                icon = OrganizerIcons.Delete,
-                contentDescription = stringResource(R.string.session_remove_set),
-                onClick = { actions.onRemove(setId) },
-                size = 56.dp,
-                tint = colors.soft,
-            )
-        }
+        SetEditorHeader(
+            title = title,
+            record = record,
+            onRemove = { actions.onRemove(setId) },
+        )
 
         if (values.load != null) {
             ValueRow(
@@ -178,12 +165,55 @@ internal fun ActiveSetEditor(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SetEditorHeader(
+    title: String,
+    record: RecordKind?,
+    onRemove: () -> Unit,
+) {
+    val colors = MaterialTheme.organizerColors
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = Space.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s),
+    ) {
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+            if (record != null) RecordBadge()
+        }
+        OrganizerIconButton(
+            icon = OrganizerIcons.Delete,
+            contentDescription = stringResource(R.string.session_remove_set),
+            onClick = onRemove,
+            size = 56.dp,
+            tint = colors.soft,
+        )
+    }
+}
+
+@Composable
+internal fun rememberReduceMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        scale == 0f || !ValueAnimator.areAnimatorsEnabled()
+    }
+}
+
 @Composable
 internal fun errorText(kind: FieldErrorKind): String = stringResource(
     when (kind) {
         FieldErrorKind.MISSING_LOAD -> R.string.session_error_load
         FieldErrorKind.MISSING_REPS -> R.string.session_error_reps
         FieldErrorKind.MISSING_TIME -> R.string.session_error_time
+        FieldErrorKind.MISSING_CARDIO -> R.string.session_error_cardio
+        FieldErrorKind.CARDIO_SECONDS_RANGE -> R.string.session_error_cardio_seconds
+        FieldErrorKind.CARDIO_TIME_RANGE -> R.string.session_error_cardio_time
         FieldErrorKind.LOAD_RANGE -> R.string.session_error_load_range
     },
 )

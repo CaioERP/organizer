@@ -5,6 +5,7 @@ import com.personalorganizer.domain.workout.ConfirmResult
 import com.personalorganizer.domain.workout.StartResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -18,6 +19,7 @@ class WorkoutRunner(
     private val scope: CoroutineScope,
 ) {
     private val mutex = Mutex()
+    val timerState: StateFlow<TimerState> get() = timer.state
 
     suspend fun start(workoutId: Long?): StartResult = serial {
         sessions.start(workoutId).also { if (it is StartResult.Started) timer.clear() }
@@ -88,6 +90,31 @@ class WorkoutRunner(
     suspend fun discard(id: Long) = serial {
         sessions.discard(id)
         clearTimerOf(id)
+    }
+
+    fun clearTimedSetIfActive(setId: Long) {
+        val run = timer.state.value.currentRun
+        if (run?.kind == TimerKind.SET && run.setId == setId) timer.clear()
+    }
+
+    suspend fun removeSet(setId: Long) = serial {
+        sessions.removeSet(setId)
+        clearTimedSetIfActive(setId)
+    }
+
+    suspend fun removeExercise(sessionExerciseId: Long) = serial {
+        sessions.removeExercise(sessionExerciseId)
+        clearOrphanedTimedSet()
+    }
+
+    suspend fun swap(sessionExerciseId: Long, newExerciseId: Long) = serial {
+        sessions.swap(sessionExerciseId, newExerciseId)
+        clearOrphanedTimedSet()
+    }
+
+    private suspend fun clearOrphanedTimedSet() {
+        val run = timer.state.value.currentRun
+        if (run?.kind == TimerKind.SET && sessions.openSetState(run.setId) == null) timer.clear()
     }
 
     /**

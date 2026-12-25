@@ -327,4 +327,20 @@ class WorkoutRunnerTest {
         assertEquals(TimerState.Idle, timer.state.value)
         assertNull(sessions.observeActiveId().first())
     }
+
+    @Test
+    fun swap_whileTimedSetCounting_clearsTimer() = runBlocking {
+        val plank = own("Prancha", ExerciseType.TIME)
+        val hollow = own("Canoinha", ExerciseType.TIME)
+        val id = startSession(plank)
+        val exId = session(id).exercises[0].id
+        val setId = set(id, 0, 0).id
+        runner.startTimedSet(setId)
+        running()
+
+        runner.swap(exId, hollow)
+
+        assertEquals(TimerState.Idle, timer.state.value)
+        assertEquals("Canoinha", session(id).exercises[0].name)
+    }
 }
