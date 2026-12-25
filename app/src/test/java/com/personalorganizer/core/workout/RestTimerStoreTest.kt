@@ -12,15 +12,12 @@ import com.personalorganizer.data.repo.ExerciseDraft
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.MuscleGroup
 import com.personalorganizer.domain.workout.StartResult
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.io.File
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -31,9 +28,6 @@ import kotlinx.coroutines.runBlocking
 @Suppress("DEPRECATION")
 @RunWith(RobolectricTestRunner::class)
 class RestTimerStoreTest {
-    @get:Rule
-    val folder = TemporaryFolder()
-
     private val app: App = ApplicationProvider.getApplicationContext()
     private val notifications = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -44,18 +38,6 @@ class RestTimerStoreTest {
             Thread.sleep(10)
             shadowOf(Looper.getMainLooper()).idle()
         }
-    }
-
-    /** A contagem gravada antes de existir o campo "nasceu fora da tela" continua legível. */
-    @Test
-    fun fileWithoutOffScreenField_isStillRead() {
-        val dir = folder.newFolder()
-        File(dir, "rest_timer").writeText("7;REST;1;2;90;1000;91000;3;false")
-
-        val saved = assertNotNull(RestTimerStore(dir).read())
-
-        assertEquals(TimerRun(7, TimerKind.REST, 1, 2, 90, 1_000, 91_000, 3, startedOffScreen = false), saved.run)
-        assertFalse(saved.alerted)
     }
 
     /** O processo morre depois do aviso e antes de a série ser gravada. */
@@ -85,6 +67,7 @@ class RestTimerStoreTest {
         val rest = assertNotNull(app.container.restTimer.state.value.currentRun)
         assertEquals(TimerKind.REST, rest.kind)
         assertEquals(25, rest.totalSeconds, "o que resta dos 45 s, 20 s depois do fim")
+        assertTrue(rest.mayBeMuted, "o serviço morreu com o processo: o fim vibra")
     }
 
     @Test

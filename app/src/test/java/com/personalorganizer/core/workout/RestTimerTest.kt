@@ -91,6 +91,20 @@ class RestTimerTest {
         assertEquals(listOf(run to true), platform.alerts)
     }
 
+    /** O serviço morreu com o processo, ainda que a contagem tenha nascido à vista. */
+    @Test
+    fun restoredAfterProcessDeath_alertsAsBackup() {
+        timer().start(TimerKind.REST, 3, 9, 90)
+        val platform = FakeRestTimerPlatform()
+        val recreated = timer(platform)
+        val run = recreated.run()
+        elapsed += 90_000
+
+        assertTrue(recreated.finishIfDue(run.token, fromBackup = false))
+
+        assertTrue(platform.alerts.single().second)
+    }
+
     @Test
     fun startedOnScreen_isNormal_evenAfterAnOffScreenOne() {
         val timer = timer()

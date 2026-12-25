@@ -207,6 +207,25 @@ class WorkoutRunnerTest {
         return timer to WorkoutRunner(sessions, timer, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
     }
 
+    /** O "Parar" da notificação depois de o processo morrer: o serviço da prancha já não é o que a começou. */
+    @Test
+    fun restoredPlank_stopped_restAlwaysVibrates() = runBlocking {
+        val id = startSession(own("Prancha", ExerciseType.TIME, rest = 45))
+        val setId = set(id, 0, 0).id
+        runner.startTimedSet(setId)
+        val platform = FakeRestTimerPlatform()
+        val (timer, runner) = recreated(platform)
+        elapsed += 10_000
+
+        runner.stopTimedSet(setId)
+        val rest = assertIs<TimerState.Running>(timer.state.value).run
+        elapsed += 45_000
+        runner.onDeadline(rest.token, fromBackup = false)
+
+        assertEquals(TimerKind.REST, rest.kind)
+        assertTrue(platform.alerts.single().second)
+    }
+
     /** A prancha de 30 s, com 45 s de descanso, avisada e ainda não gravada. */
     private suspend fun alertedPlank(): Pair<Long, TimerRun> {
         val id = startSession(own("Prancha", ExerciseType.TIME, rest = 45))
@@ -258,7 +277,7 @@ class WorkoutRunnerTest {
         runner.recoverTimedSet(plank)
         runner.onDeadline(plank.token, fromBackup = true)
 
-        assertEquals(listOf(plank to true), platform.alerts)
+        assertEquals(listOf(plank.copy(mayBeMuted = true) to true), platform.alerts)
         assertNotNull(set(id, 0, 0).confirmedAt)
         assertEquals(TimerKind.REST, assertIs<TimerState.Running>(timer.state.value).run.kind)
     }

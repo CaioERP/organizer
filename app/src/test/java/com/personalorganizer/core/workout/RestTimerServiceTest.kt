@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
@@ -33,6 +34,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -74,6 +76,7 @@ class RestTimerServiceTest {
     private val controller by lazy { Robolectric.buildService(RestTimerService::class.java).create() }
     private val service get() = controller.get()
     private var startId = 0
+    private val audio = shadowOf(app.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
 
     @Before
     fun setUp() {
@@ -345,26 +348,73 @@ class RestTimerServiceTest {
 
     /** A tela do app é que diz se a contagem nasceu à vista. */
     @Test
-    fun countdownFromTheAppScreen_isNotOffScreen() {
-        fun startedOffScreen(): Boolean {
+    fun countdownFromTheAppScreen_keepsTheSoundPreference() {
+        fun mayBeMuted(): Boolean {
             container.restTimer.start(TimerKind.REST, sessionId = 1, setId = 2, seconds = 90)
-            return assertIs<TimerState.Running>(container.restTimer.state.value).run.startedOffScreen
+            return assertIs<TimerState.Running>(container.restTimer.state.value).run.mayBeMuted
         }
-        assertTrue(startedOffScreen())
+        assertTrue(mayBeMuted())
 
         val activity = Robolectric.buildActivity(MainActivity::class.java).create().start()
-        assertFalse(startedOffScreen())
+        assertFalse(mayBeMuted())
 
         activity.stop()
-        assertTrue(startedOffScreen())
+        assertTrue(mayBeMuted())
         activity.destroy()
+    }
+
+    /** Uma prancha começada com o app à vista, preferência "só som", e a tela apagada em seguida. */
+    private fun startPlankThenTurnScreenOff() {
+        runBlocking { container.settings.setWorkoutAlert(WorkoutAlert.SOUND) }
+        val activity = Robolectric.buildActivity(MainActivity::class.java).create().start()
+        shadowOf(app).clearStartedServices()
+        startPlank()
+        activity.stop()
+    }
+
+    /** O descanso que a prancha começou, no mesmo serviço: som, como a preferência pede, e nada de vibração. */
+    private fun assertRestEndsWithSoundOnly() {
+        await("descanso") { (container.restTimer.state.value as? TimerState.Running)?.run?.kind == TimerKind.REST }
+        await("notificação do descanso") { foreground().title() == "Descanso" }
+        val plankSound = audio.lastAudioFocusRequest
+        val rest = assertIs<TimerState.Running>(container.restTimer.state.value).run
+
+        // Exatamente até o prazo: adiante dele a vibração do aparelho simulado já teria parado.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(container.restTimer.remainingMs(rest)))
+
+        // O serviço só para depois de o aviso terminar.
+        await("serviço parado") { shadowOf(service).isStoppedBySelf }
+        assertNotNull(ended())
+        assertNotSame(plankSound, audio.lastAudioFocusRequest, "o fim do descanso toca")
+        assertFalse(vibrator.isVibrating, "o fim do descanso não vibra")
+    }
+
+    @Test
+    fun plankEndedWithScreenOff_restFollowsTheSoundPreference() {
+        startPlankThenTurnScreenOff()
+        deliver(assertNotNull(shadowOf(app).nextStartedService))
+
+        idleFor(31)
+        await("som da prancha") { audio.lastAudioFocusRequest != null }
+
+        assertRestEndsWithSoundOnly()
+    }
+
+    @Test
+    fun plankStoppedByNotification_restFollowsTheSoundPreference() {
+        startPlankThenTurnScreenOff()
+        deliver(assertNotNull(shadowOf(app).nextStartedService))
+        idleFor(10)
+
+        foreground().tap("Parar")
+
+        assertRestEndsWithSoundOnly()
     }
 
     @Test
     fun plankEndedByBackup_restVibratesEvenWithSoundOnly() {
-        runBlocking { container.settings.setWorkoutAlert(WorkoutAlert.SOUND) }
-        startPlank()
         // O processo morre no meio da prancha: o serviço não roda, só o alarme reserva.
+        startPlankThenTurnScreenOff()
         shadowOf(app).clearStartedServices()
         val intent = shadowOf(alarms.scheduledAlarms.single().operation).savedIntent
         SystemClock.sleep(30_000)

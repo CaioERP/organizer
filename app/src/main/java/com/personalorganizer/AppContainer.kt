@@ -103,7 +103,7 @@ open class AppContainer(
     val restAlertPlayer: RestAlertPlayer by lazy {
         RestAlertPlayer(appContext, { settings.settings.first().workoutAlert }, appScope)
     }
-    /** Telas do app à vista; uma contagem começada sem nenhuma não pode contar com o som. */
+    /** Telas do app à vista; um serviço de contagem que nasce sem nenhuma não pode contar com o som. */
     val visibleScreens = AtomicInteger()
     val restTimer: RestTimer by lazy {
         RestTimer(

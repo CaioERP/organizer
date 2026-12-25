@@ -21,8 +21,11 @@ data class TimerRun(
     val startedAtElapsed: Long,
     val endsAtElapsed: Long,
     val bootCount: Int,
-    /** Começou sem tela do app à vista: o Android pode calar o som, então o fim vibra como o do alarme reserva. */
-    val startedOffScreen: Boolean = false,
+    /**
+     * O serviço desta contagem não nasceu do app à vista, ou não existe mais: o Android pode calar o som, então o
+     * fim vibra sempre, como o do alarme reserva.
+     */
+    val mayBeMuted: Boolean = false,
 )
 
 sealed interface TimerState {
@@ -79,6 +82,11 @@ class RestTimer(
                 return
             }
             val now = elapsedRealtime()
+            // O descanso de uma série por tempo segue no serviço dela, com a tela acesa ou não: vale o que valia
+            // para a série.
+            val timedSet = state.value.currentRun?.takeIf {
+                kind == TimerKind.REST && it.kind == TimerKind.SET && it.setId == setId
+            }
             alertPending = true
             publish(
                 TimerRun(
@@ -90,7 +98,7 @@ class RestTimer(
                     startedAtElapsed = now,
                     endsAtElapsed = now + seconds * 1_000L,
                     bootCount = bootCount(),
-                    startedOffScreen = !onScreen(),
+                    mayBeMuted = timedSet?.mayBeMuted ?: !onScreen(),
                 ),
             )
         }
@@ -131,9 +139,11 @@ class RestTimer(
         alertPending = false
         store.write(run, alerted = true)
         platform.cancelBackup()
+        // O alarme reserva só chega primeiro sem serviço, e o que começar daqui não pode contar com ele.
+        val ended = if (fromBackup) run.copy(mayBeMuted = true) else run
         // Antes de mudar o estado: quem observa o fim já encontra o aviso tocando.
-        platform.alert(run, fromBackup || run.startedOffScreen)
-        mutableState.value = TimerState.Ended(run)
+        platform.alert(ended, ended.mayBeMuted)
+        mutableState.value = TimerState.Ended(ended)
         true
     }
 
@@ -153,11 +163,13 @@ class RestTimer(
             store.clear()
             return TimerState.Idle
         }
-        if (saved.alerted) return TimerState.Ended(saved.run)
+        // O processo morreu, e o serviço com ele.
+        val run = saved.run.copy(mayBeMuted = true)
+        if (saved.alerted) return TimerState.Ended(run)
         // Sem aviso ainda: quem subiu o processo pode ter sido o próprio alarme reserva, que vai pedir o fim.
         alertPending = true
-        if (lateMs(saved.run) >= 0) return TimerState.Ended(saved.run)
-        platform.scheduleBackup(saved.run)
-        return TimerState.Running(saved.run)
+        if (lateMs(run) >= 0) return TimerState.Ended(run)
+        platform.scheduleBackup(run)
+        return TimerState.Running(run)
     }
 }
