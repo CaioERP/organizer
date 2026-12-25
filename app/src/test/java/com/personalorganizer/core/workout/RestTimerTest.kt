@@ -157,7 +157,7 @@ class RestTimerTest {
         assertNull(platform.shown)
         restored.ensureVisible()
 
-        assertEquals(saved, platform.shown)
+        assertEquals(saved!!.copy(mayBeMuted = true), platform.shown)
     }
 
     @Test
