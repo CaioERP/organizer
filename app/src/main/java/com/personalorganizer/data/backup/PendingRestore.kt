@@ -61,6 +61,8 @@ object PendingRestore {
     private const val FAILED_SEEN = "FAILED_SEEN"
     /** O aviso, fora do staging e de tudo o que um backup restaura. */
     private const val FAILURE_RECORD = "restore_failed"
+    /** O horário da última restauração aplicada, até o app terminar de acertar o que veio nela. */
+    private const val APPLIED_RECORD = "restore_applied"
     private const val FILLING_FOLDERS = "FILLING_FOLDERS"
     /** O staging tem todas as pastas: daqui em diante, uma que falte já foi trocada. */
     private const val FOLDERS_COMPLETE = "FOLDERS_COMPLETE"
@@ -150,6 +152,7 @@ object PendingRestore {
             MediaDirs.ALL.forEach { backupOf(filesDir, it).deleteRecursively() }
             // O aviso de uma falha anterior ficou velho.
             File(filesDir, FAILURE_RECORD).delete()
+            markApplied(filesDir)
             // O READY sai primeiro: se o processo morrer apagando o resto, a sobra é descartada em vez de reaplicada.
             delete(File(staging, READY))
             // Uma marca que sobrasse passaria a falar do próximo staging.
@@ -172,6 +175,29 @@ object PendingRestore {
             // Com a marca no disco, a falta do temporário quer dizer "banco trocado": só o rename pode tirá-lo.
             if (!File(staging, COMMITTING).exists()) dbTmp.delete()
         }
+    }
+
+    /** Nunca lança: sem a marca, só ficaria aberto o treino que veio no backup. */
+    private fun markApplied(filesDir: File) {
+        try {
+            FileOutputStream(File(filesDir, APPLIED_RECORD)).use {
+                it.write(System.currentTimeMillis().toString().toByteArray())
+                it.fd.sync()
+            }
+        } catch (e: IOException) {
+            Log.e(TAG, "Falha ao marcar a restauração aplicada", e)
+        }
+    }
+
+    /** Quando a restauração foi aplicada, se ainda falta acertar o que veio nela. Ilegível vale agora. */
+    fun appliedAt(filesDir: File): Long? {
+        val record = File(filesDir, APPLIED_RECORD)
+        if (!record.exists()) return null
+        return runCatching { record.readText().toLong() }.getOrDefault(System.currentTimeMillis())
+    }
+
+    fun clearApplied(filesDir: File) {
+        File(filesDir, APPLIED_RECORD).delete()
     }
 
     /** Abandona uma restauração que falhou com o banco antigo ainda no lugar. */

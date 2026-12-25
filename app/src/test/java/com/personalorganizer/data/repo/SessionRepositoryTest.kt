@@ -652,6 +652,63 @@ class SessionRepositoryTest {
         assertEquals(clock.millis(), session(id).lastActivityAt)
     }
 
+    @Test
+    fun closeRestored_endsAtLastConfirmedSet() = runBlocking {
+        val id = startId(workout(own("Supino"), own("Remada")))
+        val set = setId(id, 0, 0)
+        repo.updateValues(set, reps(40_000, 8))
+        advance(600)
+        repo.confirm(set)
+        val confirmedAt = clock.millis()
+        advance(86_400)
+
+        repo.closeRestored(startedUpTo = clock.millis())
+
+        val closed = session(id)
+        assertEquals(confirmedAt, closed.endedAt)
+        assertEquals(confirmedAt, closed.lastActivityAt)
+        assertEquals(listOf("Supino"), closed.exercises.map { it.name })
+        assertEquals(listOf(set), closed.exercises.single().sets.map { it.id })
+        assertNull(repo.observeActiveId().first())
+    }
+
+    @Test
+    fun closeRestored_withoutConfirmedSets_deletes() = runBlocking {
+        val id = startId(workout(own("Supino")))
+
+        repo.closeRestored(startedUpTo = clock.millis())
+
+        assertNull(repo.observeSession(id).first())
+        assertNull(repo.observeActiveId().first())
+    }
+
+    @Test
+    fun closeRestored_keepsSessionStartedAfterRestore() = runBlocking {
+        val restoredAt = clock.millis()
+        advance(60)
+        val id = startId(workout(own("Supino")))
+
+        repo.closeRestored(startedUpTo = restoredAt)
+
+        assertNull(session(id).endedAt)
+        assertEquals(id, repo.observeActiveId().first())
+    }
+
+    @Test
+    fun closeRestored_twice_changesNothing() = runBlocking {
+        val id = startId(workout(own("Supino")))
+        val set = setId(id, 0, 0)
+        repo.updateValues(set, reps(40_000, 8))
+        repo.confirm(set)
+        repo.closeRestored(startedUpTo = clock.millis())
+        val closed = session(id)
+        advance(600)
+
+        repo.closeRestored(startedUpTo = clock.millis())
+
+        assertEquals(closed, session(id))
+    }
+
     private companion object {
         const val DB_NAME = "session-test.db"
     }

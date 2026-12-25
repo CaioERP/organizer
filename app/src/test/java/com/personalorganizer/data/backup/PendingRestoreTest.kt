@@ -12,6 +12,8 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -114,6 +116,34 @@ class PendingRestoreTest {
         assertFalse(staging.exists())
         assertContentEquals(byteArrayOf(1, 1, 1), dbFile.readBytes())
         assertTrue(File(filesDir, "photos/atual.jpg").exists())
+    }
+
+    @Test
+    fun applied_leavesMarkWithTime() {
+        stageFiles(ready = true)
+        val start = System.currentTimeMillis()
+
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+
+        val appliedAt = assertNotNull(PendingRestore.appliedAt(filesDir))
+        assertTrue(appliedAt in start..System.currentTimeMillis(), "$appliedAt")
+        assertTrue(File(filesDir, "restore_applied").exists())
+        PendingRestore.clearApplied(filesDir)
+        assertNull(PendingRestore.appliedAt(filesDir))
+        // Ilegível vale o horário atual: o treino restaurado ainda precisa ser encerrado.
+        File(filesDir, "restore_applied").writeText("??")
+        assertTrue(assertNotNull(PendingRestore.appliedAt(filesDir)) >= start)
+    }
+
+    @Test
+    fun failedOrDiscarded_leavesNoMark() {
+        stageFiles(ready = true)
+        PendingRestore.applyIfPresent(filesDir, dbFile, failCopyOf("organizer.db"))
+        assertNull(PendingRestore.appliedAt(filesDir))
+
+        stageFiles(ready = false)
+        PendingRestore.applyIfPresent(filesDir, dbFile)
+        assertNull(PendingRestore.appliedAt(filesDir))
     }
 
     private val failingCopy = { _: File, _: File -> throw java.io.IOException("sem espaço") }

@@ -34,6 +34,9 @@ import java.time.LocalDate
 private const val AD_HOC_NAME = "Treino avulso"
 private const val MAX_STOPWATCH_SECONDS = 24L * 60 * 60
 
+/** Uma série de um treino em andamento, como o timer precisa dela. */
+data class OpenSetState(val sessionId: Long, val values: SetValues, val targetSeconds: Int?, val confirmed: Boolean)
+
 /**
  * O treino em andamento. Cada toque é gravado na hora e em ordem; depois de encerrado, nada aqui o altera.
  * O treino montado nunca muda por causa do treino do dia.
@@ -54,6 +57,13 @@ class SessionRepository(
             // Uma leitura só, numa transação, para nunca emitir metade de uma gravação.
             .map { db.withTransaction { load(id) } }
             .distinctUntilChanged()
+
+    /** Null se a série ou o treino em andamento dela já não existem. */
+    suspend fun openSetState(setId: Long): OpenSetState? = write {
+        openSet(setId)?.let { (set, exercise, session) ->
+            OpenSetState(session.id, set.values(), exercise.targetSeconds, set.confirmedAt != null)
+        }
+    }
 
     /** [workoutId] nulo começa um treino avulso, vazio. */
     suspend fun start(workoutId: Long?): StartResult = write {
@@ -272,17 +282,19 @@ class SessionRepository(
      */
     suspend fun finish(id: Long, endedAt: Long? = null): Boolean = write {
         val session = openSession(id) ?: return@write false
-        val (confirmed, pending) = dao.getSets(id).partition { it.confirmedAt != null }
-        if (confirmed.isEmpty()) return@write false
-
-        dao.deleteSets(pending)
-        val kept = confirmed.groupBy { it.sessionExerciseId }
-        // Encerrado não há mais rodadas a casar: as posições voltam a começar em 0.
-        kept.values.forEach { reindexSets(it, first = 0) }
-        removeExercises(id, dao.getExercises(id).map { it.id }.filterNot { it in kept }.toSet())
         val now = logicalDay.nowMillis()
-        dao.updateSession(session.copy(endedAt = endedAt ?: now, lastActivityAt = now))
-        true
+        close(session, endedAt ?: now, lastActivityAt = now)
+    }
+
+    /**
+     * Depois de restaurar um backup: o treino que veio em andamento nele é encerrado na última série confirmada, ou
+     * apagado se não tem nenhuma. Um começado depois de [startedUpTo] já é deste aparelho.
+     */
+    suspend fun closeRestored(startedUpTo: Long) = write {
+        for (session in dao.openSessions(startedUpTo)) {
+            val endedAt = dao.getSets(session.id).mapNotNull { it.confirmedAt }.maxOrNull()
+            if (endedAt == null) dao.deleteSession(session) else close(session, endedAt, lastActivityAt = endedAt)
+        }
     }
 
     suspend fun touch(id: Long) = editSession(id) { true }
@@ -292,6 +304,20 @@ class SessionRepository(
             val session = openSession(id) ?: return@write
             dao.deleteSession(session)
         }
+    }
+
+    /** Encerra guardando só as séries confirmadas; false, sem mudar nada, se não há nenhuma. */
+    private suspend fun close(session: WorkoutSessionEntity, endedAt: Long, lastActivityAt: Long): Boolean {
+        val (confirmed, pending) = dao.getSets(session.id).partition { it.confirmedAt != null }
+        if (confirmed.isEmpty()) return false
+
+        dao.deleteSets(pending)
+        val kept = confirmed.groupBy { it.sessionExerciseId }
+        // Encerrado não há mais rodadas a casar: as posições voltam a começar em 0.
+        kept.values.forEach { reindexSets(it, first = 0) }
+        removeExercises(session.id, dao.getExercises(session.id).map { it.id }.filterNot { it in kept }.toSet())
+        dao.updateSession(session.copy(endedAt = endedAt, lastActivityAt = lastActivityAt))
+        return true
     }
 
     private suspend fun <T> write(block: suspend () -> T): T = mutex.withLock { db.withTransaction { block() } }

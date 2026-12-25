@@ -27,6 +27,9 @@ interface SessionDao {
     @Query("SELECT id FROM workout_sessions WHERE endedAt IS NULL ORDER BY startedAt DESC, id DESC LIMIT 1")
     suspend fun activeId(): Long?
 
+    @Query("SELECT * FROM workout_sessions WHERE endedAt IS NULL AND startedAt <= :startedUpTo")
+    suspend fun openSessions(startedUpTo: Long): List<WorkoutSessionEntity>
+
     @Query("SELECT * FROM workout_sessions WHERE id = :id")
     suspend fun getSession(id: Long): WorkoutSessionEntity?
 

@@ -1,0 +1,248 @@
+package com.personalorganizer.core.workout
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.repo.ExerciseDraft
+import com.personalorganizer.data.repo.ExerciseRepository
+import com.personalorganizer.data.repo.SessionRepository
+import com.personalorganizer.data.repo.WorkoutRepository
+import com.personalorganizer.domain.workout.ConfirmResult
+import com.personalorganizer.domain.workout.Equipment
+import com.personalorganizer.domain.workout.ExerciseType
+import com.personalorganizer.domain.workout.MuscleGroup
+import com.personalorganizer.domain.workout.SessionSet
+import com.personalorganizer.domain.workout.SetValues
+import com.personalorganizer.domain.workout.StartResult
+import com.personalorganizer.domain.workout.WorkoutSession
+import com.personalorganizer.domain.workout.WorkoutTarget
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class WorkoutRunnerTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val clock = Clock.fixed(Instant.parse("2026-12-24T15:00:00Z"), ZoneOffset.UTC)
+    private var elapsed = 1_000_000L
+    private val platform = FakeRestTimerPlatform()
+
+    private lateinit var db: AppDatabase
+    private lateinit var exercises: ExerciseRepository
+    private lateinit var workouts: WorkoutRepository
+    private lateinit var sessions: SessionRepository
+    private lateinit var timer: RestTimer
+    private lateinit var runner: WorkoutRunner
+
+    @Before
+    fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        exercises = ExerciseRepository(db, clock)
+        workouts = WorkoutRepository(db, clock, exercises)
+        sessions = SessionRepository(db, LogicalDay(clock) { ZoneId.of("America/Sao_Paulo") }, exercises)
+        timer = RestTimer(RestTimerStore(folder.root), platform, { elapsed }, { 1 })
+        runner = WorkoutRunner(sessions, timer, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    private suspend fun own(name: String, type: ExerciseType = ExerciseType.LOAD_REPS, rest: Int = 90): Long =
+        exercises.create(
+            ExerciseDraft(
+                name = name,
+                muscle = MuscleGroup.CHEST,
+                type = type,
+                equipment = if (type == ExerciseType.LOAD_REPS) Equipment.BARBELL else null,
+                loadStepGrams = 2_500,
+                note = null,
+                defaultRestSeconds = rest,
+            ),
+        )
+
+    private suspend fun startSession(vararg exerciseIds: Long, edit: suspend (workoutId: Long) -> Unit = {}): Long {
+        val workout = workouts.create("Treino A")
+        workouts.addExercises(workout, exerciseIds.toList())
+        edit(workout)
+        return assertIs<StartResult.Started>(runner.start(workout)).id
+    }
+
+    private suspend fun session(id: Long): WorkoutSession = assertNotNull(sessions.observeSession(id).first())
+
+    private suspend fun set(sessionId: Long, exercise: Int, set: Int): SessionSet =
+        session(sessionId).exercises[exercise].sets[set]
+
+    /** Confirma uma série de carga e repetições. */
+    private suspend fun confirm(sessionId: Long, exercise: Int, set: Int): Long {
+        val id = set(sessionId, exercise, set).id
+        sessions.updateValues(id, SetValues(loadGrams = 40_000, reps = 8))
+        assertIs<ConfirmResult.Confirmed>(runner.confirm(id))
+        return id
+    }
+
+    private fun running(): TimerRun = assertIs<TimerState.Running>(timer.state.value).run
+
+    @Test
+    fun confirm_startsRest() = runBlocking {
+        val id = startSession(own("Supino", rest = 90))
+
+        val setId = confirm(id, 0, 0)
+
+        val run = running()
+        assertEquals(TimerKind.REST, run.kind)
+        assertEquals(id, run.sessionId)
+        assertEquals(setId, run.setId)
+        assertEquals(90, run.totalSeconds)
+    }
+
+    @Test
+    fun confirm_warmup_clearsOldTimerAndStartsNone() = runBlocking {
+        val id = startSession(own("Supino")) { workout ->
+            val item = workouts.observeWorkout(workout).first()!!.items.single()
+            workouts.updateTarget(item.id, WorkoutTarget(2, 1, 8, 10, null, 90))
+        }
+        confirm(id, 0, 1)
+        running()
+
+        confirm(id, 0, 0)
+
+        assertEquals(TimerState.Idle, timer.state.value)
+    }
+
+    @Test
+    fun confirm_firstHalfOfPair_startsNone() = runBlocking {
+        val id = startSession(own("Supino"), own("Remada", rest = 60)) { workout ->
+            workouts.joinWithNext(workouts.observeWorkout(workout).first()!!.items.first().id)
+        }
+
+        confirm(id, 0, 0)
+
+        assertEquals(TimerState.Idle, timer.state.value)
+        confirm(id, 1, 0)
+        assertEquals(60, running().totalSeconds)
+    }
+
+    @Test
+    fun unconfirm_otherSet_keepsRest() = runBlocking {
+        val id = startSession(own("Supino"))
+        val first = confirm(id, 0, 0)
+        val second = confirm(id, 0, 1)
+        val rest = running()
+
+        runner.unconfirm(first)
+
+        assertEquals(TimerState.Running(rest), timer.state.value)
+        assertNull(set(id, 0, 0).confirmedAt)
+        runner.unconfirm(second)
+        assertEquals(TimerState.Idle, timer.state.value)
+    }
+
+    @Test
+    fun timedSet_finish_recordsTargetAndStartsRest() = runBlocking {
+        val id = startSession(own("Prancha", ExerciseType.TIME, rest = 45))
+        val setId = set(id, 0, 0).id
+
+        runner.startTimedSet(setId)
+
+        val plank = running()
+        assertEquals(TimerKind.SET, plank.kind)
+        assertEquals(30, plank.totalSeconds)
+        assertNull(set(id, 0, 0).confirmedAt)
+
+        elapsed += 30_000
+        runner.onDeadline(plank.token, fromBackup = false)
+
+        val done = set(id, 0, 0)
+        assertEquals(30, done.values.seconds)
+        assertNotNull(done.confirmedAt)
+        val rest = running()
+        assertEquals(TimerKind.REST, rest.kind)
+        assertEquals(45, rest.totalSeconds)
+        assertEquals(listOf(plank to false), platform.alerts)
+    }
+
+    @Test
+    fun timedSet_finish_afterSetWasRemoved_doesNothing() = runBlocking {
+        val id = startSession(own("Prancha", ExerciseType.TIME))
+        val setId = set(id, 0, 0).id
+        runner.startTimedSet(setId)
+        val plank = running()
+        sessions.removeSet(setId)
+        val before = session(id)
+
+        runner.onTimedSetFinished(plank)
+
+        assertEquals(before, session(id))
+        assertEquals(TimerState.Idle, timer.state.value)
+    }
+
+    @Test
+    fun timedSet_stopEarly_recordsElapsed() = runBlocking {
+        val id = startSession(own("Prancha", ExerciseType.TIME, rest = 45))
+        val setId = set(id, 0, 0).id
+        runner.startTimedSet(setId)
+        elapsed += 12_400
+
+        runner.stopTimedSet(setId)
+
+        val done = set(id, 0, 0)
+        assertEquals(12, done.values.seconds)
+        assertNotNull(done.confirmedAt)
+        assertEquals(TimerKind.REST, running().kind)
+        assertEquals(45, running().totalSeconds)
+    }
+
+    @Test
+    fun timedSet_stoppedAtOnce_recordsNothing() = runBlocking {
+        val id = startSession(own("Prancha", ExerciseType.TIME))
+        val setId = set(id, 0, 0).id
+        runner.startTimedSet(setId)
+        elapsed += 900
+
+        runner.stopTimedSet(setId)
+
+        assertEquals(30, set(id, 0, 0).values.seconds)
+        assertNull(set(id, 0, 0).confirmedAt)
+        assertEquals(TimerState.Idle, timer.state.value)
+    }
+
+    @Test
+    fun finishAndDiscard_clearTimer() = runBlocking {
+        val bench = own("Supino")
+        val first = startSession(bench)
+        confirm(first, 0, 0)
+
+        assertEquals(true, runner.finish(first))
+        assertEquals(TimerState.Idle, timer.state.value)
+
+        val second = startSession(bench)
+        confirm(second, 0, 0)
+        runner.discard(second)
+        assertEquals(TimerState.Idle, timer.state.value)
+        assertNull(sessions.observeActiveId().first())
+    }
+}

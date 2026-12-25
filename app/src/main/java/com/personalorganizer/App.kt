@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.personalorganizer.data.backup.PendingRestore
 import com.personalorganizer.core.reminders.NotificationHelper
+import com.personalorganizer.core.workout.forgetRestTimer
 import com.personalorganizer.widget.WidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -22,8 +23,14 @@ class App : Application() {
         super.onCreate()
         // Antes de o Room e o DataStore abrirem os arquivos: aplica uma restauração de backup pendente.
         PendingRestore.applyIfPresent(filesDir, getDatabasePath("organizer.db"))
+        // O que o timer guardou fala do banco que uma restauração substituiu: sai antes de ele nascer.
+        val restoredAt = PendingRestore.appliedAt(filesDir)
+        if (restoredAt != null) forgetRestTimer(this)
         container = AppContainer(this)
         NotificationHelper.ensureChannels(this)
+        // Criado já: um descanso interrompido pela morte do processo recupera o estado e o alarme reserva.
+        container.restTimer
+        if (restoredAt != null) closeRestoredWorkout(restoredAt)
         appScope.launch {
             container.reminders.rescheduleAll()
             // Único caminho do backup automático: este código também roda quando o processo sobe só para atender
@@ -40,6 +47,20 @@ class App : Application() {
         appScope.launch {
             com.personalorganizer.widget.widgetRefreshTriggers(container).collect {
                 WidgetUpdater.updateAll(this@App)
+            }
+        }
+    }
+
+    /** A marca só sai depois de encerrado: se o processo morrer antes, o próximo início repete. */
+    private fun closeRestoredWorkout(restoredAt: Long) {
+        appScope.launch {
+            try {
+                container.sessions.closeRestored(startedUpTo = restoredAt)
+                PendingRestore.clearApplied(filesDir)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e("App", "Falha ao encerrar o treino restaurado", e)
             }
         }
     }

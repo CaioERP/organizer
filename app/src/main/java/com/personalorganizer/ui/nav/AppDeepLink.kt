@@ -12,6 +12,9 @@ sealed interface AppDeepLink {
     data object NewLink : AppDeepLink
     data object Today : AppDeepLink
 
+    /** O treino em andamento. Sem id: o app abre o que houver. [discard] só nasce dentro do app. */
+    data class Workout(val discard: Boolean = false) : AppDeepLink
+
     companion object {
         const val EXTRA_TYPE = "deeplink_type"
         const val EXTRA_EPOCH_DAY = "deeplink_epoch_day"
@@ -21,6 +24,7 @@ sealed interface AppDeepLink {
         const val TYPE_NEW_NOTE = "new_note"
         const val TYPE_NEW_LINK = "new_link"
         const val TYPE_TODAY = "today"
+        const val TYPE_WORKOUT = "workout"
 
         fun fromIntent(intent: Intent?): AppDeepLink? {
             if (intent == null) return null
@@ -42,6 +46,7 @@ sealed interface AppDeepLink {
                 TYPE_NEW_NOTE -> NewNote
                 TYPE_NEW_LINK -> NewLink
                 TYPE_TODAY -> Today
+                TYPE_WORKOUT -> Workout()
                 else -> null
             }
         }
@@ -83,6 +88,7 @@ sealed interface AppDeepLink {
                     NewNote -> putExtra(EXTRA_TYPE, TYPE_NEW_NOTE)
                     NewLink -> putExtra(EXTRA_TYPE, TYPE_NEW_LINK)
                     Today -> putExtra(EXTRA_TYPE, TYPE_TODAY)
+                    is Workout -> putExtra(EXTRA_TYPE, TYPE_WORKOUT)
                 }
             }
         }

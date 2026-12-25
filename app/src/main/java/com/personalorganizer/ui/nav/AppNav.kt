@@ -285,6 +285,16 @@ fun AppNav(
                     }
                 }
             }
+            is AppDeepLink.Workout -> {
+                withContext(Dispatchers.Main.immediate) {
+                    navController.navigate(TrainingRoute) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            inclusive = false
+                        }
+                        launchSingleTop = true
+                    }
+                }
+            }
         }
         withContext(Dispatchers.Main.immediate) {
             onConsumeDeepLink()

@@ -1,0 +1,104 @@
+package com.personalorganizer.core.workout
+
+import com.personalorganizer.data.repo.SessionRepository
+import com.personalorganizer.domain.workout.ConfirmResult
+import com.personalorganizer.domain.workout.StartResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * Os toques do treino que mexem também no timer. Rodam em ordem e no [scope] do app: sair da tela não deixa um
+ * toque pela metade.
+ */
+class WorkoutRunner(
+    private val sessions: SessionRepository,
+    private val timer: RestTimer,
+    private val scope: CoroutineScope,
+) {
+    private val mutex = Mutex()
+
+    suspend fun start(workoutId: Long?): StartResult = serial {
+        sessions.start(workoutId).also { if (it is StartResult.Started) timer.clear() }
+    }
+
+    /** Confirma e troca o timer: o descanso desta série, ou nenhum. */
+    suspend fun confirm(setId: Long): ConfirmResult = serial {
+        val result = sessions.confirm(setId)
+        if (result is ConfirmResult.Confirmed) {
+            val sessionId = sessions.openSetState(setId)?.sessionId
+            val seconds = result.restSeconds
+            if (sessionId != null && seconds != null) {
+                timer.start(TimerKind.REST, sessionId, setId, seconds)
+            } else {
+                timer.clear()
+            }
+        }
+        result
+    }
+
+    /** Só cancela o descanso que esta série iniciou. */
+    suspend fun unconfirm(setId: Long) = serial {
+        sessions.unconfirm(setId)
+        val run = timer.state.value.currentRun
+        if (run?.kind == TimerKind.REST && run.setId == setId) timer.clear()
+    }
+
+    suspend fun startTimedSet(setId: Long) = serial {
+        val set = sessions.openSetState(setId)?.takeUnless { it.confirmed } ?: return@serial
+        val seconds = set.values.seconds ?: set.targetSeconds ?: return@serial
+        timer.start(TimerKind.SET, set.sessionId, setId, seconds)
+    }
+
+    /** Grava o tempo cumprido até agora; menos de 1 s não grava nada. */
+    suspend fun stopTimedSet(setId: Long) = serial {
+        val run = timer.state.value.currentRun
+        if (run == null || run.kind != TimerKind.SET || run.setId != setId) return@serial
+        val left = ((timer.remainingMs(run) + 999) / 1_000).toInt()
+        val done = run.totalSeconds - left
+        if (done >= 1) record(run, done) else timer.clear()
+    }
+
+    /** Grava o alvo e inicia o descanso. */
+    suspend fun onTimedSetFinished(run: TimerRun) = serial { record(run, run.totalSeconds) }
+
+    /** O prazo chegou, pelo serviço ou pelo alarme reserva: só o primeiro a avisar faz alguma coisa. */
+    suspend fun onDeadline(token: Long, fromBackup: Boolean) {
+        val run = timer.state.value.currentRun ?: return
+        // Fora da fila: o aviso não espera um toque que esteja sendo gravado.
+        if (!timer.finishIfDue(token, fromBackup)) return
+        if (run.kind == TimerKind.SET) onTimedSetFinished(run)
+    }
+
+    suspend fun finish(id: Long, endedAt: Long? = null): Boolean = serial {
+        sessions.finish(id, endedAt).also { if (it) clearTimerOf(id) }
+    }
+
+    suspend fun discard(id: Long) = serial {
+        sessions.discard(id)
+        clearTimerOf(id)
+    }
+
+    /**
+     * Grava o tempo na série, confirma e começa o descanso. Uma série removida ou já confirmada fica como está, e
+     * um timer que já é de outra coisa não é tocado.
+     */
+    private suspend fun record(run: TimerRun, seconds: Int) {
+        val set = sessions.openSetState(run.setId)?.takeUnless { it.confirmed }
+        val current = timer.state.value.currentRun?.token == run.token
+        var rest: Int? = null
+        if (set != null) {
+            sessions.updateValues(run.setId, set.values.copy(seconds = seconds))
+            rest = (sessions.confirm(run.setId) as? ConfirmResult.Confirmed)?.restSeconds
+        }
+        if (!current) return
+        if (rest != null) timer.start(TimerKind.REST, run.sessionId, run.setId, rest) else timer.clear()
+    }
+
+    private fun clearTimerOf(sessionId: Long) {
+        if (timer.state.value.currentRun?.sessionId == sessionId) timer.clear()
+    }
+
+    private suspend fun <T> serial(block: suspend () -> T): T = scope.async { mutex.withLock { block() } }.await()
+}

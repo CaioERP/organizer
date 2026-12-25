@@ -12,6 +12,11 @@ import com.personalorganizer.core.reminders.BrainReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.core.workout.AndroidRestTimerPlatform
+import com.personalorganizer.core.workout.RestAlertPlayer
+import com.personalorganizer.core.workout.RestTimer
+import com.personalorganizer.core.workout.RestTimerStore
+import com.personalorganizer.core.workout.WorkoutRunner
 import com.personalorganizer.data.backup.SafetyBackup
 import com.personalorganizer.data.backup.BackupPreferences
 import com.personalorganizer.data.backup.BackupService
@@ -88,6 +93,24 @@ open class AppContainer(
     val exercises: ExerciseRepository = ExerciseRepository(db, clock)
     val workouts: WorkoutRepository = WorkoutRepository(db, clock, exercises)
     val sessions: SessionRepository = SessionRepository(db, logicalDay, exercises)
+    val restAlertPlayer: RestAlertPlayer by lazy {
+        RestAlertPlayer(appContext, { settings.settings.first().workoutAlert }, appScope)
+    }
+    val restTimer: RestTimer by lazy {
+        RestTimer(
+            store = RestTimerStore(appContext.noBackupFilesDir),
+            platform = AndroidRestTimerPlatform(appContext, restAlertPlayer),
+            elapsedRealtime = SystemClock::elapsedRealtime,
+            bootCount = {
+                android.provider.Settings.Global.getInt(
+                    appContext.contentResolver,
+                    android.provider.Settings.Global.BOOT_COUNT,
+                    0,
+                )
+            },
+        )
+    }
+    val workoutRunner: WorkoutRunner by lazy { WorkoutRunner(sessions, restTimer, appScope) }
     val dayMarkerSources: MutableList<DayMarkerSource> = mutableListOf(
         brainReminderMarkerSource(brainReminders),
     )
@@ -149,6 +172,7 @@ open class AppContainer(
             logicalDay = logicalDay,
             reminders = reminders,
             refreshWidgets = { WidgetUpdater.updateAll(appContext) },
+            endWorkout = { restTimer.clear() },
         )
     }
     /** "Apagar dados e recomeçar" de Ajustes: roda no [appScope], então sobrevive à rotação e à saída da tela. */

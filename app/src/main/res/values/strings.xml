@@ -720,4 +720,14 @@
         <item quantity="other">último há %1$d dias</item>
     </plurals>
     <string name="training_meta_join">%1$s, %2$s</string>
+
+    <!-- Plano 17: treino em andamento -->
+    <string name="notif_channel_workout_timer_name">Timer de descanso</string>
+    <string name="notif_channel_workout_timer_desc">Contagem do descanso e da prancha durante o treino</string>
+    <string name="rest_timer_rest">Descanso</string>
+    <string name="rest_timer_counting">Contagem</string>
+    <string name="rest_timer_add">+15 s</string>
+    <string name="rest_timer_skip">Pular</string>
+    <string name="rest_timer_stop">Parar</string>
+    <string name="rest_timer_next_set">Hora da próxima série</string>
 </resources>

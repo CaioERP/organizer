@@ -96,4 +96,19 @@ class AppDeepLinkTest {
         AppDeepLink.strip(todayIntent)
         assertNull(AppDeepLink.fromIntent(todayIntent))
     }
+
+    @Test
+    fun workoutAction_hasNoId() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+
+        val intent = AppDeepLink.toIntent(ctx, AppDeepLink.Workout())
+
+        assertEquals(setOf(AppDeepLink.EXTRA_TYPE), intent.extras!!.keySet())
+        assertEquals(AppDeepLink.Workout(), AppDeepLink.fromIntent(intent))
+        // O descarte só nasce dentro do app: um intent de fora não o pede, com extra nenhum.
+        intent.putExtra("discard", true).putExtra("deeplink_discard", true).putExtra("sessionId", 1L)
+        assertEquals(AppDeepLink.Workout(discard = false), AppDeepLink.fromIntent(intent))
+        AppDeepLink.strip(intent)
+        assertNull(AppDeepLink.fromIntent(intent))
+    }
 }
