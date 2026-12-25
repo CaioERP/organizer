@@ -284,9 +284,10 @@ class SessionViewModel(
     }
 
     fun stepLoad(setId: Long, up: Boolean) {
-        val (exercise, set) = state.value.session?.find(setId) ?: return
+        val snapshot = mutableState.value
+        val (exercise, set) = snapshot.session?.find(setId) ?: return
         val next = stepLoadText(
-            typedText = mutableState.value.drafts[setId]?.load,
+            typedText = snapshot.drafts[setId]?.load,
             storedGrams = set.values.loadGrams,
             stepGrams = exercise.loadStepGrams,
             up = up,
@@ -296,9 +297,10 @@ class SessionViewModel(
     }
 
     fun stepReps(setId: Long, up: Boolean) {
-        val (_, set) = state.value.session?.find(setId) ?: return
+        val snapshot = mutableState.value
+        val (_, set) = snapshot.session?.find(setId) ?: return
         val next = stepRepsText(
-            typedText = mutableState.value.drafts[setId]?.reps,
+            typedText = snapshot.drafts[setId]?.reps,
             storedReps = set.values.reps,
             up = up,
         ) ?: return
@@ -307,8 +309,9 @@ class SessionViewModel(
     }
 
     fun stepTime(setId: Long, up: Boolean) {
-        val (exercise, set) = state.value.session?.find(setId) ?: return
-        val current = mutableState.value.drafts[setId]?.targetSeconds
+        val snapshot = mutableState.value
+        val (exercise, set) = snapshot.session?.find(setId) ?: return
+        val current = snapshot.drafts[setId]?.targetSeconds
             ?: set.values.seconds
             ?: exercise.targetSeconds
             ?: 30
@@ -429,6 +432,7 @@ class SessionViewModel(
         pendingRemovals.submit(key, windowMs) {
             removalExerciseByKey.remove(key)
             writes.withLock {
+                dropTerminalFailures()
                 attempt(WriteKey(setId, WriteKind.REMOVAL)) {
                     runner.removeSet(setId)
                     reload()
@@ -608,7 +612,9 @@ class SessionViewModel(
         flushAndRun(WriteKind.DISCARD) {
             attempt(WriteKey(sessionId, WriteKind.DISCARD)) {
                 runner.discard(sessionId)
-                mutableState.update { it.copy(discarded = true) }
+                // O treino foi embora: só agora as falhas anteriores perdem o sentido.
+                failed.clear()
+                mutableState.update { it.copy(discarded = true, saveFailed = false) }
             }
             mutableState.update { it.copy(finishing = false) }
         }
@@ -669,8 +675,7 @@ class SessionViewModel(
                 dropTerminalFailures()
                 val ui = mutableState.value
                 if (kind == WriteKind.DISCARD) {
-                    failed.clear()
-                    mutableState.update { it.copy(saveFailed = false, error = null) }
+                    mutableState.update { it.copy(error = null) }
                 } else {
                     val invalid = ui.error?.takeIf { it.setId in ui.drafts }
                     when {
@@ -679,7 +684,10 @@ class SessionViewModel(
                             return@withLock
                         }
                         invalid != null && kind == WriteKind.FINISH -> {
-                            mutableState.update { it.copy(finishing = false, chosenSetId = invalid.setId, focus = invalid) }
+                            // O aviso de treino parado fecha, para a série com o erro aparecer.
+                            mutableState.update {
+                                it.copy(finishing = false, chosenSetId = invalid.setId, focus = invalid, staleDismissed = true)
+                            }
                             return@withLock
                         }
                         else -> mutableState.update { it.copy(error = null) }
@@ -781,11 +789,15 @@ class SessionViewModel(
         return false
     }
 
-    private fun type(setId: Long, change: (SetDraft) -> SetDraft) = mutableState.update {
-        it.copy(
-            drafts = it.drafts + (setId to change(it.drafts[setId] ?: SetDraft())),
-            error = it.error?.takeIf { error -> error.setId != setId },
-        )
+    private fun type(setId: Long, change: (SetDraft) -> SetDraft) {
+        mutableState.update {
+            it.copy(
+                drafts = it.drafts + (setId to change(it.drafts[setId] ?: SetDraft())),
+                error = it.error?.takeIf { error -> error.setId != setId },
+            )
+        }
+        // Digitar já é mexer no treino: quem estava com um fim falho não o repete por cima disso.
+        if (mutableState.value.saveFailed) cancelPendingFinish()
     }
 
     /** O banco já respondeu quando isto volta: o estado não mostra o valor antigo ao largar o rascunho. */
@@ -825,7 +837,11 @@ class SessionViewModel(
             }
         }
         appScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            writes.withLock { attempt(key, relatedSetIds, action) }
+            writes.withLock {
+                // Mexer no treino depois de um fim que falhou é querer continuar nele: o "Tentar de novo" não repete o fim.
+                dropTerminalFailures()
+                attempt(key, relatedSetIds, action)
+            }
         }
     }
 

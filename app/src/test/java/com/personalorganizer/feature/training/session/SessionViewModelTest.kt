@@ -1083,6 +1083,164 @@ class SessionViewModelTest {
         assertNull(fixture.session(id).endedAt)
     }
 
+    private suspend fun giveUpAndKeepWorking(vm: SessionViewModel, id: Long) {
+        // O descarte falhou e a pessoa seguiu treinando: ela mexeu no treino, então o descarte não vale mais.
+        vm.typeLoad(fixture.set(id, 1).id, "50")
+        vm.commit(fixture.set(id, 1).id)
+        fixture.await { fixture.set(id, 1).values.loadGrams == 50_000 }
+    }
+
+    @Test
+    fun retry_afterAFailedDiscardAndAnEdit_keepsTheWorkoutAndTheEdit() = runBlocking<Unit> {
+        val id = prefilled()
+        val vm = open(id)
+        failSessionsOn("DELETE")
+        vm.discardSession()
+        vm.await { saveFailed && !finishing }
+        stopFailingSessions()
+
+        giveUpAndKeepWorking(vm, id)
+
+        assertFalse(vm.state.value.saveFailed)
+        vm.retry()
+        delay(300)
+        assertTrue(sessionExists(id))
+        assertFalse(vm.state.value.discarded)
+        assertEquals(50_000, fixture.set(id, 1).values.loadGrams)
+    }
+
+    @Test
+    fun retry_afterAFailedDiscard_andALaterFailedEdit_repeatsOnlyTheEdit() = runBlocking<Unit> {
+        val id = prefilled()
+        val vm = open(id)
+        failSessionsOn("DELETE")
+        vm.discardSession()
+        vm.await { saveFailed && !finishing }
+        stopFailingSessions()
+        failOn("UPDATE")
+        vm.typeLoad(fixture.set(id, 1).id, "50")
+        vm.commit(fixture.set(id, 1).id)
+        vm.await { saveFailed }
+        stopFailing()
+
+        vm.retry()
+
+        fixture.await { fixture.set(id, 1).values.loadGrams == 50_000 }
+        delay(300)
+        assertTrue(sessionExists(id))
+        assertFalse(vm.state.value.discarded)
+    }
+
+    @Test
+    fun retry_afterAFailedFinishAndAnEdit_doesNotFinish() = runBlocking<Unit> {
+        val id = prefilled()
+        sessions.observeSession(id).first()!!.exercises.flatMap { it.sets }.forEach { sessions.confirm(it.id) }
+        val vm = open(id)
+        failSessionsOn("UPDATE")
+        vm.requestFinish()
+        vm.await { saveFailed && !finishing }
+        stopFailingSessions()
+
+        giveUpAndKeepWorking(vm, id)
+
+        assertFalse(vm.state.value.saveFailed)
+        vm.retry()
+        delay(300)
+        assertNull(fixture.session(id).endedAt)
+        assertNull(vm.state.value.finishSummary)
+        assertEquals(50_000, fixture.set(id, 1).values.loadGrams)
+    }
+
+    @Test
+    fun retry_afterAFailedDiscardAndAnAddedSet_keepsTheWorkout() = runBlocking<Unit> {
+        val id = prefilled()
+        val vm = open(id)
+        failSessionsOn("DELETE")
+        vm.discardSession()
+        vm.await { saveFailed && !finishing }
+        stopFailingSessions()
+
+        vm.addSet(fixture.session(id).exercises[0].id)
+        fixture.await { fixture.session(id).exercises[0].sets.size == 4 }
+
+        vm.retry()
+        delay(300)
+        assertTrue(sessionExists(id))
+    }
+
+    @Test
+    fun typingAfterAFailedDiscard_cancelsTheDiscardBeforeAnyWrite() = runBlocking<Unit> {
+        val id = prefilled()
+        val vm = open(id)
+        failSessionsOn("DELETE")
+        vm.discardSession()
+        vm.await { saveFailed && !finishing }
+        stopFailingSessions()
+
+        vm.typeLoad(fixture.set(id, 1).id, "5")
+
+        vm.await { !saveFailed }
+        vm.retry()
+        delay(300)
+        assertTrue(sessionExists(id))
+    }
+
+    @Test
+    fun failedDiscard_doesNotForgetAnEarlierFailedWrite() = runBlocking<Unit> {
+        val id = prefilled()
+        val vm = open(id)
+        failOn("UPDATE")
+        vm.typeLoad(fixture.set(id, 1).id, "50")
+        vm.commit(fixture.set(id, 1).id)
+        vm.await { saveFailed }
+        failSessionsOn("DELETE")
+
+        vm.discardSession()
+        vm.await { !finishing }
+        stopFailing()
+        stopFailingSessions()
+
+        // Desistir do descarte mantém o aviso da gravação da série que ainda não foi salva.
+        vm.dismissFinishPrompt()
+        assertTrue(vm.state.value.saveFailed)
+        vm.retry()
+        fixture.await { fixture.set(id, 1).values.loadGrams == 50_000 }
+        assertTrue(sessionExists(id))
+    }
+
+    @Test
+    fun step_startsFromTheValueJustSaved_evenIfTheShownStateIsStale() = runBlocking<Unit> {
+        // A tela só enxerga o estado combinado depois do despacho: com o principal parado, ele fica para trás.
+        val scheduler = kotlinx.coroutines.test.TestCoroutineScheduler()
+        Dispatchers.setMain(kotlinx.coroutines.test.StandardTestDispatcher(scheduler))
+        val id = fixture.start(fixture.own("Supino"))
+        val vm = SessionViewModel(
+            sessionId = id,
+            sessions = sessions,
+            exercises = fixture.container.exercises,
+            runner = fixture.container.workoutRunner,
+            appScope = fixture.container.appScope,
+            elapsedRealtime = { elapsed },
+        )
+        store.put("session", vm)
+        withTimeout(5_000) { while (!vm.state.value.loaded) { scheduler.runCurrent(); delay(10) } }
+        val set = fixture.set(id, 0).id
+        vm.typeLoad(set, "40")
+        vm.commit(set)
+        fixture.await { fixture.set(id, 0).values.loadGrams == 40_000 }
+        delay(150)
+
+        vm.stepLoad(set, up = true)
+
+        fixture.await { fixture.set(id, 0).values.loadGrams == 42_500 }
+        vm.typeReps(set, "8")
+        vm.commit(set)
+        fixture.await { fixture.set(id, 0).values.reps == 8 }
+        delay(150)
+        vm.stepReps(set, up = true)
+        fixture.await { fixture.set(id, 0).values.reps == 9 }
+    }
+
     @Test
     fun finishActions_afterTheSummary_areIgnored() = runBlocking<Unit> {
         val id = prefilled()

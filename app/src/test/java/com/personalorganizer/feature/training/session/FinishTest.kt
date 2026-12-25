@@ -13,9 +13,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.isDialog
 import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -80,6 +87,30 @@ class FinishTest {
         return {
             release.complete(Unit)
             runBlocking { job.join() }
+        }
+    }
+
+    private fun sql(statement: String) = fixture.db.openHelper.writableDatabase.execSQL(statement)
+
+    /** Conta quantas vezes o banco gravou [event] em [table]: dois toques que gravam duas vezes aparecem aqui. */
+    private fun logWrites(table: String, event: String) {
+        sql("CREATE TABLE IF NOT EXISTS write_log(x INTEGER)")
+        sql("CREATE TRIGGER log_$event AFTER $event ON $table BEGIN INSERT INTO write_log VALUES (1); END")
+    }
+
+    private fun logged(): Int = fixture.db.openHelper.writableDatabase.query("SELECT COUNT(*) FROM write_log").use {
+        it.moveToFirst()
+        it.getInt(0)
+    }
+
+    /** Dois toques antes de a tela recompor: o segundo ainda encontra o botão. */
+    private fun twiceBeforeRecomposition(tap: () -> Unit) {
+        composeRule.mainClock.autoAdvance = false
+        try {
+            tap()
+            tap()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
         }
     }
 
@@ -415,16 +446,16 @@ class FinishTest {
         runBlocking { fixture.session(id).exercises[0].sets.forEach { fixture.container.sessions.confirm(it.id) } }
         var finished = 0
         showSession(id, onFinished = { _, _ -> finished++ })
+        logWrites("workout_sessions", "UPDATE")
         val release = holdDb()
 
-        composeRule.onAllNodesWithText("Finalizar")[1].performClick()
-        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
-        composeRule.onAllNodesWithText("Finalizar")[1].performClick()
+        twiceBeforeRecomposition { composeRule.onAllNodesWithText("Finalizar")[1].performClick() }
         release()
 
         composeRule.waitUntilIdle { finished >= 1 }
         composeRule.waitForIdle()
         assertEquals(1, finished)
+        assertEquals(1, logged())
     }
 
     @Test
@@ -435,10 +466,10 @@ class FinishTest {
         runBlocking { fixture.container.sessions.confirm(fixture.session(id).exercises[0].sets[0].id) }
         showSession(id, openDiscard = true, onDiscard = { discarded++ })
         composeRule.waitForText("Descartar este treino?")
+        logWrites("workout_sessions", "DELETE")
         val release = holdDb()
 
-        composeRule.onNode(hasText("Descartar") and hasAnyAncestor(isDialog())).performClick()
-        if (composeRule.onAllNodes(hasText("Descartar") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty()) {
+        twiceBeforeRecomposition {
             composeRule.onNode(hasText("Descartar") and hasAnyAncestor(isDialog())).performClick()
         }
         release()
@@ -446,6 +477,7 @@ class FinishTest {
         composeRule.waitUntilIdle { discarded >= 1 }
         composeRule.waitForIdle()
         assertEquals(1, discarded)
+        assertEquals(1, logged())
     }
 
     @Test
@@ -461,17 +493,75 @@ class FinishTest {
         showSession(id, onFinished = { sid, skipped -> results += sid to skipped })
         clickTopFinish()
         composeRule.waitForText("2 séries sem confirmar")
+        logWrites("workout_sessions", "UPDATE")
         val release = holdDb()
 
-        composeRule.onNodeWithText("Confirmar todas").performClick()
-        if (composeRule.onAllNodesWithText("Confirmar todas").fetchSemanticsNodes().isNotEmpty()) {
-            composeRule.onNodeWithText("Confirmar todas").performClick()
-        }
+        twiceBeforeRecomposition { composeRule.onNodeWithText("Confirmar todas").performClick() }
         release()
 
         composeRule.waitUntilIdle { results.isNotEmpty() }
         composeRule.waitForIdle()
         assertEquals(listOf(id to 2), results)
+        assertEquals(1, logged())
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun back_afterAFailedDiscard_cancelsTheDiscard() {
+        val id = prefilled()
+        runBlocking { fixture.container.sessions.confirm(fixture.session(id).exercises[0].sets[0].id) }
+        showSession(id, openDiscard = true)
+        composeRule.waitForText("Descartar este treino?")
+        sql("CREATE TRIGGER fail_discard BEFORE DELETE ON workout_sessions BEGIN SELECT RAISE(ABORT, 'x'); END")
+        composeRule.onNode(hasText("Descartar") and hasAnyAncestor(isDialog())).performClick()
+        composeRule.waitForText("Tentar de novo")
+        sql("DROP TRIGGER fail_discard")
+
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+
+        // Quem saiu da tela não vê o aviso de volta com um "Tentar de novo" que descartaria o treino.
+        composeRule.waitUntilIdle { composeRule.onAllNodesWithText("Tentar de novo").fetchSemanticsNodes().isEmpty() }
+        assertTrue(runBlocking { fixture.container.sessions.observeSession(id).first() != null })
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun finish_withInvalidValueOnAnOpenSetOffScreen_scrollsToItAndFocusesIt() {
+        val names = listOf("Supino") + (2..8).map { "Exercício $it" }
+        val id = runBlocking { fixture.start(*names.map { fixture.own(it) }.toLongArray()) }
+        showSession(id)
+        composeRule.waitForText(names.first())
+        composeRule.onNodeWithTag("session-load").performTextInput("2000")
+        composeRule.onNode(hasScrollAction()).performScrollToIndex(names.size - 1)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("session-load").assertIsNotDisplayed()
+
+        clickTopFinish()
+
+        composeRule.waitForText("A carga vai até 1.000 kg")
+        composeRule.onNodeWithTag("session-load").assertIsDisplayed().assertIsFocused()
+        assertNull(runBlocking { fixture.session(id).endedAt })
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun staleFinish_withInvalidValue_closesTheDialogAndShowsTheSetWithTheError() {
+        fixture.now = Instant.parse("2026-12-24T19:00:00-03:00")
+        val id = prefilled()
+        fixture.now = Instant.parse("2026-12-24T19:40:00-03:00")
+        runBlocking { fixture.container.sessions.confirm(fixture.session(id).exercises[0].sets[0].id) }
+        showSession(id)
+        composeRule.onNodeWithTag("session-load").performTextInput("2000")
+        fixture.now = Instant.parse("2026-12-25T00:10:00-03:00")
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitForText("Este treino está parado desde as 19:40")
+
+        composeRule.onNodeWithText("Finalizar com esse horário").performClick()
+
+        composeRule.waitForText("A carga vai até 1.000 kg")
+        composeRule.onAllNodesWithText("Finalizar com esse horário").assertCountEquals(0)
+        assertNull(runBlocking { fixture.session(id).endedAt })
     }
 
     @Test

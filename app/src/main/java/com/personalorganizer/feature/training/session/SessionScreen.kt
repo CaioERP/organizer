@@ -526,8 +526,9 @@ private fun Exercises(
     val openSetId = state.openSetId
     var removeConfirmExerciseId by rememberSaveable { mutableStateOf<Long?>(null) }
 
-    // Só rola quando a série aberta está fora da tela.
-    LaunchedEffect(openSetId) {
+    // Só rola quando a série aberta está fora da tela. O pedido de foco também reinicia: "Finalizar" com um valor
+    // inválido numa série que já estava aberta, mas fora da tela, tem de levar até ela.
+    LaunchedEffect(openSetId, state.focus?.setId) {
         val index = session.exercises.indexOfFirst { exercise -> exercise.sets.any { it.id == openSetId } }
         if (index < 0) return@LaunchedEffect
         val listIndex = if (showNotificationDeniedBanner) index + 1 else index
