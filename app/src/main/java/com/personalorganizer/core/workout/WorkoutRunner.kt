@@ -1,9 +1,11 @@
 package com.personalorganizer.core.workout
 
 import com.personalorganizer.data.repo.SessionRepository
+import com.personalorganizer.data.repo.WorkoutCheckIn
 import com.personalorganizer.domain.workout.ConfirmResult
 import com.personalorganizer.domain.workout.StartResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -17,6 +19,7 @@ class WorkoutRunner(
     private val sessions: SessionRepository,
     private val timer: RestTimer,
     private val scope: CoroutineScope,
+    private val workoutCheckIn: WorkoutCheckIn,
 ) {
     private val mutex = Mutex()
     val timerState: StateFlow<TimerState> get() = timer.state
@@ -84,7 +87,22 @@ class WorkoutRunner(
     }
 
     suspend fun finish(id: Long, endedAt: Long? = null): Boolean = serial {
-        sessions.finish(id, endedAt).also { if (it) clearTimerOf(id) }
+        sessions.finish(id, endedAt).also {
+            if (it) {
+                clearTimerOf(id)
+                markCheckIn(id)
+            }
+        }
+    }
+
+    /** Falhar aqui nunca desfaz nem atrapalha o fim do treino: a pessoa marca o hábito com um toque. */
+    private suspend fun markCheckIn(sessionId: Long) {
+        try {
+            workoutCheckIn.markFinished(sessionId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
     }
 
     suspend fun discard(id: Long) = serial {

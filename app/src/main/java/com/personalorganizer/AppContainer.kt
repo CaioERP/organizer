@@ -47,6 +47,7 @@ import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.repo.TaskRepository
 import com.personalorganizer.data.repo.WatchRepository
+import com.personalorganizer.data.repo.WorkoutCheckIn
 import com.personalorganizer.data.repo.WorkoutRepository
 import com.personalorganizer.data.repo.brainBSearchSources
 import com.personalorganizer.data.repo.brainOnThisDayCounter
@@ -120,7 +121,7 @@ open class AppContainer(
             onScreen = { visibleScreens.get() > 0 },
         )
     }
-    val workoutRunner: WorkoutRunner by lazy { WorkoutRunner(sessions, restTimer, appScope) }
+    val workoutRunner: WorkoutRunner by lazy { WorkoutRunner(sessions, restTimer, appScope, WorkoutCheckIn(db, checkIns, categories)) }
     val dayMarkerSources: MutableList<DayMarkerSource> = mutableListOf(
         brainReminderMarkerSource(brainReminders),
     )

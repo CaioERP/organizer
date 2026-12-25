@@ -6,7 +6,17 @@ import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.repo.ExerciseDraft
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.personalorganizer.data.repo.CategoryRepository
+import com.personalorganizer.data.repo.CheckInRepository
 import com.personalorganizer.data.repo.ExerciseRepository
+import com.personalorganizer.data.repo.HistoryRepository
+import com.personalorganizer.data.repo.WorkoutCheckIn
+import com.personalorganizer.data.settings.SettingsRepository
+import com.personalorganizer.domain.model.AnswerValue
+import com.personalorganizer.domain.model.appJson
+import java.io.File
+import java.time.LocalDate
 import com.personalorganizer.data.repo.SessionRepository
 import com.personalorganizer.data.repo.WorkoutRepository
 import com.personalorganizer.domain.workout.ConfirmResult
@@ -56,6 +66,9 @@ class WorkoutRunnerTest {
     private lateinit var sessions: SessionRepository
     private lateinit var timer: RestTimer
     private lateinit var runner: WorkoutRunner
+    private lateinit var categories: CategoryRepository
+    private lateinit var checkIns: CheckInRepository
+    private lateinit var workoutCheckIn: WorkoutCheckIn
 
     @Before
     fun setUp() {
@@ -64,7 +77,15 @@ class WorkoutRunnerTest {
         workouts = WorkoutRepository(db, clock, exercises)
         sessions = SessionRepository(db, LogicalDay(clock) { ZoneId.of("America/Sao_Paulo") }, exercises)
         timer = RestTimer(RestTimerStore(folder.root), platform, { elapsed }, { 1 })
-        runner = WorkoutRunner(sessions, timer, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+        val logicalDay = LogicalDay(clock) { ZoneId.of("America/Sao_Paulo") }
+        categories = CategoryRepository(db, logicalDay)
+        val store = PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            produceFile = { File(folder.newFolder(), "settings.preferences_pb") },
+        )
+        checkIns = CheckInRepository(db, logicalDay, categories, SettingsRepository(store))
+        workoutCheckIn = WorkoutCheckIn(db, checkIns, categories)
+        runner = WorkoutRunner(sessions, timer, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), workoutCheckIn)
     }
 
     @After
@@ -204,7 +225,7 @@ class WorkoutRunnerTest {
     /** Um processo novo: o mesmo arquivo, outro timer e outra plataforma. */
     private fun recreated(platform: FakeRestTimerPlatform): Pair<RestTimer, WorkoutRunner> {
         val timer = RestTimer(RestTimerStore(folder.root), platform, { elapsed }, { 1 })
-        return timer to WorkoutRunner(sessions, timer, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+        return timer to WorkoutRunner(sessions, timer, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), workoutCheckIn)
     }
 
     /** O "Parar" da notificação depois de o processo morrer: o serviço da prancha já não é o que a começou. */
@@ -326,6 +347,64 @@ class WorkoutRunnerTest {
         runner.discard(second)
         assertEquals(TimerState.Idle, timer.state.value)
         assertNull(sessions.observeActiveId().first())
+    }
+
+    private suspend fun exerciseAnswer(): AnswerValue? {
+        val habit = db.categories().getByKey("exercicio") ?: return null
+        val today = LocalDate.of(2026, 12, 24).toEpochDay()
+        return db.entries().get(today, habit.id)?.valueJson?.let { appJson.decodeFromString<AnswerValue>(it) }
+    }
+
+    @Test
+    fun finish_marksCheckIn() = runBlocking {
+        categories.activateFromCatalog(listOf("exercicio"))
+        val id = startSession(own("Supino"))
+        confirm(id, 0, 0)
+
+        assertEquals(true, runner.finish(id))
+
+        val answer = assertIs<AnswerValue.YesDetail>(exerciseAnswer())
+        assertEquals(true, answer.yes)
+        assertEquals("Academia", answer.option)
+    }
+
+    @Test
+    fun finish_nothingConfirmed_doesNotMark() = runBlocking {
+        categories.activateFromCatalog(listOf("exercicio"))
+        val id = startSession(own("Supino"))
+
+        assertEquals(false, runner.finish(id))
+
+        assertNull(exerciseAnswer())
+    }
+
+    @Test
+    fun finish_checkInFails_stillFinishes() = runBlocking {
+        val failing = object : WorkoutCheckIn(db, checkIns, categories) {
+            override suspend fun markFinished(sessionId: Long): Boolean = error("boom")
+        }
+        val failingRunner = WorkoutRunner(sessions, timer, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), failing)
+        val id = startSession(own("Supino"))
+        confirm(id, 0, 0)
+
+        assertEquals(true, failingRunner.finish(id))
+
+        assertNull(sessions.observeActiveId().first())
+        assertEquals(TimerState.Idle, timer.state.value)
+    }
+
+    @Test
+    fun deleteAfterwards_keepsAnswer() = runBlocking {
+        categories.activateFromCatalog(listOf("exercicio"))
+        val id = startSession(own("Supino"))
+        confirm(id, 0, 0)
+        runner.finish(id)
+        val marked = exerciseAnswer()
+
+        HistoryRepository(db, LogicalDay(clock) { ZoneId.of("America/Sao_Paulo") }).delete(id)
+
+        assertEquals(marked, exerciseAnswer())
+        assertTrue(marked is AnswerValue.YesDetail)
     }
 
     @Test
