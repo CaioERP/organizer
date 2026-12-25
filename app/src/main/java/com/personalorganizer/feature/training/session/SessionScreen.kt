@@ -130,7 +130,7 @@ internal class SessionActions(
     val onOpenPlates: (sessionExerciseId: Long) -> Unit = {},
     val onRemoveExercise: (sessionExerciseId: Long) -> Unit = {},
     val onFocusHandled: () -> Unit = {},
-    /** Verdadeiro quando um toque agora é o resto de um toque duplo em "Confirmar série" ou "Concluir edição". */
+    /** Verdadeiro quando um toque agora é o resto de um toque duplo depois que a série aberta mudou. */
     val ignoresTap: () -> Boolean = { false },
 )
 
@@ -219,8 +219,9 @@ fun SessionScreen(
             onOpen = vm::open,
             onToggle = vm::toggle,
             onRemove = { setId ->
-                vm.removeSet(setId, undoWindow())
-                undoAnnouncer.announce(R.string.session_set_removed) { vm.undoRemoveSet() }
+                if (vm.removeSet(setId, undoWindow())) {
+                    undoAnnouncer.announce(R.string.session_set_removed) { vm.undoRemoveSet() }
+                }
             },
             onAddSet = { vm.addSet(it, warmup = false) },
             onAddWarmup = { vm.addSet(it, warmup = true) },
@@ -237,7 +238,7 @@ fun SessionScreen(
             onOpenPlates = { platesSessionExerciseId = it },
             onRemoveExercise = vm::removeExercise,
             onFocusHandled = { vm.focusHandled() },
-            ignoresTap = vm::justConfirmed,
+            ignoresTap = vm::justChangedOpenSet,
         )
     }
     val imeVisible = WindowInsets.isImeVisible

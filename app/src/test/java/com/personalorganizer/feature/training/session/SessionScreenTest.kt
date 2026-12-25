@@ -756,6 +756,125 @@ class SessionScreenTest {
         assertTrue(snackbar.bottom <= bar.top, "snackbar $snackbar cobre a barra $bar")
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h740dp")
+    fun removeOpenSet_doubleTap_removesOnlyOneAndUndoRestores() {
+        val id = prefilled()
+        show(id)
+        val trashBounds = composeRule.onNodeWithContentDescription("Remover série").fetchSemanticsNode().boundsInRoot
+        val point = trashBounds.center
+
+        tapAt(point)
+        composeRule.waitForText("Série 1 de 2")
+        composeRule.waitForText("Desfazer")
+        // Segundo toque no mesmo ponto acerta a lixeira da série seguinte; precisa ser ignorado.
+        tapAt(point)
+
+        composeRule.onNodeWithText("Série 1 de 2").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Série 1 de 1").assertCountEquals(0)
+        // A janela não impede o Desfazer.
+        composeRule.onNodeWithText("Desfazer").performClick()
+        composeRule.waitForText("Série 1 de 3")
+        assertEquals(3, saved(id).size)
+
+        // Depois da janela, remover duas vezes seguidas (com intervalo) remove normalmente.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
+        tapAt(point)
+        composeRule.waitForText("Série 1 de 2")
+        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
+        tapAt(point)
+        composeRule.waitForText("Série 1 de 1")
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h740dp")
+    fun removeOpenSet_topBarStillWorksInDoubleTapWindow() {
+        var backed = 0
+        val id = prefilled()
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                SessionScreen(
+                    sessionId = id,
+                    container = fixture.container,
+                    onBack = { backed++ },
+                    onFinished = {},
+                    onDiscard = {},
+                    onAddExercise = {},
+                    onSwapExercise = {},
+                )
+            }
+        }
+        composeRule.waitForText("Supino")
+        composeRule.onNodeWithContentDescription("Remover série").performClick()
+        composeRule.waitForText("Série 1 de 2")
+
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, backed)
+        composeRule.waitUntilIdle(1_000) { saved(id).size == 2 }
+    }
+
+    @Test
+    fun superset_removePartnerSet_thenConfirm_startsRestAndDismissesUndoSnackbar() {
+        val id = runBlocking {
+            val a = fixture.own("Supino")
+            val b = fixture.own("Remada")
+            fixture.past(a, SetValues(40_000, 10))
+            fixture.past(b, SetValues(30_000, 10))
+            val workout = fixture.container.workouts.create("Bi-set")
+            fixture.container.workouts.addExercises(workout, listOf(a, b))
+            val items = fixture.container.workouts.observeWorkout(workout).first()!!.items
+            check(fixture.container.workouts.joinWithNext(items[0].id))
+            val sessionId = (fixture.container.sessions.start(workout) as StartResult.Started).id
+            val setsA = fixture.session(sessionId).exercises[0].sets
+            val setsB = fixture.session(sessionId).exercises[1].sets
+            for (i in 0..1) {
+                fixture.container.sessions.confirm(setsA[i].id)
+                fixture.container.sessions.confirm(setsB[i].id)
+            }
+            sessionId
+        }
+        show(id)
+        // Abre A3 (última de Supino) e remove B3 (última de Remada, via menu da linha).
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Série 3, 30 quilos, 10 repetições, não confirmada"))
+        val nodeB3 = row("Série 3, 30 quilos, 10 repetições, não confirmada").fetchSemanticsNode()
+        val removeB3 = nodeB3.config[SemanticsActions.CustomActions].single { it.label == "Remover série" }
+        composeRule.runOnIdle { removeB3.action() }
+        composeRule.waitForText("Desfazer")
+
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Confirmar série"))
+        tapConfirm()
+
+        composeRule.waitForText("Pular")
+        composeRule.waitUntilIdle(1_000) {
+            runBlocking { fixture.session(id).exercises[1].sets.size == 2 } &&
+                composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithText("Desfazer").assertDoesNotExist()
+    }
+
+    @Test
+    fun sameExerciseWrite_dismissesUndoSnackbarImmediately() {
+        val id = prefilled()
+        show(id)
+
+        composeRule.onNodeWithContentDescription("Remover série").performClick()
+        composeRule.waitForText("Desfazer")
+        ShadowSystemClock.advanceBy(Duration.ofMillis(DOUBLE_TAP_MS))
+
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Adicionar exercício"))
+        composeRule.onNodeWithText("Adicionar série").performClick()
+
+        composeRule.waitUntilIdle(1_000) {
+            saved(id).size == 3 &&
+                composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithText("Desfazer").assertDoesNotExist()
+    }
+
     private companion object {
         const val EMPTY_MESSAGE = "Nenhum exercício ainda. Toque em Adicionar exercício."
     }

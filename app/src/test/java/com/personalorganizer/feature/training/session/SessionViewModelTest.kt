@@ -1,17 +1,21 @@
 package com.personalorganizer.feature.training.session
 
 import androidx.lifecycle.ViewModelStore
+import androidx.room.withTransaction
 import com.personalorganizer.core.workout.TimerState
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.SetValues
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -587,5 +591,309 @@ class SessionViewModelTest {
 
         vm.await { !saveFailed && session!!.exercises.size == 1 }
         assertEquals("Remada", vm.state.value.session!!.exercises.single().name)
+    }
+
+    @Test
+    fun removeOpenSet_doubleTap_removesOnceAndUndoRestores_thenAfterWindowRemovesNext() = runBlocking {
+        val id = prefilled()
+        val vm = open(id)
+        val first = fixture.set(id, 0).id
+        val second = fixture.set(id, 1).id
+
+        vm.removeSet(first, windowMs = 5_000)
+        elapsed += 100
+        // Segundo toque na mesma janela é ignorado e não substitui o Desfazer.
+        vm.removeSet(second, windowMs = 5_000)
+        val afterDouble = vm.await { session!!.exercises[0].sets.size <= 2 }
+        assertEquals(2, afterDouble.session!!.exercises[0].sets.size)
+        assertEquals(second, afterDouble.openSetId)
+
+        assertTrue(vm.undoRemoveSet())
+        val restored = vm.await { session!!.exercises[0].sets.size == 3 }
+        assertEquals(first, restored.openSetId)
+
+        elapsed += DOUBLE_TAP_MS
+        vm.removeSet(first, windowMs = 5_000)
+        val removedAgain = vm.await { session!!.exercises[0].sets.size == 2 }
+        assertEquals(second, removedAgain.openSetId)
+
+        // Depois da janela, o próximo toque remove normalmente.
+        elapsed += DOUBLE_TAP_MS
+        vm.removeSet(second, windowMs = 5_000)
+        vm.await { session!!.exercises[0].sets.size == 1 }
+        Unit
+    }
+
+    @Test
+    fun removeNonOpenSet_doesNotOpenDoubleTapWindow() = runBlocking {
+        val id = prefilled()
+        val vm = open(id)
+        val first = fixture.set(id, 0).id
+        val second = fixture.set(id, 1).id
+
+        vm.removeSet(second, windowMs = 5_000)
+        elapsed += 100
+        vm.confirmOpen(first)
+
+        fixture.await { confirmedCount(id) == 1 }
+    }
+
+    @Test
+    fun superset_removeLastPartnerSet_thenConfirm_startsRestAndOpensNextBlock() = runBlocking {
+        val id = runBlocking {
+            val skipped = fixture.own("Puxada")
+            val a = fixture.own("Supino")
+            val b = fixture.own("Remada")
+            val next = fixture.own("Tríceps")
+            fixture.past(a, SetValues(40_000, 10))
+            fixture.past(b, SetValues(30_000, 10))
+            val workout = fixture.container.workouts.create("Bi-set")
+            fixture.container.workouts.addExercises(workout, listOf(skipped, a, b, next))
+            val items = fixture.container.workouts.observeWorkout(workout).first()!!.items
+            check(fixture.container.workouts.joinWithNext(items[1].id))
+            (fixture.container.sessions.start(workout) as com.personalorganizer.domain.workout.StartResult.Started).id
+        }
+        val vm = open(id)
+        // Confirma as duas primeiras rodadas de A/B, deixando A3, B3 e os exercícios Puxada (pulado) e Tríceps (próximo).
+        for (round in 0..1) {
+            sessions.confirm(fixture.set(id, round, exercise = 1).id)
+            sessions.confirm(fixture.set(id, round, exercise = 2).id)
+        }
+        val a3 = fixture.set(id, 2, exercise = 1).id
+        val b3 = fixture.set(id, 2, exercise = 2).id
+        val nextSet = fixture.set(id, 0, exercise = 3).id
+        vm.open(a3)
+        vm.await { openSetId == a3 }
+
+        vm.removeSet(b3, windowMs = 5_000)
+        vm.await { session!!.exercises[2].sets.size == 2 }
+        vm.confirmOpen(a3)
+
+        withTimeout(1_000) {
+            fixture.await {
+                fixture.session(id).exercises[2].sets.size == 2 &&
+                    confirmedCount(id) == 5 &&
+                    fixture.container.restTimer.state.value is TimerState.Running
+            }
+        }
+        val state = vm.await { !hasPendingRemoval && openSetId == nextSet }
+        assertEquals(nextSet, state.openSetId)
+    }
+
+    private suspend fun withHeldWrites(
+        vm: SessionViewModel,
+        heldSetId: Long,
+        awaitDrained: suspend () -> Unit = {},
+        block: suspend () -> Unit,
+    ) {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val txJob = fixture.container.appScope.launch(Dispatchers.IO) {
+            fixture.db.withTransaction {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        // Prende o mutex `writes` de verdade numa escrita de outro exercício antes dos toques sob teste.
+        vm.stepReps(heldSetId, up = true)
+        try {
+            block()
+        } finally {
+            release.complete(Unit)
+            txJob.join()
+        }
+        // Garante que a fila FIFO `writes` drenou antes das asserções finais.
+        vm.stepReps(heldSetId, up = true)
+        awaitDrained()
+    }
+
+    @Test
+    fun pendingRemoval_thenDraftAndAddSet_copiesTypedValueInOrder() = runBlocking {
+        val bench = fixture.own("Supino")
+        val hold = fixture.own("Agachamento")
+        val id = fixture.start(bench, hold)
+        val vm = open(id)
+        val exId = fixture.session(id).exercises[0].id
+        val s2 = fixture.set(id, 1, exercise = 0).id
+        val s3 = fixture.set(id, 2, exercise = 0).id
+        val holdSet = fixture.set(id, 0, exercise = 1).id
+
+        vm.removeSet(s3, windowMs = 5_000)
+        vm.await { session!!.exercises[0].sets.size == 2 }
+
+        withHeldWrites(
+            vm = vm,
+            heldSetId = holdSet,
+            awaitDrained = { fixture.await { fixture.set(id, 0, exercise = 1).values.reps == 10 } },
+        ) {
+            vm.typeLoad(s2, "52,5")
+            vm.addSet(exId)
+        }
+
+        withTimeout(1_000) {
+            fixture.await {
+                val sets = fixture.session(id).exercises[0].sets
+                sets.size == 3 && sets.none { it.id == s3 } &&
+                    sets[1].values.loadGrams == 52_500 && sets[2].values.loadGrams == 52_500
+            }
+        }
+        assertFalse(vm.await { !hasPendingRemoval }.hasPendingRemoval)
+    }
+
+    @Test
+    fun pendingRemoval_thenDraftAndApplySuggestion_preservesOrder() = runBlocking {
+        val bench = fixture.own("Supino")
+        val hold = fixture.own("Agachamento")
+        fixture.past(bench, SetValues(40_000, 12), SetValues(40_000, 12), SetValues(40_000, 12))
+        val id = fixture.start(bench, hold)
+        val vm = open(id)
+        val exId = fixture.session(id).exercises[0].id
+        val s2 = fixture.set(id, 1, exercise = 0).id
+        val s3 = fixture.set(id, 2, exercise = 0).id
+        val holdSet = fixture.set(id, 0, exercise = 1).id
+
+        vm.removeSet(s3, windowMs = 5_000)
+        vm.await { session!!.exercises[0].sets.size == 2 }
+
+        withHeldWrites(
+            vm = vm,
+            heldSetId = holdSet,
+            awaitDrained = { fixture.await { fixture.set(id, 0, exercise = 1).values.reps == 10 } },
+        ) {
+            vm.typeLoad(s2, "35")
+            vm.applySuggestedLoad(exId)
+        }
+
+        withTimeout(1_000) {
+            fixture.await {
+                val sets = fixture.session(id).exercises[0].sets
+                sets.size == 2 && sets[0].values.loadGrams == 40_000 && sets[1].values.loadGrams == 35_000
+            }
+        }
+    }
+
+    @Test
+    fun pendingRemoval_thenQuickToggleCheckAndUncheck_endsUnchecked() = runBlocking {
+        val bench = fixture.own("Supino")
+        val hold = fixture.own("Agachamento")
+        fixture.past(bench, SetValues(40_000, 10))
+        val id = fixture.start(bench, hold)
+        val vm = open(id)
+        val s1 = fixture.set(id, 0, exercise = 0).id
+        val s3 = fixture.set(id, 2, exercise = 0).id
+        val holdSet = fixture.set(id, 0, exercise = 1).id
+
+        vm.removeSet(s3, windowMs = 5_000)
+        vm.await { session!!.exercises[0].sets.size == 2 }
+
+        withHeldWrites(
+            vm = vm,
+            heldSetId = holdSet,
+            awaitDrained = { fixture.await { fixture.set(id, 0, exercise = 1).values.reps == 10 } },
+        ) {
+            vm.toggle(s1, checked = true)
+            vm.toggle(s1, checked = false)
+        }
+
+        withTimeout(1_000) {
+            fixture.await { fixture.session(id).exercises[0].sets.size == 2 }
+        }
+        assertNull(fixture.set(id, 0, exercise = 0).confirmedAt)
+    }
+
+    @Test
+    fun pendingRemoval_thenQuickToggleUncheckAndCheck_endsChecked() = runBlocking<Unit> {
+        val bench = fixture.own("Supino")
+        val hold = fixture.own("Agachamento")
+        fixture.past(bench, SetValues(40_000, 10))
+        val id = fixture.start(bench, hold)
+        val vm = open(id)
+        val s1 = fixture.set(id, 0, exercise = 0).id
+        val s3 = fixture.set(id, 2, exercise = 0).id
+        val holdSet = fixture.set(id, 0, exercise = 1).id
+        sessions.confirm(s1)
+        fixture.await { confirmedCount(id) == 1 }
+
+        vm.removeSet(s3, windowMs = 5_000)
+        vm.await { session!!.exercises[0].sets.size == 2 }
+
+        withHeldWrites(
+            vm = vm,
+            heldSetId = holdSet,
+            awaitDrained = { fixture.await { fixture.set(id, 0, exercise = 1).values.reps == 10 } },
+        ) {
+            vm.toggle(s1, checked = false)
+            vm.toggle(s1, checked = true)
+        }
+
+        withTimeout(1_000) {
+            fixture.await { fixture.session(id).exercises[0].sets.size == 2 }
+        }
+        assertNotNull(fixture.set(id, 0, exercise = 0).confirmedAt)
+    }
+
+    @Test
+    fun failingPendingRemoval_thenAddSet_restoresLineShowsErrorAndSavesNewSet() = runBlocking {
+        val bench = fixture.own("Supino")
+        val hold = fixture.own("Agachamento")
+        val id = fixture.start(bench, hold)
+        val vm = open(id)
+        val exId = fixture.session(id).exercises[0].id
+        val s1 = fixture.set(id, 0, exercise = 0).id
+        val s3 = fixture.set(id, 2, exercise = 0).id
+        val holdSet = fixture.set(id, 0, exercise = 1).id
+
+        failOn("DELETE")
+        vm.removeSet(s1, windowMs = 5_000)
+        vm.await { session!!.exercises[0].sets.size == 2 }
+
+        withHeldWrites(
+            vm = vm,
+            heldSetId = holdSet,
+            awaitDrained = { fixture.await { fixture.set(id, 0, exercise = 1).values.reps == 10 } },
+        ) {
+            vm.typeLoad(s3, "52,5")
+            vm.addSet(exId)
+        }
+
+        val recovered = withTimeout(1_000) {
+            vm.await { saveFailed && !hasPendingRemoval && session!!.exercises[0].sets.size == 4 }
+        }
+        assertTrue(recovered.session!!.exercises[0].sets.any { it.id == s1 })
+        assertEquals(52_500, fixture.set(id, 2, exercise = 0).values.loadGrams)
+        assertEquals(52_500, fixture.set(id, 3, exercise = 0).values.loadGrams)
+        stopFailing()
+    }
+
+    @Test
+    fun failingPendingRemoval_thenToggle_restoresLineShowsErrorAndSavesToggle() = runBlocking {
+        val bench = fixture.own("Supino")
+        val hold = fixture.own("Agachamento")
+        fixture.past(bench, SetValues(40_000, 10))
+        val id = fixture.start(bench, hold)
+        val vm = open(id)
+        val s1 = fixture.set(id, 0, exercise = 0).id
+        val s3 = fixture.set(id, 2, exercise = 0).id
+        val holdSet = fixture.set(id, 0, exercise = 1).id
+
+        failOn("DELETE")
+        vm.removeSet(s3, windowMs = 5_000)
+        vm.await { session!!.exercises[0].sets.size == 2 }
+
+        withHeldWrites(
+            vm = vm,
+            heldSetId = holdSet,
+            awaitDrained = { fixture.await { fixture.set(id, 0, exercise = 1).values.reps == 10 } },
+        ) {
+            vm.toggle(s1, checked = true)
+            vm.toggle(s1, checked = false)
+        }
+
+        val recovered = withTimeout(1_000) {
+            vm.await { saveFailed && !hasPendingRemoval && session!!.exercises[0].sets.size == 3 }
+        }
+        assertNull(recovered.session!!.exercises[0].sets[0].confirmedAt)
+        stopFailing()
     }
 }
