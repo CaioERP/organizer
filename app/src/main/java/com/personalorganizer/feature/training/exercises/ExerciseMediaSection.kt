@@ -37,6 +37,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -80,6 +81,7 @@ private const val DEFAULT_THUMB_MAX_PX = 960
 fun ExerciseMediaSection(
     mediaDraft: MediaDraft,
     copying: Boolean,
+    saving: Boolean = false,
     usedBytes: Long,
     mediaErrorRes: Int?,
     resolveSavedFile: (String) -> File,
@@ -123,13 +125,18 @@ fun ExerciseMediaSection(
                     modifier = Modifier.padding(Space.m),
                     verticalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
+                    val copyingText = stringResource(R.string.exercise_media_copying)
+                    val cancelCopyCd = stringResource(R.string.exercise_media_cancel_copy_cd)
                     Text(
-                        text = stringResource(R.string.exercise_media_copying),
+                        text = copyingText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.soft,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                     LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = copyingText },
                         color = colors.action,
                         trackColor = colors.line,
                     )
@@ -137,7 +144,8 @@ fun ExerciseMediaSection(
                         onClick = onCancelCopy,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp),
+                            .heightIn(min = 48.dp)
+                            .semantics { contentDescription = cancelCopyCd },
                     ) {
                         Text(stringResource(R.string.common_cancel))
                     }
@@ -150,6 +158,7 @@ fun ExerciseMediaSection(
             ) {
                 OrganizerOutlinedButton(
                     onClick = onRecordOrPhoto,
+                    enabled = !saving,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
@@ -158,6 +167,7 @@ fun ExerciseMediaSection(
                 }
                 OrganizerOutlinedButton(
                     onClick = onPickFromDevice,
+                    enabled = !saving,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
@@ -166,6 +176,7 @@ fun ExerciseMediaSection(
                 }
                 OrganizerOutlinedButton(
                     onClick = onUseLink,
+                    enabled = !saving,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
@@ -204,24 +215,29 @@ fun ExerciseMediaSection(
                 when (mediaKind) {
                     ExerciseMediaKind.PHOTO -> {
                         if (mediaFile != null) {
-                            LocalImage(
-                                file = mediaFile,
-                                description = stringResource(R.string.exercise_media_preview_photo_cd),
-                                missingText = stringResource(R.string.progress_photo_missing),
-                                modifier = Modifier.fillMaxSize(),
-                                onMissingChanged = { isMissing = it },
-                            )
+                            // Outro arquivo, outro estado: sem a chave, "ausente" -> "ausente" não reavalia o rótulo.
+                            key(mediaFile.absolutePath) {
+                                LocalImage(
+                                    file = mediaFile,
+                                    description = stringResource(R.string.exercise_media_preview_photo_cd),
+                                    missingText = stringResource(R.string.progress_photo_missing),
+                                    modifier = Modifier.fillMaxSize(),
+                                    onMissingChanged = { isMissing = it },
+                                )
+                            }
                         }
                     }
                     ExerciseMediaKind.VIDEO -> {
                         if (mediaFile != null) {
-                            ExerciseVideoThumbnail(
-                                file = mediaFile,
-                                description = stringResource(R.string.exercise_media_preview_video_cd),
-                                missingText = stringResource(R.string.exercise_media_missing_video),
-                                modifier = Modifier.fillMaxSize(),
-                                onMissingChanged = { isMissing = it },
-                            )
+                            key(mediaFile.absolutePath) {
+                                ExerciseVideoThumbnail(
+                                    file = mediaFile,
+                                    description = stringResource(R.string.exercise_media_preview_video_cd),
+                                    missingText = stringResource(R.string.exercise_media_missing_video),
+                                    modifier = Modifier.fillMaxSize(),
+                                    onMissingChanged = { isMissing = it },
+                                )
+                            }
                         }
                     }
                     ExerciseMediaKind.LINK -> {
@@ -261,6 +277,18 @@ fun ExerciseMediaSection(
             val changeLabel = stringResource(
                 if (isMissing) R.string.exercise_media_choose_another else R.string.exercise_media_change,
             )
+            val kindNoun = stringResource(
+                when (mediaKind) {
+                    ExerciseMediaKind.VIDEO -> R.string.exercise_media_kind_video
+                    ExerciseMediaKind.PHOTO -> R.string.exercise_media_kind_photo
+                    ExerciseMediaKind.LINK -> R.string.exercise_media_kind_link
+                },
+            )
+            val changeCd = stringResource(
+                if (isMissing) R.string.exercise_media_choose_another_cd else R.string.exercise_media_change_cd,
+                kindNoun,
+            )
+            val removeCd = stringResource(R.string.exercise_media_remove_cd, kindNoun)
             if (stackActions) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -268,17 +296,21 @@ fun ExerciseMediaSection(
                 ) {
                     OrganizerOutlinedButton(
                         onClick = onChangeMedia,
+                        enabled = !saving,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp),
+                            .heightIn(min = 48.dp)
+                            .semantics { contentDescription = changeCd },
                     ) {
                         Text(changeLabel)
                     }
                     OrganizerOutlinedButton(
                         onClick = onRemoveMedia,
+                        enabled = !saving,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp),
+                            .heightIn(min = 48.dp)
+                            .semantics { contentDescription = removeCd },
                     ) {
                         Text(stringResource(R.string.exercise_media_remove))
                     }
@@ -290,17 +322,21 @@ fun ExerciseMediaSection(
                 ) {
                     OrganizerOutlinedButton(
                         onClick = onChangeMedia,
+                        enabled = !saving,
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 48.dp),
+                            .heightIn(min = 48.dp)
+                            .semantics { contentDescription = changeCd },
                     ) {
                         Text(changeLabel)
                     }
                     OrganizerOutlinedButton(
                         onClick = onRemoveMedia,
+                        enabled = !saving,
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 48.dp),
+                            .heightIn(min = 48.dp)
+                            .semantics { contentDescription = removeCd },
                     ) {
                         Text(stringResource(R.string.exercise_media_remove))
                     }

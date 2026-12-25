@@ -4,7 +4,6 @@ import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.core.content.FileProvider
 import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -43,6 +42,7 @@ import java.io.InputStream
 import java.time.Clock
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -497,27 +497,6 @@ class ExerciseEditorViewModelTest {
             "INSERT INTO workout_sessions (workoutId, name, epochDay, startedAt, endedAt, lastActivityAt) " +
                 "VALUES (1, 'T', 20811, 1, 2, 2)",
         )
-        db.openHelper.writableDatabase.execSQL(
-            "INSERT INTO workout_session_exercises (sessionId, exerciseId, position, name, muscle, type, " +
-                "targetRepsMin, targetRepsMax, targetSeconds, restSeconds, supersetWithNext) " +
-                "VALUES (1, $id, 0, 'Supino', 'CHEST', 'LOAD_REPS', 8, 12, NULL, 90, 0)",
-        )
-        val vm = vmFor(exerciseId = id)
-        withTimeout(5_000) { vm.state.first { it.loaded } }
-        // Muda o rascunho de mídia e força tentativa de troca de tipo via save após erro simulado no banco
-        vm.removeMedia()
-        // Simula caso em que o histórico já existe no banco mesmo que o estado ache que podia trocar:
-        val unlockedVm = ExerciseEditorViewModel(
-            exerciseId = id,
-            repo = repo,
-            media = media,
-            contentResolver = resolver,
-            savedStateHandle = SavedStateHandle(mapOf("type" to ExerciseType.TIME.name)),
-        )
-        withTimeout(5_000) { unlockedVm.state.first { it.loaded } }
-        // Verifica diretamente quando typeErrorRes ocorre:
-        // (Quando hasHistory é false na UI mas o repo lança ExerciseTypeLocked)
-        db.openHelper.writableDatabase.execSQL("DELETE FROM workout_session_exercises WHERE exerciseId = $id")
         val vm2 = vmFor(exerciseId = id)
         withTimeout(5_000) { vm2.state.first { it.loaded } }
         vm2.setType(ExerciseType.TIME)
@@ -586,34 +565,60 @@ class ExerciseEditorViewModelTest {
         assertEquals(MediaDraft.Saved(ExerciseMediaKind.VIDEO, oldFile), err.mediaDraft)
     }
 
+    /** Leitura presa até [gate] abrir; depois entrega [payload] bytes e acaba. */
+    private class GatedStream(private val gate: CountDownLatch, private val payload: Int) : InputStream() {
+        @Volatile
+        var closed = false
+        private var sent = false
+
+        override fun read(): Int {
+            gate.await()
+            if (sent) return -1
+            sent = true
+            return 7
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            gate.await()
+            if (sent) return -1
+            sent = true
+            val n = minOf(len, payload)
+            for (i in 0 until n) b[off + i] = 7
+            return n
+        }
+
+        override fun close() {
+            closed = true
+        }
+    }
+
+    private fun gatedUri(name: String, gate: CountDownLatch, payload: Int): Pair<Uri, GatedStream> {
+        val stream = GatedStream(gate, payload)
+        val uri = provider.add(name, "video/mp4")
+        shadowOf(resolver).registerInputStream(uri, stream)
+        return uri to stream
+    }
+
     @Test
     fun copying_blocksSaveAndCanBeCancelled() = runBlocking {
-        val (_, _) = seedExerciseWithMedia(ExerciseMediaKind.LINK)
         val vm = vmFor(exerciseId = null, prefillName = "Rosca")
-        val slowUri = provider.add("slow.mp4", "video/mp4")
-        shadowOf(resolver).registerInputStream(
-            slowUri,
-            object : InputStream() {
-                override fun read(): Int {
-                    Thread.sleep(50)
-                    return 0
-                }
-
-                override fun read(b: ByteArray, off: Int, len: Int): Int {
-                    Thread.sleep(50)
-                    return len
-                }
-            },
-        )
+        val gate = CountDownLatch(1)
+        val (slowUri, _) = gatedUri("slow.mp4", gate, 100)
         vm.onMediaPicked(slowUri)
-        val copyingState = withTimeout(5_000) { vm.state.first { it.copying } }
-        assertTrue(copyingState.copying)
+        withTimeout(5_000) { vm.state.first { it.copying } }
 
         var done = false
         vm.save { done = true }
+        kotlinx.coroutines.delay(300)
+
+        // Sem a trava o save correria: criaria o exercício e fecharia a tela.
         assertFalse(done)
+        assertTrue(repo.observeVisible().first().none { it.name == "Rosca" })
+        assertTrue(vm.state.value.copying)
+        assertFalse(vm.state.value.saving)
 
         vm.cancelCopy()
+        gate.countDown()
         val cancelledState = withTimeout(5_000) { vm.state.first { !it.copying } }
         assertEquals(MediaDraft.None, cancelledState.mediaDraft)
         withTimeout(5_000) {
@@ -621,7 +626,39 @@ class ExerciseEditorViewModelTest {
                 kotlinx.coroutines.delay(20)
             }
         }
-        assertTrue(File(cacheDir, "media_draft").walk().filter { it.isFile }.toList().isEmpty())
+    }
+
+    @Test
+    fun copy_cancelledReadReturningLate_keepsSaveBlockedDuringNextCopy() = runBlocking {
+        val vm = vmFor(exerciseId = null, prefillName = "Rosca")
+        val gateA = CountDownLatch(1)
+        val gateB = CountDownLatch(1)
+        val (uriA, streamA) = gatedUri("a.mp4", gateA, 150)
+        val (uriB, _) = gatedUri("b.mp4", gateB, 220)
+
+        vm.onMediaPicked(uriA)
+        withTimeout(5_000) { vm.state.first { it.copying } }
+        vm.cancelCopy()
+        assertFalse(vm.state.value.copying)
+        vm.onMediaPicked(uriB)
+        assertTrue(vm.state.value.copying)
+
+        // A leitura da primeira cópia volta tarde, já cancelada.
+        gateA.countDown()
+        withTimeout(5_000) { while (!streamA.closed) kotlinx.coroutines.delay(10) }
+        kotlinx.coroutines.delay(300)
+        assertTrue(vm.state.value.copying, "a cópia antiga liberou o Salvar durante a nova")
+
+        var done = false
+        vm.save { done = true }
+        kotlinx.coroutines.delay(200)
+        assertFalse(done)
+        assertTrue(repo.observeVisible().first().none { it.name == "Rosca" })
+
+        gateB.countDown()
+        val finalState = withTimeout(5_000) { vm.state.first { it.mediaDraft is MediaDraft.New && !it.copying } }
+        assertEquals(220L, File((finalState.mediaDraft as MediaDraft.New).staged.path).length())
+        assertNull(finalState.mediaErrorRes)
     }
 
     @Test
@@ -792,7 +829,7 @@ class ExerciseEditorViewModelTest {
         vm.prepareCapture(ExerciseMediaKind.VIDEO, videoTemp, uri)
 
         vm.onCaptureResult(success = false)
-        kotlinx.coroutines.delay(50)
+        withTimeout(5_000) { while (videoTemp.exists()) kotlinx.coroutines.delay(10) }
 
         assertFalse(videoTemp.exists())
         assertNull(vm.state.value.mediaErrorRes)
@@ -852,5 +889,267 @@ class ExerciseEditorViewModelTest {
         val updated = repo.get(supino.id)!!
         assertEquals(ExerciseMediaKind.VIDEO, updated.mediaKind)
         assertTrue(media.exerciseFile(updated.mediaValue!!).isFile)
+    }
+
+    // --- Rodada de correção 1 ---
+
+    /**
+     * Faz o banco falhar na próxima gravação que casar com [condition]. Com [full], enche o banco de verdade:
+     * o gatilho tenta gravar um bloco grande com o limite de páginas já no teto (SQLiteFullException).
+     */
+    private fun breakWrites(event: String, condition: String, full: Boolean) {
+        val sql = db.openHelper.writableDatabase
+        if (full) {
+            sql.execSQL("CREATE TABLE fill_scratch (b BLOB)")
+            sql.execSQL("INSERT INTO fill_scratch (b) VALUES (zeroblob(10))")
+        }
+        val action = if (full) {
+            "INSERT INTO fill_scratch (b) VALUES (zeroblob(400000));"
+        } else {
+            "SELECT RAISE(ABORT, 'falha simulada');"
+        }
+        sql.execSQL("CREATE TRIGGER fail_write BEFORE $event ON exercises WHEN $condition BEGIN $action END")
+        if (full) {
+            val pages = sql.query("PRAGMA page_count").use { it.moveToFirst(); it.getLong(0) }
+            sql.query("PRAGMA max_page_count = $pages").use { it.moveToFirst() }
+        }
+    }
+
+    private fun expectedFailureRes(full: Boolean) =
+        if (full) R.string.progress_photos_no_space else R.string.session_save_failed
+
+    private suspend fun saveExpectingFailure(vm: ExerciseEditorViewModel): ExerciseEditorUiState {
+        var done = false
+        vm.save { done = true }
+        val failed = withTimeout(5_000) { vm.state.first { it.mediaErrorRes != null && !it.saving } }
+        assertFalse(done)
+        return failed
+    }
+
+    private fun createFails(full: Boolean) = runBlocking {
+        val vm = vmFor(exerciseId = null, prefillName = "Barra")
+        vm.setNote("Pegada aberta")
+        breakWrites("INSERT", "1", full)
+
+        val failed = saveExpectingFailure(vm)
+
+        assertEquals(expectedFailureRes(full), failed.mediaErrorRes)
+        assertEquals("Barra", failed.name)
+        assertEquals("Pegada aberta", failed.note)
+        assertTrue(failed.loaded)
+    }
+
+    private fun updateFails(full: Boolean) = runBlocking {
+        val id = repo.create(ExerciseDraft("Remo", MuscleGroup.BACK, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, null))
+        val vm = vmFor(exerciseId = id)
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        vm.setName("Remo curvado")
+        breakWrites("UPDATE", "1", full)
+
+        val failed = saveExpectingFailure(vm)
+
+        assertEquals(expectedFailureRes(full), failed.mediaErrorRes)
+        assertEquals("Remo curvado", failed.name)
+    }
+
+    private fun setMediaFails(full: Boolean) = runBlocking {
+        val id = repo.create(ExerciseDraft("Remo", MuscleGroup.BACK, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, null))
+        val vm = vmFor(exerciseId = id)
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        vm.openLinkDialog()
+        vm.setLinkInputText("https://exemplo.test/remo")
+        vm.confirmLink()
+        breakWrites("UPDATE", "NEW.mediaKind IS NOT OLD.mediaKind", full)
+
+        val failed = saveExpectingFailure(vm)
+
+        assertEquals(expectedFailureRes(full), failed.mediaErrorRes)
+        assertEquals(MediaDraft.Link("https://exemplo.test/remo"), failed.mediaDraft)
+        assertNull(repo.get(id)!!.mediaKind)
+    }
+
+    @Test
+    fun save_create_databaseFull_keepsScreenAndShowsNoSpace() = createFails(full = true)
+
+    @Test
+    fun save_update_databaseFull_keepsScreenAndShowsNoSpace() = updateFails(full = true)
+
+    @Test
+    fun save_setMedia_databaseFull_keepsScreenAndShowsNoSpace() = setMediaFails(full = true)
+
+    @Test
+    fun save_create_otherDatabaseFailure_keepsScreenAndShowsNotSaved() = createFails(full = false)
+
+    @Test
+    fun save_update_otherDatabaseFailure_keepsScreenAndShowsNotSaved() = updateFails(full = false)
+
+    @Test
+    fun save_setMedia_otherDatabaseFailure_keepsScreenAndShowsNotSaved() = setMediaFails(full = false)
+
+    @Test
+    fun save_afterDatabaseFailure_canBeRetried() = runBlocking {
+        val vm = vmFor(exerciseId = null, prefillName = "Barra")
+        breakWrites("INSERT", "1", full = false)
+        saveExpectingFailure(vm)
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_write")
+
+        var done = false
+        vm.save { done = true }
+        withTimeout(5_000) { while (!done) kotlinx.coroutines.yield() }
+
+        assertEquals(1, repo.observeVisible().first().count { it.name == "Barra" })
+    }
+
+    private fun preparePhotoCapture(vm: ExerciseEditorViewModel, name: String, bytes: Int): File {
+        val file = File(cacheDir, "camera/$name").apply {
+            parentFile!!.mkdirs()
+            if (bytes == 0) createNewFile() else writeBytes(ByteArray(bytes) { 3 })
+        }
+        vm.prepareCapture(ExerciseMediaKind.PHOTO, file, provider.add(name, "image/jpeg", file))
+        return file
+    }
+
+    private fun prepareVideoCapture(vm: ExerciseEditorViewModel, name: String, bytes: Int): File {
+        val file = File(cacheDir, "camera/$name").apply {
+            parentFile!!.mkdirs()
+            if (bytes == 0) createNewFile() else writeBytes(ByteArray(bytes) { 3 })
+        }
+        vm.prepareCapture(ExerciseMediaKind.VIDEO, file, provider.add(name, "video/mp4", file))
+        return file
+    }
+
+    @Test
+    fun captureVideo_trueResultWithEmptyFile_showsUnreadable() = runBlocking {
+        val vm = vmFor(exerciseId = null, prefillName = "Supino")
+        val file = prepareVideoCapture(vm, "empty_true.mp4", bytes = 0)
+
+        vm.onCaptureResult(success = true)
+        withTimeout(5_000) { while (file.exists()) kotlinx.coroutines.delay(10) }
+
+        assertEquals(R.string.exercise_media_error_unreadable, vm.state.value.mediaErrorRes)
+        assertEquals(MediaDraft.None, vm.state.value.mediaDraft)
+    }
+
+    @Test
+    fun captureVideo_trueResultWithMissingFile_showsUnreadable() = runBlocking {
+        val vm = vmFor(exerciseId = null, prefillName = "Supino")
+        val file = prepareVideoCapture(vm, "gone_true.mp4", bytes = 10)
+        file.delete()
+
+        vm.onCaptureResult(success = true)
+
+        assertEquals(R.string.exercise_media_error_unreadable, vm.state.value.mediaErrorRes)
+    }
+
+    @Test
+    fun capturePhoto_trueResultWithEmptyFile_showsUnreadable() = runBlocking {
+        val vm = vmFor(exerciseId = null, prefillName = "Supino")
+        val file = preparePhotoCapture(vm, "empty_true.jpg", bytes = 0)
+
+        vm.onCaptureResult(success = true)
+        withTimeout(5_000) { while (file.exists()) kotlinx.coroutines.delay(10) }
+
+        assertEquals(R.string.exercise_media_error_unreadable, vm.state.value.mediaErrorRes)
+        assertEquals(MediaDraft.None, vm.state.value.mediaDraft)
+    }
+
+    @Test
+    fun capturePhoto_trueResultWithMissingFile_showsUnreadable() = runBlocking {
+        val vm = vmFor(exerciseId = null, prefillName = "Supino")
+        val file = preparePhotoCapture(vm, "gone_true.jpg", bytes = 10)
+        file.delete()
+
+        vm.onCaptureResult(success = true)
+
+        assertEquals(R.string.exercise_media_error_unreadable, vm.state.value.mediaErrorRes)
+    }
+
+    @Test
+    fun capturePhoto_falseResultWithEmptyFile_staysSilent() = runBlocking {
+        val vm = vmFor(exerciseId = null, prefillName = "Supino")
+        val file = preparePhotoCapture(vm, "empty_false.jpg", bytes = 0)
+
+        vm.onCaptureResult(success = false)
+        withTimeout(5_000) { while (file.exists()) kotlinx.coroutines.delay(10) }
+
+        assertNull(vm.state.value.mediaErrorRes)
+        assertEquals(MediaDraft.None, vm.state.value.mediaDraft)
+    }
+
+    @Test
+    fun save_newExercise_mediaFailure_marksExerciseAsAlreadyCreated() = runBlocking {
+        val tinyStore = WorkoutMediaStore(
+            filesDir = filesDir,
+            cacheDir = cacheDir,
+            maxVideoBytes = 10_000L,
+            maxTotalBytes = 100L,
+            hasVideoTrack = { true },
+        )
+        val handle = SavedStateHandle()
+        val vm = vmFor(exerciseId = null, prefillName = "Barra fixa", store = tinyStore, savedStateHandle = handle)
+        assertFalse(vm.state.value.alreadyCreated)
+        vm.onMediaPicked(provider.add("v.mp4", "video/mp4", videoFile(250)))
+        withTimeout(5_000) { vm.state.first { it.mediaDraft is MediaDraft.New } }
+
+        vm.save {}
+        val failed = withTimeout(5_000) { vm.state.first { it.mediaErrorRes != null && !it.saving } }
+        assertTrue(failed.alreadyCreated)
+
+        val recreated = vmFor(
+            exerciseId = null,
+            store = tinyStore,
+            savedStateHandle = SavedStateHandle(handle.keys().associateWith { handle.get<Any?>(it) }),
+        )
+        assertTrue(recreated.state.value.alreadyCreated)
+    }
+
+    @Test
+    fun beginPick_secondTapBeforeTheResult_isRefused() = runBlocking {
+        val vm = vmFor(exerciseId = null, prefillName = "Rosca")
+        assertTrue(vm.beginPick())
+        assertFalse(vm.beginPick())
+
+        vm.onPickCancelled()
+        assertTrue(vm.beginPick())
+
+        val gate = CountDownLatch(1)
+        val (uri, _) = gatedUri("pick.mp4", gate, 100)
+        vm.onMediaPicked(uri)
+        withTimeout(5_000) { vm.state.first { it.copying } }
+        assertFalse(vm.beginPick(), "não abre seletor durante a cópia")
+
+        vm.cancelCopy()
+        gate.countDown()
+        assertTrue(vm.beginPick(), "a escolha anterior já foi entregue")
+    }
+
+    @Test
+    fun pickVideo_diskFull_showsNoSpaceMessage() = runBlocking {
+        val vm = vmFor(exerciseId = null, prefillName = "Rosca")
+        val uri = provider.add("full.mp4", "video/mp4")
+        shadowOf(resolver).registerInputStream(
+            uri,
+            object : InputStream() {
+                override fun read(): Int = throw IOException("No space left on device")
+                override fun read(b: ByteArray, off: Int, len: Int): Int = throw IOException("No space left on device")
+            },
+        )
+
+        vm.onMediaPicked(uri)
+        val failed = withTimeout(5_000) { vm.state.first { !it.copying && it.mediaErrorRes != null } }
+
+        assertEquals(R.string.progress_photos_no_space, failed.mediaErrorRes)
+        assertEquals(MediaDraft.None, failed.mediaDraft)
+    }
+
+    @Test
+    fun pickFile_unreadableType_showsUnreadableMessage() = runBlocking {
+        val vm = vmFor(exerciseId = null, prefillName = "Rosca")
+
+        vm.onMediaPicked(provider.add("x.bin", "application/octet-stream", videoFile(100)))
+        val failed = withTimeout(5_000) { vm.state.first { !it.copying && it.mediaErrorRes != null } }
+
+        assertEquals(R.string.exercise_media_error_unreadable, failed.mediaErrorRes)
+        assertEquals(MediaDraft.None, failed.mediaDraft)
     }
 }

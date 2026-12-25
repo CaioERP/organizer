@@ -113,6 +113,7 @@ data class ExerciseEditorUiState(
     @param:StringRes val nameErrorRes: Int? = null,
     @param:StringRes val typeErrorRes: Int? = null,
     val saving: Boolean = false,
+    val alreadyCreated: Boolean = false,
     val dirty: Boolean = false,
     val notFound: Boolean = false,
 ) {
@@ -152,6 +153,9 @@ class ExerciseEditorViewModel(
     private var persistedMedia: MediaDraft.Saved? = null
     private var inFlight = false
     private var copyJob: Job? = null
+    // Uma cópia cancelada ainda pode voltar tarde (a leitura em curso só checa o cancelamento entre blocos).
+    private var copyGeneration = 0
+    private var pickPending = false
 
     private val _state: MutableStateFlow<ExerciseEditorUiState>
 
@@ -181,6 +185,7 @@ class ExerciseEditorViewModel(
             mediaDraft = restoredMedia,
             linkDialogOpen = restoredLinkOpen,
             linkInputText = restoredLinkInput,
+            alreadyCreated = exerciseId == null && savedStateHandle.contains(KEY_CREATED_ID),
             dirty = false,
         )
         _state = MutableStateFlow(initialState.withComputedDirty())
@@ -365,6 +370,7 @@ class ExerciseEditorViewModel(
         if (kind == ExerciseMediaKind.PHOTO) {
             if (!success || !file.isFile || file.length() == 0L) {
                 viewModelScope.launch(Dispatchers.IO) { file.delete() }
+                if (success) reportUnreadableCapture()
                 return
             }
             launchStaging(cleanupFile = file) {
@@ -375,6 +381,7 @@ class ExerciseEditorViewModel(
             val hasContent = file.isFile && file.length() > 0L
             if (!hasContent) {
                 viewModelScope.launch(Dispatchers.IO) { file.delete() }
+                if (success) reportUnreadableCapture()
                 return
             }
             val resolver = contentResolver ?: run {
@@ -391,7 +398,12 @@ class ExerciseEditorViewModel(
         }
     }
 
+    private fun reportUnreadableCapture() {
+        _state.update { it.copy(mediaErrorRes = R.string.exercise_media_error_unreadable) }
+    }
+
     fun onMediaPicked(uri: Uri) {
+        pickPending = false
         val store = media ?: return
         val resolver = contentResolver ?: return
         launchStaging(cleanupFile = null) {
@@ -399,7 +411,20 @@ class ExerciseEditorViewModel(
         }
     }
 
+    /** Só um seletor por vez: o segundo toque de um toque duplo não abre outro. */
+    fun beginPick(): Boolean {
+        val current = _state.value
+        if (pickPending || current.copying || current.saving) return false
+        pickPending = true
+        return true
+    }
+
+    fun onPickCancelled() {
+        pickPending = false
+    }
+
     fun cancelCopy() {
+        copyGeneration++
         copyJob?.cancel()
         copyJob = null
         _state.update { it.copy(copying = false) }
@@ -453,6 +478,7 @@ class ExerciseEditorViewModel(
     fun discardChanges(onDone: () -> Unit) {
         if (inFlight) return
         inFlight = true
+        copyGeneration++
         copyJob?.cancel()
         copyJob = null
         val stagedToDiscard = (_state.value.mediaDraft as? MediaDraft.New)?.staged
@@ -469,12 +495,18 @@ class ExerciseEditorViewModel(
 
     private fun launchStaging(cleanupFile: File?, stageBlock: suspend () -> StageResult) {
         copyJob?.cancel()
+        val generation = ++copyGeneration
         _state.update { it.copy(copying = true, mediaErrorRes = null) }
         copyJob = viewModelScope.launch {
             try {
                 val result = stageBlock()
                 if (cleanupFile != null) {
                     withContext(NonCancellable + Dispatchers.IO) { cleanupFile.delete() }
+                }
+                if (generation != copyGeneration) {
+                    // Cópia cancelada que terminou tarde: não mexe na tela da cópia seguinte.
+                    if (result is StageResult.Ready) media?.discard(result.media)
+                    return@launch
                 }
                 when (result) {
                     is StageResult.Ready -> replaceDraft(MediaDraft.New(result.media))
@@ -491,7 +523,7 @@ class ExerciseEditorViewModel(
                 if (cleanupFile != null) {
                     withContext(NonCancellable + Dispatchers.IO) { cleanupFile.delete() }
                 }
-                _state.update { it.copy(copying = false) }
+                if (generation == copyGeneration) _state.update { it.copy(copying = false) }
             }
         }
     }
@@ -542,6 +574,7 @@ class ExerciseEditorViewModel(
                 val savedId = if (targetId == null) {
                     repo.create(draft).also { created ->
                         savedStateHandle[KEY_CREATED_ID] = created
+                        _state.update { it.copy(alreadyCreated = true) }
                     }
                 } else {
                     repo.update(targetId, draft)
@@ -599,6 +632,8 @@ class ExerciseEditorViewModel(
 
                 done = true
                 onDone()
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: ExerciseTypeLocked) {
                 _state.update { it.copy(typeErrorRes = R.string.exercise_type_locked_hint, hasHistory = true) }
             } catch (_: MediaQuotaException) {
@@ -614,6 +649,14 @@ class ExerciseEditorViewModel(
                     R.string.progress_photos_no_space
                 } else {
                     R.string.exercise_media_error_unreadable
+                }
+                _state.update { it.copy(mediaErrorRes = errRes) }
+            } catch (e: Exception) {
+                // Banco cheio ou qualquer outra falha do Room: a tela fica aberta, sem derrubar o app.
+                val errRes = if (isNoSpaceError(e)) {
+                    R.string.progress_photos_no_space
+                } else {
+                    R.string.session_save_failed
                 }
                 _state.update { it.copy(mediaErrorRes = errRes) }
             } finally {
@@ -646,6 +689,7 @@ class ExerciseEditorViewModel(
         val id = exerciseId ?: return
         if (inFlight || _state.value.isReady) return
         inFlight = true
+        copyGeneration++
         copyJob?.cancel()
         copyJob = null
         val stagedToDiscard = (_state.value.mediaDraft as? MediaDraft.New)?.staged

@@ -21,6 +21,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.semantics.LiveRegionMode
+import com.personalorganizer.R
+import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -36,7 +40,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
-import androidx.core.content.FileProvider
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -469,35 +472,32 @@ class ExerciseMediaSectionTest {
 
     @Test
     fun doubleTap_backAndDiscard_closeOnce() {
+        val id = runBlocking {
+            container.exercises.create(
+                ExerciseDraft("Supino descarte", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, null),
+            )
+        }
         var closeCount = 0
-        var dirty by mutableStateOf(false)
         composeRule.setContent {
-            OrganizerTheme(ThemeMode.LIGHT) {
-                ExerciseEditorContent(
-                    state = ExerciseEditorUiState(loaded = true, isNew = false, name = "Supino", dirty = dirty),
-                    onClose = { closeCount++ },
-                    onNameChange = {},
-                    onMuscleChange = {},
-                    onTypeChange = {},
-                    onEquipmentChange = {},
-                    onStepLoad = {},
-                    onNoteChange = {},
-                    onStepRest = {},
-                    onSave = {},
-                    onToggleHidden = {},
-                    onDelete = {},
-                )
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    ExerciseEditorScreen(id = id, prefillName = null, container = container, onClose = { closeCount++ })
+                }
             }
         }
+        composeRule.waitForText("Supino descarte")
+        // Uma mudança de verdade: sem ela o Voltar fecha direto e o Descartar nem aparece.
+        composeRule.onNodeWithText("Supino descarte").performTextInput(" 2")
         composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForText("Descartar alterações?")
+
         composeRule.mainClock.autoAdvance = false
-        val back = composeRule.onNodeWithContentDescription("Voltar")
-        back.performClick()
-        back.performClick()
+        val discard = composeRule.onNodeWithText("Descartar")
+        discard.performClick()
+        discard.performClick()
         composeRule.mainClock.advanceTimeBy(100)
-        // Sem dirty, ExerciseEditorContent delega ao VM (discardChanges) ou AppNav (entry.id);
-        // aqui testamos com ExerciseEditorScreen para garantir a trava dupla do VM.
-        assertTrue(closeCount >= 1)
+        assertEquals(1, closeCount)
     }
 
     @Test
@@ -642,4 +642,169 @@ class ExerciseMediaSectionTest {
         assertFalse(layout.didOverflowHeight, "$text cortado na altura")
         assertFalse((0 until layout.lineCount).any(layout::isLineEllipsized), "$text com reticências")
     }
+
+    // --- Rodada de correção 1 ---
+
+    private fun setSection(
+        draft: () -> MediaDraft,
+        copying: Boolean = false,
+        saving: () -> Boolean = { false },
+        errorRes: Int? = null,
+        onRemove: () -> Unit = {},
+    ) {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ExerciseMediaSection(
+                    mediaDraft = draft(),
+                    copying = copying,
+                    saving = saving(),
+                    usedBytes = 0L,
+                    mediaErrorRes = errorRes,
+                    resolveSavedFile = { File(tempFolder.root, it) },
+                    onRecordOrPhoto = {},
+                    onPickFromDevice = {},
+                    onUseLink = {},
+                    onChangeMedia = {},
+                    onRemoveMedia = onRemove,
+                    onCancelCopy = {},
+                )
+            }
+        }
+    }
+
+    @Test
+    fun saving_disablesChangeAndRemove() {
+        var saving by mutableStateOf(false)
+        var removed = 0
+        setSection(
+            draft = { MediaDraft.Link("https://exemplo.test/a") },
+            saving = { saving },
+            onRemove = { removed++ },
+        )
+        composeRule.onNodeWithText("Trocar").assertIsEnabled()
+        composeRule.onNodeWithText("Remover").assertIsEnabled()
+
+        saving = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Trocar").assertIsNotEnabled()
+        composeRule.onNodeWithText("Remover").assertIsNotEnabled().performClick()
+        assertEquals(0, removed)
+    }
+
+    private fun assertMissingKeepsChooseAnother(kind: ExerciseMediaKind, firstName: String, secondName: String) {
+        var draft by mutableStateOf<MediaDraft>(MediaDraft.Saved(kind, firstName))
+        setSection(draft = { draft })
+        composeRule.waitUntilAtLeastOneExists(hasText("Escolher outro"), 5_000)
+
+        draft = MediaDraft.Saved(kind, secondName)
+        composeRule.waitForIdle()
+        // A nova mídia também falta: o rótulo precisa continuar "Escolher outro".
+        composeRule.waitUntilAtLeastOneExists(hasText("Escolher outro"), 5_000)
+        composeRule.onNodeWithText("Trocar").assertDoesNotExist()
+    }
+
+    @Test
+    fun missingVideo_replacedByAnotherMissing_keepsChooseAnother() =
+        assertMissingKeepsChooseAnother(ExerciseMediaKind.VIDEO, "a.mp4", "b.mp4")
+
+    @Test
+    fun missingPhoto_replacedByAnotherMissing_keepsChooseAnother() =
+        assertMissingKeepsChooseAnother(ExerciseMediaKind.PHOTO, "a.jpg", "b.jpg")
+
+    @Test
+    fun actions_nameTheMediaForTalkBack() {
+        var draft by mutableStateOf<MediaDraft>(MediaDraft.Link("https://exemplo.test/a"))
+        setSection(draft = { draft })
+        composeRule.onNode(hasContentDescriptionExactly("Trocar link do exercício") and hasClickAction()).assertExists()
+        composeRule.onNode(hasContentDescriptionExactly("Remover link do exercício") and hasClickAction()).assertExists()
+
+        draft = MediaDraft.Saved(ExerciseMediaKind.VIDEO, "ausente.mp4")
+        composeRule.waitUntilAtLeastOneExists(hasText("Escolher outro"), 5_000)
+        composeRule.onNode(hasContentDescriptionExactly("Escolher outro vídeo do exercício") and hasClickAction()).assertExists()
+        composeRule.onNode(hasContentDescriptionExactly("Remover vídeo do exercício") and hasClickAction()).assertExists()
+
+        draft = MediaDraft.Saved(ExerciseMediaKind.PHOTO, "ausente.jpg")
+        composeRule.waitUntilAtLeastOneExists(hasContentDescriptionExactly("Remover foto do exercício"), 5_000)
+    }
+
+    @Test
+    fun copying_isAnnouncedAndLabelled() {
+        setSection(draft = { MediaDraft.None }, copying = true)
+
+        composeRule.onNodeWithText("Copiando mídia…")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        composeRule.onNode(hasContentDescriptionExactly("Copiando mídia…") and SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+            .assertExists()
+        composeRule.onNode(hasContentDescriptionExactly("Cancelar a cópia da mídia") and hasClickAction()).assertExists()
+    }
+
+    @Test
+    fun mediaErrors_areShownInTheSection() {
+        setSection(draft = { MediaDraft.None }, errorRes = R.string.progress_photos_no_space)
+        composeRule.onNodeWithText("O celular está sem espaço").assertIsDisplayed()
+    }
+
+    @Test
+    fun unreadableError_isShownInTheSection() {
+        setSection(draft = { MediaDraft.None }, errorRes = R.string.exercise_media_error_unreadable)
+        composeRule.onNodeWithText("Não foi possível abrir este arquivo").assertIsDisplayed()
+    }
+
+    private fun editorContent(state: ExerciseEditorUiState) {
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ExerciseEditorContent(
+                    state = state,
+                    onClose = {},
+                    onNameChange = {},
+                    onMuscleChange = {},
+                    onTypeChange = {},
+                    onEquipmentChange = {},
+                    onStepLoad = {},
+                    onNoteChange = {},
+                    onStepRest = {},
+                    onSave = {},
+                    onToggleHidden = {},
+                    onDelete = {},
+                )
+            }
+        }
+    }
+
+    @Test
+    fun mediaSection_comesRightAfterTheNote_beforeDefaultRest() {
+        editorContent(ExerciseEditorUiState(loaded = true, isNew = true, name = "Supino"))
+
+        // Fora da janela o nó ainda não tem posição: rola até o descanso e mede depois.
+        composeRule.onNodeWithText("Descanso padrão").performScrollTo()
+        val rest = composeRule.onNodeWithText("Descanso padrão").getBoundsInRoot()
+        val note = composeRule.onNodeWithText("Anotação").getBoundsInRoot()
+        val media = composeRule.onNodeWithText("Vídeo, foto ou link").getBoundsInRoot()
+        assertTrue(note.top < media.top, "a seção deve vir depois da anotação")
+        assertTrue(media.top < rest.top, "a seção deve vir antes do descanso padrão")
+    }
+
+    @Test
+    fun discardDialog_forAnExerciseThatAlreadyExists_doesNotSayNothingWasSaved() {
+        editorContent(ExerciseEditorUiState(loaded = true, isNew = true, name = "Supino", dirty = true, alreadyCreated = true))
+
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForText("Descartar alterações?")
+        composeRule.onNodeWithText("O exercício já foi criado, mas o que você mudou depois não foi salvo.").assertIsDisplayed()
+        composeRule.onNodeWithText("O que você mudou não foi salvo.").assertDoesNotExist()
+    }
+
+    @Test
+    fun discardDialog_forANewExercise_keepsTheUsualText() {
+        editorContent(ExerciseEditorUiState(loaded = true, isNew = true, name = "Supino", dirty = true))
+
+        composeRule.onNodeWithContentDescription("Voltar").performClick()
+        composeRule.waitForText("Descartar alterações?")
+        composeRule.onNodeWithText("O que você mudou não foi salvo.").assertIsDisplayed()
+    }
+
+    private fun hasContentDescriptionExactly(value: String) =
+        SemanticsMatcher("ContentDescription == $value") { node ->
+            node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }.contains(value)
+        }
 }

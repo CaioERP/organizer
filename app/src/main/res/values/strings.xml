@@ -685,6 +685,15 @@
     <string name="exercise_row_media_video">com vídeo</string>
     <string name="exercise_row_media_photo">com foto</string>
     <string name="exercise_row_media_link">com link</string>
+    <!-- Plano 19, Task 4, correção 1: acessibilidade e saída com o exercício já criado -->
+    <string name="exercise_discard_body_created">O exercício já foi criado, mas o que você mudou depois não foi salvo.</string>
+    <string name="exercise_media_kind_video">vídeo</string>
+    <string name="exercise_media_kind_photo">foto</string>
+    <string name="exercise_media_kind_link">link</string>
+    <string name="exercise_media_change_cd">Trocar %1$s do exercício</string>
+    <string name="exercise_media_choose_another_cd">Escolher outro %1$s do exercício</string>
+    <string name="exercise_media_remove_cd">Remover %1$s do exercício</string>
+    <string name="exercise_media_cancel_copy_cd">Cancelar a cópia da mídia</string>
 
     <!-- Plano 16: montagem de treino e modelos -->
     <string name="workout_new_title">Novo treino</string>

@@ -112,7 +112,7 @@ fun ExerciseEditorScreen(
     val pickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
-        if (uri != null) vm.onMediaPicked(uri)
+        if (uri != null) vm.onMediaPicked(uri) else vm.onPickCancelled()
     }
     val photoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
@@ -130,7 +130,7 @@ fun ExerciseEditorScreen(
     }
 
     val launchDevicePicker = {
-        if (!state.copying && !state.saving) {
+        if (vm.beginPick()) {
             pickerLauncher.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
             )
@@ -387,6 +387,21 @@ fun ExerciseEditorContent(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
+                ExerciseMediaSection(
+                    mediaDraft = state.mediaDraft,
+                    copying = state.copying,
+                    saving = state.saving,
+                    usedBytes = state.usedBytes,
+                    mediaErrorRes = state.mediaErrorRes,
+                    resolveSavedFile = resolveSavedFile,
+                    onRecordOrPhoto = onRecordOrPhoto,
+                    onPickFromDevice = onPickFromDevice,
+                    onUseLink = onUseLink,
+                    onChangeMedia = onChangeMedia,
+                    onRemoveMedia = onRemoveMedia,
+                    onCancelCopy = onCancelCopy,
+                )
+
                 NumberStepper(
                     label = stringResource(R.string.exercise_rest_label),
                     valueText = if (state.defaultRestSeconds == 0) {
@@ -398,20 +413,6 @@ fun ExerciseEditorContent(
                     onIncrease = { onStepRest(REST_STEP_SECONDS) },
                     canDecrease = state.defaultRestSeconds > MIN_REST_SECONDS,
                     canIncrease = state.defaultRestSeconds < MAX_REST_SECONDS,
-                )
-
-                ExerciseMediaSection(
-                    mediaDraft = state.mediaDraft,
-                    copying = state.copying,
-                    usedBytes = state.usedBytes,
-                    mediaErrorRes = state.mediaErrorRes,
-                    resolveSavedFile = resolveSavedFile,
-                    onRecordOrPhoto = onRecordOrPhoto,
-                    onPickFromDevice = onPickFromDevice,
-                    onUseLink = onUseLink,
-                    onChangeMedia = onChangeMedia,
-                    onRemoveMedia = onRemoveMedia,
-                    onCancelCopy = onCancelCopy,
                 )
 
                 if (!state.isNew) {
@@ -482,7 +483,13 @@ fun ExerciseEditorContent(
         AlertDialog(
             onDismissRequest = { showDiscardConfirm = false },
             title = { Text(stringResource(R.string.exercise_discard_title)) },
-            text = { Text(stringResource(R.string.exercise_discard_body)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (state.alreadyCreated) R.string.exercise_discard_body_created else R.string.exercise_discard_body,
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     showDiscardConfirm = false
