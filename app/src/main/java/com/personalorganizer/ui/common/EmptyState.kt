@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.organizerColors
@@ -26,12 +27,13 @@ fun EmptyState(
     icon: ImageVector,
     message: String,
     modifier: Modifier = Modifier,
+    verticalPadding: Dp = Space.xxl,
     action: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = Space.xxl, horizontal = Space.l),
+            .padding(vertical = verticalPadding, horizontal = Space.l),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Space.m),
     ) {

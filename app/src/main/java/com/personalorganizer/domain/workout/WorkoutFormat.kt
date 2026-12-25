@@ -6,8 +6,11 @@ fun defaultLoadStepGrams(equipment: Equipment?): Int =
     if (equipment == Equipment.DUMBBELL) DUMBBELL_LOAD_STEP_GRAMS else DEFAULT_LOAD_STEP_GRAMS
 
 /** 2500 → "2,5 kg". */
-fun formatKg(grams: Int): String {
-    val kg = BigDecimal.valueOf(grams.toLong(), 3).stripTrailingZeros().toPlainString()
+fun formatKg(grams: Int): String = formatKg(grams.toLong())
+
+/** 2500 → "2,5 kg". */
+fun formatKg(grams: Long): String {
+    val kg = BigDecimal.valueOf(grams, 3).stripTrailingZeros().toPlainString()
     return "${kg.replace('.', ',')} kg"
 }
 

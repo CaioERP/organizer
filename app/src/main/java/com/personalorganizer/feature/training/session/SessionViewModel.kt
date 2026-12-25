@@ -55,7 +55,7 @@ internal const val CARDIO_MINUTES_LENGTH = 4
 internal const val CARDIO_SECONDS_LENGTH = 2
 internal const val DISTANCE_LENGTH = 7
 
-private enum class WriteKind { VALUES, CONFIRMATION, TIMED, STOPWATCH, REMOVAL, ADDITION, SUGGESTION, NOTE, EXERCISE_REMOVAL }
+private enum class WriteKind { VALUES, CONFIRMATION, TIMED, STOPWATCH, REMOVAL, ADDITION, SUGGESTION, NOTE, EXERCISE_REMOVAL, FINISH, DISCARD, STALE }
 
 private enum class FlushScope { NONE, SAME_EXERCISE, ALL }
 
@@ -111,6 +111,11 @@ data class SessionUiState(
     val confirmed: Boolean = false,
     val record: RecordNotice? = null,
     val hasPendingRemoval: Boolean = false,
+    val finishPrompt: FinishPrompt? = null,
+    val finishing: Boolean = false,
+    val finishSummary: Pair<Long, Int>? = null,
+    val discarded: Boolean = false,
+    val staleDismissed: Boolean = false,
 ) {
     /** A série aberta: a escolhida, a em contagem/cronômetro, ou a próxima pendente. Null com tudo confirmado. */
     val openSetId: Long?
@@ -222,7 +227,7 @@ class SessionViewModel(
             loaded = true,
             session = session ?: it.session,
             chosenSetId = advancedChosen,
-            closed = it.closed || session == null || session.endedAt != null,
+            closed = it.closed || (it.finishSummary == null && !it.discarded && (session == null || session.endedAt != null)),
         )
         if (
             previous != null &&
@@ -515,6 +520,135 @@ class SessionViewModel(
         }
     }
 
+    fun requestFinish() {
+        val currentUi = mutableState.value
+        if (currentUi.finishing || currentUi.finishSummary != null || currentUi.discarded) return
+        mutableState.update { it.copy(finishing = true) }
+        flushAndRun {
+            val current = reload()
+            if (current == null || current.endedAt != null) {
+                mutableState.update { it.copy(finishing = false, closed = true) }
+                return@flushAndRun
+            }
+            val sets = current.exercises.flatMap { it.sets }
+            val confirmedCount = sets.count { it.confirmedAt != null }
+            val pendingCount = sets.size - confirmedCount
+            when {
+                confirmedCount == 0 -> mutableState.update {
+                    it.copy(finishing = false, finishPrompt = FinishPrompt.Discard(nothingConfirmed = true))
+                }
+                pendingCount > 0 -> mutableState.update {
+                    it.copy(finishing = false, finishPrompt = FinishPrompt.PendingSets(pendingCount))
+                }
+                else -> {
+                    attempt(WriteKey(sessionId, WriteKind.FINISH)) {
+                        if (runner.finish(sessionId)) {
+                            mutableState.update { it.copy(finishSummary = sessionId to 0) }
+                        }
+                    }
+                    mutableState.update { it.copy(finishing = false) }
+                }
+            }
+        }
+    }
+
+    fun finishWithoutPending() {
+        if (mutableState.value.finishing) return
+        mutableState.update { it.copy(finishing = true, finishPrompt = null) }
+        flushAndRun {
+            attempt(WriteKey(sessionId, WriteKind.FINISH)) {
+                if (runner.finish(sessionId)) {
+                    mutableState.update { it.copy(finishSummary = sessionId to 0) }
+                } else {
+                    mutableState.update { it.copy(finishPrompt = FinishPrompt.Discard(nothingConfirmed = true)) }
+                }
+            }
+            mutableState.update { it.copy(finishing = false) }
+        }
+    }
+
+    fun confirmAllAndFinish() {
+        if (mutableState.value.finishing) return
+        mutableState.update { it.copy(finishing = true, finishPrompt = null) }
+        flushAndRun {
+            var skippedSoFar: Int? = null
+            attempt(WriteKey(sessionId, WriteKind.FINISH)) {
+                val skipped = skippedSoFar ?: runner.confirmAll(sessionId).also { skippedSoFar = it }
+                if (runner.finish(sessionId)) {
+                    mutableState.update { it.copy(finishSummary = sessionId to skipped) }
+                } else {
+                    mutableState.update { it.copy(finishPrompt = FinishPrompt.Discard(nothingConfirmed = true)) }
+                }
+            }
+            mutableState.update { it.copy(finishing = false) }
+        }
+    }
+
+    fun requestDiscard() {
+        val current = state.value.session
+        val nothingConfirmed = current?.exercises?.flatMap { it.sets }?.none { it.confirmedAt != null } ?: true
+        mutableState.update { it.copy(finishPrompt = FinishPrompt.Discard(nothingConfirmed)) }
+    }
+
+    fun discardSession() {
+        if (mutableState.value.finishing) return
+        mutableState.update { it.copy(finishing = true, finishPrompt = null) }
+        flushAndRun {
+            attempt(WriteKey(sessionId, WriteKind.DISCARD)) {
+                runner.discard(sessionId)
+                mutableState.update { it.copy(discarded = true) }
+            }
+            mutableState.update { it.copy(finishing = false) }
+        }
+    }
+
+    fun dismissFinishPrompt() = mutableState.update { it.copy(finishPrompt = null) }
+
+    fun finishStale(endedAt: Long) {
+        if (mutableState.value.finishing) return
+        mutableState.update { it.copy(finishing = true) }
+        flushAndRun {
+            attempt(WriteKey(sessionId, WriteKind.FINISH)) {
+                if (runner.finish(sessionId, endedAt = endedAt)) {
+                    mutableState.update { it.copy(finishSummary = sessionId to 0) }
+                }
+            }
+            mutableState.update { it.copy(finishing = false) }
+        }
+    }
+
+    fun continueStale() {
+        if (mutableState.value.finishing) return
+        mutableState.update { it.copy(finishing = true) }
+        flushAndRun {
+            attempt(WriteKey(sessionId, WriteKind.STALE)) {
+                runner.touch(sessionId)
+                reload()
+                mutableState.update { it.copy(staleDismissed = false) }
+            }
+            mutableState.update { it.copy(finishing = false) }
+        }
+    }
+
+    fun dismissStaleForVisit() = mutableState.update { it.copy(staleDismissed = true) }
+
+    fun clearStaleDismissal() = mutableState.update { it.copy(staleDismissed = false) }
+
+    private fun flushAndRun(action: suspend () -> Unit) {
+        val hidden = pendingRemovals.hidden.value
+        mutableState.value.drafts.keys.filterNot { setKey(it) in hidden }.forEach(::commit)
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            pendingRemovals.flush()
+            writes.withLock {
+                if (failed.isNotEmpty() || mutableState.value.error != null || mutableState.value.saveFailed) {
+                    mutableState.update { it.copy(finishing = false) }
+                    return@withLock
+                }
+                action()
+            }
+        }
+    }
+
     fun focusHandled() = mutableState.update { it.copy(focus = null) }
 
     fun confirmHandled() = mutableState.update { it.copy(confirmed = false) }
@@ -707,7 +841,7 @@ class SessionViewModel(
             WriteKind.REMOVAL -> failed.keys.removeAll {
                 it.target == key.target && it.kind in SET_KINDS && it.kind != WriteKind.REMOVAL
             }
-            WriteKind.ADDITION, WriteKind.SUGGESTION, WriteKind.NOTE -> Unit
+            WriteKind.ADDITION, WriteKind.SUGGESTION, WriteKind.NOTE, WriteKind.FINISH, WriteKind.DISCARD, WriteKind.STALE -> Unit
             WriteKind.EXERCISE_REMOVAL -> failed.keys.removeAll {
                 (it.target == key.target && it.kind in EXERCISE_KINDS) ||
                     (it.target in relatedSetIds && it.kind in SET_KINDS)

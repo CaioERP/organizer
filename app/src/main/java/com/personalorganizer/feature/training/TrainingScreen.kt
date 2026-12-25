@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -55,6 +56,9 @@ import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.domain.workout.WorkoutSummary
 import com.personalorganizer.feature.training.builder.WorkoutNameDialog
+import com.personalorganizer.feature.training.session.AlreadyRunningDialog
+import com.personalorganizer.feature.training.session.StaleWorkoutDialog
+import java.time.ZoneId
 import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.common.ListItemRow
 import com.personalorganizer.ui.common.OrganizerIconButton
@@ -74,6 +78,8 @@ fun TrainingScreen(
     onOpenTemplates: () -> Unit,
     onOpenExercises: () -> Unit,
     onOpenBody: () -> Unit = {},
+    onOpenSession: (Long) -> Unit = {},
+    onOpenSummary: (Long) -> Unit = {},
 ) {
     val copySuffix = stringResource(R.string.workout_copy_suffix)
     val vm: TrainingViewModel = viewModel(
@@ -83,6 +89,8 @@ fun TrainingScreen(
                 TrainingViewModel(
                     workouts = container.workouts,
                     logicalDay = container.logicalDay,
+                    sessions = container.sessions,
+                    runner = container.workoutRunner,
                     appScope = container.appScope,
                 ) as T
         },
@@ -92,6 +100,9 @@ fun TrainingScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val undoAnnouncer = rememberUndoAnnouncer(snackbarHostState)
 
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        vm.refreshNow()
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         vm.flushPending()
     }
@@ -102,6 +113,8 @@ fun TrainingScreen(
     TrainingContent(
         state = state,
         snackbarHostState = snackbarHostState,
+        nowMillis = container.logicalDay::nowMillis,
+        zone = container.zone(),
         onOpenWorkout = onOpenWorkout,
         onOpenTemplates = onOpenTemplates,
         onOpenExercises = onOpenExercises,
@@ -114,6 +127,29 @@ fun TrainingScreen(
             vm.deleteWorkout(id, undoWindow())
             undoAnnouncer.announce(R.string.training_deleted_message) { vm.undoDelete() }
         },
+        onStartWorkout = { summary ->
+            vm.startWorkout(
+                workoutId = summary.id,
+                exerciseCount = summary.exerciseCount,
+                onOpenBuilder = onOpenWorkout,
+                onOpenSession = onOpenSession,
+            )
+        },
+        onStartAdHoc = {
+            vm.startWorkout(
+                workoutId = null,
+                exerciseCount = null,
+                onOpenBuilder = onOpenWorkout,
+                onOpenSession = onOpenSession,
+            )
+        },
+        onContinueActive = onOpenSession,
+        onDismissAlreadyRunning = vm::dismissAlreadyRunning,
+        onFinishStale = { id, endedAt -> vm.finishStale(id, endedAt, onOpenSummary) },
+        onContinueStale = vm::continueStale,
+        onDiscardStale = vm::discardStale,
+        onRetryStale = vm::retryStale,
+        onDismissStale = vm::dismissStaleForVisit,
     )
 }
 
@@ -121,6 +157,8 @@ fun TrainingScreen(
 fun TrainingContent(
     state: TrainingUiState,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    nowMillis: () -> Long = System::currentTimeMillis,
+    zone: ZoneId = ZoneId.systemDefault(),
     onOpenWorkout: (Long) -> Unit,
     onOpenTemplates: () -> Unit,
     onOpenExercises: () -> Unit,
@@ -130,6 +168,15 @@ fun TrainingContent(
     onMoveWorkout: (Long, Int) -> Unit,
     onDeleteWorkout: (Long) -> Unit,
     onOpenBody: () -> Unit = {},
+    onStartWorkout: (WorkoutSummary) -> Unit = {},
+    onStartAdHoc: () -> Unit = {},
+    onContinueActive: (Long) -> Unit = {},
+    onDismissAlreadyRunning: () -> Unit = {},
+    onFinishStale: (Long, Long) -> Unit = { _, _ -> },
+    onContinueStale: (Long) -> Unit = {},
+    onDiscardStale: (Long) -> Unit = {},
+    onRetryStale: () -> Unit = {},
+    onDismissStale: () -> Unit = {},
 ) {
     val resources = LocalResources.current
     val colors = MaterialTheme.organizerColors
@@ -165,11 +212,23 @@ fun TrainingContent(
             }
 
             if (state.loaded) {
+                state.activeWorkout?.let { active ->
+                    item(key = "active_workout") {
+                        ActiveWorkoutCard(
+                            workout = active,
+                            nowMillis = nowMillis,
+                            filledButton = true,
+                            onContinue = { onContinueActive(active.id) },
+                        )
+                    }
+                }
                 if (state.workouts.isEmpty()) {
                     item(key = "empty") {
+                        val stackButtons = LocalDensity.current.fontScale >= 1.3f
                         EmptyState(
                             icon = OrganizerIcons.Dumbbell,
                             message = stringResource(R.string.training_empty_message),
+                            verticalPadding = Space.l,
                             action = {
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
@@ -184,13 +243,34 @@ fun TrainingContent(
                                     ) {
                                         Text(stringResource(R.string.training_use_template))
                                     }
-                                    OrganizerOutlinedButton(
-                                        onClick = { showCreateDialog = true },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 56.dp),
-                                    ) {
-                                        Text(stringResource(R.string.training_build_from_scratch))
+                                    val buildBtn = @Composable { mod: Modifier ->
+                                        OrganizerOutlinedButton(
+                                            onClick = { showCreateDialog = true },
+                                            modifier = mod.heightIn(min = 56.dp),
+                                        ) {
+                                            Text(stringResource(R.string.training_build_from_scratch))
+                                        }
+                                    }
+                                    val adHocBtn = @Composable { mod: Modifier ->
+                                        OrganizerOutlinedButton(
+                                            onClick = onStartAdHoc,
+                                            enabled = !state.starting,
+                                            modifier = mod.heightIn(min = 56.dp),
+                                        ) {
+                                            Text(stringResource(R.string.training_ad_hoc))
+                                        }
+                                    }
+                                    if (stackButtons) {
+                                        buildBtn(Modifier.fillMaxWidth())
+                                        adHocBtn(Modifier.fillMaxWidth())
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(Space.s),
+                                        ) {
+                                            buildBtn(Modifier.weight(1f))
+                                            adHocBtn(Modifier.weight(1f))
+                                        }
                                     }
                                 }
                             },
@@ -198,11 +278,16 @@ fun TrainingContent(
                     }
                 } else {
                     itemsIndexed(state.workouts, key = { _, w -> w.id }) { index, summary ->
+                        val nonSuggested = state.workouts.filterNot { it.suggested }
+                        val nonSuggestedIndex = nonSuggested.indexOfFirst { it.id == summary.id }
                         WorkoutCard(
                             summary = summary,
                             metadata = workoutMetadata(resources, summary, state.today),
-                            canMoveUp = index > 0,
-                            canMoveDown = index < state.workouts.lastIndex,
+                            canMoveUp = !summary.suggested && nonSuggestedIndex > 0,
+                            canMoveDown = !summary.suggested && nonSuggestedIndex in 0 until nonSuggested.lastIndex,
+                            hasActiveWorkout = state.activeWorkout != null,
+                            starting = state.starting,
+                            onStart = { onStartWorkout(summary) },
                             onOpen = { onOpenWorkout(summary.id) },
                             onRename = { renamingId = summary.id },
                             onDuplicate = { onDuplicateWorkout(summary.id) },
@@ -219,6 +304,15 @@ fun TrainingContent(
                                 .padding(top = Space.xs),
                             verticalArrangement = Arrangement.spacedBy(Space.s),
                         ) {
+                            OrganizerOutlinedButton(
+                                onClick = onStartAdHoc,
+                                enabled = !state.starting,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp),
+                            ) {
+                                Text(stringResource(R.string.training_ad_hoc))
+                            }
                             OrganizerOutlinedButton(
                                 onClick = { showCreateDialog = true },
                                 modifier = Modifier
@@ -294,6 +388,34 @@ fun TrainingContent(
             },
         )
     }
+
+    val runningId = state.alreadyRunningId
+    if (runningId != null) {
+        AlreadyRunningDialog(
+            onContinueCurrent = {
+                onDismissAlreadyRunning()
+                onContinueActive(runningId)
+            },
+            onDismiss = onDismissAlreadyRunning,
+        )
+    }
+
+    val stale = state.staleSession
+    if (stale != null) {
+        StaleWorkoutDialog(
+            info = stale,
+            zone = zone,
+            busy = state.staleBusy,
+            saveFailed = state.staleSaveFailed,
+            onFinishAtLastSet = {
+                stale.lastConfirmedAt?.let { endedAt -> onFinishStale(stale.id, endedAt) }
+            },
+            onContinue = { onContinueStale(stale.id) },
+            onDiscard = { onDiscardStale(stale.id) },
+            onRetry = onRetryStale,
+            onDismiss = onDismissStale,
+        )
+    }
 }
 
 @Composable
@@ -302,6 +424,9 @@ private fun WorkoutCard(
     metadata: String,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
+    hasActiveWorkout: Boolean,
+    starting: Boolean,
+    onStart: () -> Unit,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
@@ -317,6 +442,7 @@ private fun WorkoutCard(
     } else {
         "${summary.name}, $metadata"
     }
+    val startCd = stringResource(R.string.training_start_cd, summary.name)
 
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -324,100 +450,136 @@ private fun WorkoutCard(
         border = BorderStroke(1.dp, colors.line),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onOpen)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = cardDescription
-                    }
-                    .padding(start = Space.l, top = Space.l, bottom = Space.l, end = Space.s),
-                verticalArrangement = Arrangement.spacedBy(Space.xs),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (summary.suggested && !largeFont) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Space.s),
-                    ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onOpen)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = cardDescription
+                        }
+                        .padding(start = Space.l, top = Space.l, bottom = Space.m, end = Space.s),
+                    verticalArrangement = Arrangement.spacedBy(Space.xs),
+                ) {
+                    if (summary.suggested && !largeFont) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Space.s),
+                        ) {
+                            Text(
+                                text = summary.name,
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                color = colors.ink,
+                                modifier = Modifier.weight(1f),
+                            )
+                            SuggestedBadge()
+                        }
+                    } else {
                         Text(
                             text = summary.name,
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = colors.ink,
-                            modifier = Modifier.weight(1f),
                         )
-                        SuggestedBadge()
+                        if (summary.suggested) {
+                            SuggestedBadge()
+                        }
                     }
-                } else {
                     Text(
-                        text = summary.name,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = colors.ink,
+                        text = metadata,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.soft,
                     )
-                    if (summary.suggested) {
-                        SuggestedBadge()
+                }
+
+                Box(modifier = Modifier.padding(end = Space.xs)) {
+                    OrganizerIconButton(
+                        icon = OrganizerIcons.More,
+                        contentDescription = stringResource(R.string.workout_item_menu_cd, summary.name),
+                        onClick = { menuExpanded = true },
+                    )
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.training_menu_rename)) },
+                            onClick = {
+                                menuExpanded = false
+                                onRename()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.training_menu_duplicate)) },
+                            onClick = {
+                                menuExpanded = false
+                                onDuplicate()
+                            },
+                        )
+                        if (canMoveUp) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.workout_move_up)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onMoveUp()
+                                },
+                            )
+                        }
+                        if (canMoveDown) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.workout_move_down)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onMoveDown()
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.training_menu_delete), color = colors.alert) },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            },
+                        )
                     }
                 }
-                Text(
-                    text = metadata,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.soft,
-                )
             }
-
-            Box(modifier = Modifier.padding(end = Space.xs)) {
-                OrganizerIconButton(
-                    icon = OrganizerIcons.More,
-                    contentDescription = stringResource(R.string.workout_item_menu_cd, summary.name),
-                    onClick = { menuExpanded = true },
-                )
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.training_menu_rename)) },
-                        onClick = {
-                            menuExpanded = false
-                            onRename()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.training_menu_duplicate)) },
-                        onClick = {
-                            menuExpanded = false
-                            onDuplicate()
-                        },
-                    )
-                    if (canMoveUp) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.workout_move_up)) },
-                            onClick = {
-                                menuExpanded = false
-                                onMoveUp()
-                            },
-                        )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = Space.l, end = Space.l, bottom = Space.l),
+            ) {
+                if (summary.suggested && !hasActiveWorkout) {
+                    Button(
+                        onClick = onStart,
+                        enabled = !starting,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.action,
+                            contentColor = colors.onAction,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .semantics { contentDescription = startCd },
+                    ) {
+                        Text(stringResource(R.string.training_start))
                     }
-                    if (canMoveDown) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.workout_move_down)) },
-                            onClick = {
-                                menuExpanded = false
-                                onMoveDown()
-                            },
-                        )
+                } else {
+                    OrganizerOutlinedButton(
+                        onClick = onStart,
+                        enabled = !starting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .semantics { contentDescription = startCd },
+                    ) {
+                        Text(stringResource(R.string.training_start))
                     }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.training_menu_delete), color = colors.alert) },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete()
-                        },
-                    )
                 }
             }
         }

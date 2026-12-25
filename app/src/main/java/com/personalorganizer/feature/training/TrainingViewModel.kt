@@ -2,19 +2,34 @@ package com.personalorganizer.feature.training
 
 import com.personalorganizer.R
 import android.content.res.Resources
+import com.personalorganizer.core.workout.WorkoutRunner
+import com.personalorganizer.domain.workout.StartResult
+import com.personalorganizer.domain.workout.WorkoutSession
+import com.personalorganizer.domain.workout.isStale
 import com.personalorganizer.domain.workout.suggestedWorkoutId
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.data.repo.SessionRepository
 import com.personalorganizer.data.repo.WorkoutRepository
 import com.personalorganizer.domain.workout.WorkoutSummary
+import com.personalorganizer.feature.training.session.StaleWorkoutInfo
+import com.personalorganizer.feature.training.session.toStaleWorkoutInfo
 import com.personalorganizer.ui.common.PendingActionQueue
 import com.personalorganizer.ui.common.UNDO_WINDOW_MS
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -46,34 +61,178 @@ data class TrainingUiState(
     val loaded: Boolean = false,
     val today: LocalDate = LocalDate.now(),
     val workouts: List<WorkoutSummary> = emptyList(),
+    val activeWorkout: ActiveWorkoutSummary? = null,
+    val staleSession: StaleWorkoutInfo? = null,
+    val alreadyRunningId: Long? = null,
+    val starting: Boolean = false,
+    val staleBusy: Boolean = false,
+    val staleSaveFailed: Boolean = false,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class TrainingViewModel(
     private val workouts: WorkoutRepository,
     private val logicalDay: LogicalDay,
+    private val sessions: SessionRepository? = null,
+    private val runner: WorkoutRunner? = null,
     appScope: CoroutineScope? = null,
 ) : ViewModel() {
     private val queueScope = appScope ?: viewModelScope
     private val pendingQueue = PendingActionQueue(queueScope)
     private var creating = false
+    private val starting = MutableStateFlow(false)
+    private val alreadyRunningId = MutableStateFlow<Long?>(null)
+    private val refreshTick = MutableStateFlow(0)
+    private val staleDismissedAt = MutableStateFlow<Long?>(null)
+    private val staleBusy = MutableStateFlow(false)
+    private val staleSaveFailed = MutableStateFlow(false)
+    private var lastStaleAction: (suspend () -> Unit)? = null
+
+    private val activeSessionFlow: Flow<WorkoutSession?> = sessions?.observeActiveId()
+        ?.flatMapLatest { id ->
+            if (id == null) flowOf(null) else sessions.observeSession(id)
+        }
+        ?.map { it?.takeIf { s -> s.endedAt == null } }
+        ?: flowOf(null)
+
+    private val uiFlagsFlow = combine(
+        alreadyRunningId,
+        starting,
+        staleDismissedAt,
+        staleBusy,
+        staleSaveFailed,
+    ) { runningId, isStarting, dismissedAt, isStaleBusy, isStaleFailed ->
+        UiFlags(runningId, isStarting, dismissedAt, isStaleBusy, isStaleFailed)
+    }
+
+    private data class UiFlags(
+        val alreadyRunningId: Long?,
+        val starting: Boolean,
+        val staleDismissedAt: Long?,
+        val staleBusy: Boolean,
+        val staleSaveFailed: Boolean,
+    )
 
     val state: StateFlow<TrainingUiState> = combine(
         workouts.observeSummaries(),
         pendingQueue.hidden,
-    ) { list, hidden ->
+        activeSessionFlow,
+        refreshTick,
+        uiFlagsFlow,
+    ) { list, hidden, activeSession, _, flags ->
         val visible = list.filterNot { workoutKey(it.id) in hidden }
         // O selo é recalculado sobre o que está na tela: o treino com exclusão pendente não o segura.
         val suggested = suggestedWorkoutId(visible)
+        val marked = visible.map { it.copy(suggested = it.id == suggested) }
+        val ordered = if (suggested == null) {
+            marked
+        } else {
+            val top = marked.firstOrNull { it.id == suggested }
+            val rest = marked.filterNot { it.id == suggested }
+            if (top != null) listOf(top) + rest else marked
+        }
+        val stale = activeSession
+            ?.takeIf { flags.staleDismissedAt != it.lastActivityAt && isStale(it, logicalDay.nowMillis()) }
+            ?.toStaleWorkoutInfo()
         TrainingUiState(
             loaded = true,
             today = logicalDay.today(),
-            workouts = visible.map { it.copy(suggested = it.id == suggested) },
+            workouts = ordered,
+            activeWorkout = activeSession?.toActiveWorkoutSummary(),
+            staleSession = stale,
+            alreadyRunningId = flags.alreadyRunningId,
+            starting = flags.starting,
+            staleBusy = flags.staleBusy,
+            staleSaveFailed = flags.staleSaveFailed,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = TrainingUiState(today = logicalDay.today()),
     )
+
+    fun refreshNow() {
+        staleDismissedAt.value = null
+        refreshTick.update { it + 1 }
+    }
+
+    fun startWorkout(
+        workoutId: Long?,
+        exerciseCount: Int?,
+        onOpenBuilder: (Long) -> Unit,
+        onOpenSession: (Long) -> Unit,
+    ) {
+        if (workoutId != null && exerciseCount == 0) {
+            onOpenBuilder(workoutId)
+            return
+        }
+        if (starting.value) return
+        starting.value = true
+        viewModelScope.launch {
+            try {
+                when (val result = runner?.start(workoutId)) {
+                    is StartResult.Started -> onOpenSession(result.id)
+                    is StartResult.AlreadyRunning -> alreadyRunningId.value = result.id
+                    null -> Unit
+                }
+            } finally {
+                starting.value = false
+            }
+        }
+    }
+
+    fun dismissAlreadyRunning() {
+        alreadyRunningId.value = null
+    }
+
+    fun finishStale(sessionId: Long, endedAt: Long, onFinished: (Long) -> Unit) {
+        runStaleAction {
+            if (runner?.finish(sessionId, endedAt = endedAt) == true) {
+                onFinished(sessionId)
+            }
+        }
+    }
+
+    fun continueStale(sessionId: Long) {
+        runStaleAction {
+            runner?.touch(sessionId)
+            refreshTick.update { it + 1 }
+        }
+    }
+
+    fun discardStale(sessionId: Long) {
+        runStaleAction {
+            runner?.discard(sessionId)
+        }
+    }
+
+    fun retryStale() {
+        val action = lastStaleAction ?: return
+        runStaleAction(action)
+    }
+
+    fun dismissStaleForVisit() {
+        staleDismissedAt.value = state.value.activeWorkout?.lastActivityAt
+    }
+
+    private fun runStaleAction(action: suspend () -> Unit) {
+        if (staleBusy.value) return
+        lastStaleAction = action
+        staleBusy.value = true
+        staleSaveFailed.value = false
+        viewModelScope.launch {
+            try {
+                action()
+                lastStaleAction = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                staleSaveFailed.value = true
+            } finally {
+                staleBusy.value = false
+            }
+        }
+    }
 
     fun create(name: String, onCreated: (Long) -> Unit) {
         val trimmed = name.trim()

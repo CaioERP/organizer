@@ -1,8 +1,14 @@
 package com.personalorganizer.feature.training.session
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
+import android.provider.Settings as AndroidSettings
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -81,6 +87,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
+import com.personalorganizer.core.reminders.NotificationHelper
+import com.personalorganizer.core.workout.RestNotification
 import com.personalorganizer.core.workout.RestTimer
 import com.personalorganizer.core.workout.TimerKind
 import com.personalorganizer.core.workout.TimerRun
@@ -92,6 +100,7 @@ import com.personalorganizer.domain.workout.SessionExercise
 import com.personalorganizer.domain.workout.SessionSet
 import com.personalorganizer.domain.workout.WorkoutSession
 import com.personalorganizer.domain.workout.formatKg
+import com.personalorganizer.domain.workout.isStale
 import com.personalorganizer.domain.workout.recordsOf
 import com.personalorganizer.domain.workout.suggestedLoadGrams
 import com.personalorganizer.ui.common.CONTENT_MAX_WIDTH
@@ -161,6 +170,8 @@ fun SessionScreen(
     onDiscard: () -> Unit,
     onAddExercise: () -> Unit,
     onSwapExercise: (sessionExerciseId: Long) -> Unit,
+    openDiscard: Boolean = false,
+    onFinishedWithSkipped: ((sessionId: Long, skippedSets: Int) -> Unit)? = null,
 ) {
     val vm: SessionViewModel = viewModel(
         key = "session-$sessionId",
@@ -181,11 +192,84 @@ fun SessionScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val undoAnnouncer = rememberUndoAnnouncer(snackbarHostState)
     val undoWindow = rememberUndoWindow()
+    val context = LocalContext.current
+    val settings by container.settings.settings.collectAsState(initial = null)
+    var permissionTick by remember { mutableIntStateOf(0) }
+    var nowTick by remember { mutableIntStateOf(0) }
+    var askedThisSession by rememberSaveable(sessionId) { mutableStateOf(false) }
 
     KeepScreenOn(container)
-    LaunchedEffect(state.closed) { if (state.closed) onBack() }
+    var navigatedOut by rememberSaveable(sessionId) { mutableStateOf(false) }
+    val hasNotificationPermission = remember(permissionTick, context) {
+        NotificationHelper.hasNotificationPermission(context, RestNotification.CHANNEL_ID)
+    }
+    val loadedSettings = settings
+    val showNotificationBanner = loadedSettings != null &&
+        loadedSettings.workoutNotificationAsked &&
+        !loadedSettings.workoutNotificationBannerDismissed &&
+        !hasNotificationPermission
+
+    LaunchedEffect(state.finishSummary) {
+        val summary = state.finishSummary ?: return@LaunchedEffect
+        if (showNotificationBanner) {
+            container.appScope.launch { container.settings.dismissWorkoutNotificationBanner() }
+        }
+        if (!navigatedOut) {
+            navigatedOut = true
+            onFinishedWithSkipped?.invoke(summary.first, summary.second) ?: onFinished(summary.first)
+        }
+    }
+    LaunchedEffect(state.discarded) {
+        if (state.discarded) {
+            if (showNotificationBanner) {
+                container.appScope.launch { container.settings.dismissWorkoutNotificationBanner() }
+            }
+            if (!navigatedOut) {
+                navigatedOut = true
+                onDiscard()
+            }
+        }
+    }
+    LaunchedEffect(state.closed, state.finishing, state.finishSummary, state.discarded) {
+        if (state.closed && !state.finishing && state.finishSummary == null && !state.discarded && !navigatedOut) {
+            navigatedOut = true
+            onBack()
+        }
+    }
+
+    var discardHandled by rememberSaveable(sessionId) { mutableStateOf(false) }
+    LaunchedEffect(openDiscard, state.loaded) {
+        if (!openDiscard) {
+            discardHandled = false
+        } else if (!discardHandled && state.loaded && state.session != null) {
+            discardHandled = true
+            vm.requestDiscard()
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) {
+        permissionTick++
+        container.appScope.launch { container.settings.markWorkoutNotificationAsked() }
+    }
+    LaunchedEffect(loadedSettings?.workoutNotificationAsked, hasNotificationPermission) {
+        if (loadedSettings == null || loadedSettings.workoutNotificationAsked || askedThisSession) return@LaunchedEffect
+        askedThisSession = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            container.settings.markWorkoutNotificationAsked()
+        }
+    }
+
     // Depois de o processo morrer no meio do descanso, o serviço e a notificação não voltam sozinhos.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { container.restTimer.ensureVisible() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        container.restTimer.ensureVisible()
+        permissionTick++
+        nowTick++
+        vm.clearStaleDismissal()
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.flush() }
     DisposableEffect(vm) { onDispose { vm.flush() } }
 
@@ -211,16 +295,13 @@ fun SessionScreen(
         container.settings.settings.map { it.barGrams }.distinctUntilChanged()
     }.collectAsState(initial = DEFAULT_BAR_GRAMS)
 
-    val actions = remember(vm, onBack, onFinished, onAddExercise, onSwapExercise, undoWindow) {
+    val actions = remember(vm, onBack, onAddExercise, onSwapExercise, undoWindow) {
         SessionActions(
             onBack = {
                 vm.flush()
                 onBack()
             },
-            onFinish = {
-                vm.flush()
-                onFinished(sessionId)
-            },
+            onFinish = vm::requestFinish,
             onAddExercise = {
                 vm.flush()
                 onAddExercise()
@@ -273,8 +354,53 @@ fun SessionScreen(
         timer = container.restTimer,
         snackbarHostState = snackbarHostState,
         actions = actions,
+        showNotificationDeniedBanner = showNotificationBanner,
+        onOpenNotificationSettings = {
+            val intent = Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+            try {
+                context.startActivity(intent)
+            } catch (_: Exception) {
+                // System settings unavailable
+            }
+        },
+        onDismissNotificationBanner = {
+            container.appScope.launch { container.settings.dismissWorkoutNotificationBanner() }
+        },
         timerBar = { RestTimerBar(timer = container.restTimer, sessionId = sessionId, imeVisible = imeVisible) },
     )
+
+    FinishDialogs(
+        prompt = state.finishPrompt,
+        busy = state.finishing,
+        onFinishWithout = vm::finishWithoutPending,
+        onConfirmAll = vm::confirmAllAndFinish,
+        onDiscard = vm::discardSession,
+        onDismiss = vm::dismissFinishPrompt,
+    )
+
+    val currentSession = state.session
+    val isCurrentStale = remember(currentSession, nowTick, state.staleDismissed) {
+        currentSession != null &&
+            currentSession.endedAt == null &&
+            !state.staleDismissed &&
+            isStale(currentSession, container.logicalDay.nowMillis())
+    }
+    if (isCurrentStale && currentSession != null) {
+        val staleInfo = remember(currentSession) { currentSession.toStaleWorkoutInfo() }
+        StaleWorkoutDialog(
+            info = staleInfo,
+            zone = container.zone(),
+            busy = state.finishing,
+            saveFailed = state.saveFailed,
+            onFinishAtLastSet = { staleInfo.lastConfirmedAt?.let(vm::finishStale) },
+            onContinue = vm::continueStale,
+            onDiscard = vm::discardSession,
+            onRetry = vm::retry,
+            onDismiss = vm::dismissStaleForVisit,
+        )
+    }
 
     val noteExercise = noteExerciseId?.let { id ->
         state.session?.exercises?.firstOrNull { it.exerciseId == id }
@@ -315,6 +441,9 @@ internal fun SessionContent(
     timer: RestTimer? = null,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     actions: SessionActions = SessionActions(),
+    showNotificationDeniedBanner: Boolean = false,
+    onOpenNotificationSettings: () -> Unit = {},
+    onDismissNotificationBanner: () -> Unit = {},
     timerBar: @Composable () -> Unit = {},
 ) {
     val background = MaterialTheme.colorScheme.background
@@ -346,6 +475,9 @@ internal fun SessionContent(
                     nowMillis = nowMillis,
                     timer = timer,
                     actions = actions,
+                    showNotificationDeniedBanner = showNotificationDeniedBanner,
+                    onOpenNotificationSettings = onOpenNotificationSettings,
+                    onDismissNotificationBanner = onDismissNotificationBanner,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
@@ -371,7 +503,7 @@ private fun Modifier.cancelTaps(ignores: () -> Boolean): Modifier = pointerInput
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun Exercises(
     state: SessionUiState,
@@ -379,6 +511,9 @@ private fun Exercises(
     nowMillis: () -> Long,
     timer: RestTimer?,
     actions: SessionActions,
+    showNotificationDeniedBanner: Boolean,
+    onOpenNotificationSettings: () -> Unit,
+    onDismissNotificationBanner: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val session = state.session ?: return
@@ -391,8 +526,11 @@ private fun Exercises(
     LaunchedEffect(openSetId) {
         val index = session.exercises.indexOfFirst { exercise -> exercise.sets.any { it.id == openSetId } }
         if (index < 0) return@LaunchedEffect
+        val listIndex = if (showNotificationDeniedBanner) index + 1 else index
         withFrameNanos {}
-        if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.animateScrollToItem(index)
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == listIndex }) {
+            listState.animateScrollToItem(listIndex)
+        }
         withFrameNanos {}
         editor.bringIntoView()
     }
@@ -403,6 +541,14 @@ private fun Exercises(
         contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.s),
         verticalArrangement = Arrangement.spacedBy(Space.m),
     ) {
+        if (showNotificationDeniedBanner) {
+            item(key = "notification_denied_banner") {
+                NotificationDeniedBanner(
+                    onOpenSettings = onOpenNotificationSettings,
+                    onDismiss = onDismissNotificationBanner,
+                )
+            }
+        }
         if (session.exercises.isEmpty()) {
             item(key = "empty") {
                 EmptyState(icon = OrganizerIcons.Dumbbell, message = stringResource(R.string.session_empty))
@@ -928,3 +1074,46 @@ private fun KeepScreenOn(container: AppContainer) {
 
 /** Com a fonte grande a linha quebra entre séries, nunca entre a carga, o "kg" e as repetições. */
 private fun keepUnits(text: String): String = text.replace(" kg", "\u00A0kg").replace(" × ", "\u00A0×\u00A0")
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NotificationDeniedBanner(
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = MaterialTheme.organizerColors
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = colors.surfaceHigh,
+        border = BorderStroke(1.dp, colors.line),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(Space.m),
+            verticalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
+            Text(
+                text = stringResource(R.string.session_notif_denied_message),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
+                verticalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                OrganizerOutlinedButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.settings_notif_permission_action))
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.rest_timer_close))
+                }
+            }
+        }
+    }
+}

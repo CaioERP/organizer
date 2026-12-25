@@ -93,7 +93,10 @@ import com.personalorganizer.feature.training.builder.WorkoutTemplatesScreen
 import com.personalorganizer.feature.training.exercises.ExerciseEditorScreen
 import com.personalorganizer.feature.training.exercises.ExerciseListScreen
 import com.personalorganizer.feature.training.exercises.ExercisePick
+import com.personalorganizer.feature.training.session.SessionScreen
+import com.personalorganizer.feature.training.session.WorkoutSummaryScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
@@ -166,6 +169,15 @@ data class WorkoutBuilderRoute(val id: Long)
 object WorkoutTemplatesRoute
 
 @Serializable
+data class WorkoutSessionRoute(val id: Long, val discard: Boolean = false)
+
+@Serializable
+data class WorkoutSummaryRoute(val id: Long, val skipped: Int = 0)
+
+@Serializable
+data class SessionPickerRoute(val sessionId: Long, val swapId: Long? = null)
+
+@Serializable
 object OnboardingRoute
 
 @Serializable
@@ -219,6 +231,7 @@ fun AppNav(
     container: AppContainer,
     pendingDeepLink: AppDeepLink? = null,
     onConsumeDeepLink: () -> Unit = {},
+    initialRoute: Any? = null,
 ) {
     val settings by container.settings.settings.collectAsState(initial = null)
     val loadedSettings = settings
@@ -227,8 +240,8 @@ fun AppNav(
         return
     }
 
-    val startDestination = remember(loadedSettings.onboardingDone) {
-        if (loadedSettings.onboardingDone) TodayRoute else OnboardingRoute
+    val startDestination = remember(loadedSettings.onboardingDone, initialRoute) {
+        initialRoute ?: if (loadedSettings.onboardingDone) TodayRoute else OnboardingRoute
     }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -310,12 +323,18 @@ fun AppNav(
                 }
             }
             is AppDeepLink.Workout -> {
+                val activeId = container.sessions.observeActiveId().first()
                 withContext(Dispatchers.Main.immediate) {
                     navController.navigate(TrainingRoute) {
                         popUpTo(navController.graph.findStartDestination().id) {
                             inclusive = false
                         }
                         launchSingleTop = true
+                    }
+                    if (activeId != null) {
+                        navController.navigate(WorkoutSessionRoute(activeId, link.discard)) {
+                            launchSingleTop = true
+                        }
                     }
                 }
             }
@@ -447,6 +466,11 @@ fun AppNav(
                                 onOpenSettings = {
                                     navController.navigate(SettingsRoute)
                                 },
+                                onOpenWorkoutSession = { sessionId ->
+                                    navController.navigate(WorkoutSessionRoute(sessionId)) {
+                                        launchSingleTop = true
+                                    }
+                                },
                             )
                         }
                         screen<DaysRoute> {
@@ -514,13 +538,121 @@ fun AppNav(
                                 },
                             )
                         }
-                        screen<TrainingRoute> {
+                        screen<TrainingRoute> { entry ->
                             TrainingScreen(
                                 container = container,
                                 onOpenWorkout = { id -> navController.navigate(WorkoutBuilderRoute(id)) },
                                 onOpenTemplates = { navController.navigate(WorkoutTemplatesRoute) },
                                 onOpenExercises = { navController.navigate(ExercisesRoute) },
                                 onOpenBody = { navController.navigate(BodyRoute) },
+                                onOpenSession = { id ->
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.navigate(WorkoutSessionRoute(id)) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                },
+                                onOpenSummary = { id ->
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.navigate(WorkoutSummaryRoute(id)) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        screen<WorkoutSessionRoute> { entry ->
+                            val route = entry.toRoute<WorkoutSessionRoute>()
+                            SessionScreen(
+                                sessionId = route.id,
+                                container = container,
+                                openDiscard = route.discard,
+                                onBack = {
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        if (!navController.popBackStack()) {
+                                            navController.navigate(TrainingRoute) {
+                                                popUpTo<WorkoutSessionRoute> { inclusive = true }
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    }
+                                },
+                                onFinished = { finishedId ->
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.navigate(WorkoutSummaryRoute(finishedId)) {
+                                            popUpTo<WorkoutSessionRoute> { inclusive = true }
+                                        }
+                                    }
+                                },
+                                onFinishedWithSkipped = { finishedId, skipped ->
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.navigate(WorkoutSummaryRoute(finishedId, skipped)) {
+                                            popUpTo<WorkoutSessionRoute> { inclusive = true }
+                                        }
+                                    }
+                                },
+                                onDiscard = {
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        if (!navController.popBackStack()) {
+                                            navController.navigate(TrainingRoute) {
+                                                popUpTo<WorkoutSessionRoute> { inclusive = true }
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    }
+                                },
+                                onAddExercise = {
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.navigate(SessionPickerRoute(sessionId = route.id)) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                },
+                                onSwapExercise = { sessionExerciseId ->
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.navigate(
+                                            SessionPickerRoute(sessionId = route.id, swapId = sessionExerciseId),
+                                        ) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        screen<WorkoutSummaryRoute> { entry ->
+                            val route = entry.toRoute<WorkoutSummaryRoute>()
+                            WorkoutSummaryScreen(
+                                sessionId = route.id,
+                                container = container,
+                                skippedSets = route.skipped,
+                                onDone = {
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        if (!navController.popBackStack<TrainingRoute>(inclusive = false)) {
+                                            navController.navigate(TrainingRoute) {
+                                                popUpTo(navController.graph.findStartDestination().id) {
+                                                    inclusive = false
+                                                }
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        screen<SessionPickerRoute> { entry ->
+                            val route = entry.toRoute<SessionPickerRoute>()
+                            val pick = route.swapId?.let { ExercisePick.Swap(it) }
+                                ?: ExercisePick.ForSession(route.sessionId)
+                            ExerciseListScreen(
+                                container = container,
+                                pick = pick,
+                                onBack = {
+                                    if (navController.currentBackStackEntry?.id == entry.id) {
+                                        navController.popBackStack()
+                                    }
+                                },
+                                onEdit = { id -> navController.navigate(ExerciseEditorRoute(id = id)) },
+                                onCreate = { name -> navController.navigate(ExerciseEditorRoute(prefillName = name)) },
                             )
                         }
                         screen<BodyRoute> {

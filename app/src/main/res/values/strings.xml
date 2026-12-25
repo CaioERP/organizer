@@ -874,4 +874,42 @@
     <string name="progress_photo_missing">Esta foto não está neste aparelho</string>
     <string name="progress_photo_compare_cd">Foto de %1$s</string>
     <string name="photo_viewer_image_cd">Foto da nota</string>
+
+    <!-- Plano 17 Task 7: começar, finalizar, resumo e retomar -->
+    <string name="training_start">Começar</string>
+    <string name="training_start_cd">Começar %1$s</string>
+    <string name="training_ad_hoc">Treino avulso</string>
+    <string name="training_active_label">Treino em andamento</string>
+    <string name="training_active_meta">%1$s, %2$s</string>
+    <string name="training_continue">Continuar</string>
+    <string name="training_already_running_title">Já existe um treino em andamento</string>
+    <string name="training_already_running_body">Finalize ou descarte o treino atual antes de começar outro.</string>
+    <string name="training_continue_current">Continuar o atual</string>
+
+    <plurals name="finish_pending_sets_title">
+        <item quantity="one">%d série sem confirmar</item>
+        <item quantity="other">%d séries sem confirmar</item>
+    </plurals>
+    <string name="finish_without_pending">Finalizar sem elas</string>
+    <string name="finish_confirm_all">Confirmar todas</string>
+    <string name="finish_nothing_confirmed_title">Nada foi confirmado. Descartar este treino?</string>
+    <string name="finish_discard_title">Descartar este treino?</string>
+    <string name="finish_discard_body">O que você registrou hoje será apagado.</string>
+    <string name="finish_discard_confirm">Descartar</string>
+
+    <string name="stale_workout_title">Este treino está parado desde as %1$s</string>
+    <string name="stale_finish_at_time">Finalizar com esse horário</string>
+    <string name="stale_continue">Continuar</string>
+
+    <string name="summary_title">Treino concluído</string>
+    <string name="summary_duration_label">Duração</string>
+    <string name="summary_volume_label">Volume</string>
+    <string name="summary_records_title">Recordes</string>
+    <plurals name="summary_skipped_sets">
+        <item quantity="one">%d série ficou de fora por falta de carga</item>
+        <item quantity="other">%d séries ficaram de fora por falta de carga</item>
+    </plurals>
+    <string name="summary_done">Concluir</string>
+
+    <string name="session_notif_denied_message">O alarme toca, mas sem o tempo na notificação</string>
 </resources>

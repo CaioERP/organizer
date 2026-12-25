@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -43,6 +44,13 @@ import com.personalorganizer.data.catalog.WorkoutTemplates
 import com.personalorganizer.feature.settings.SettingsScreen
 import com.personalorganizer.feature.today.TodayScreen
 import com.personalorganizer.feature.training.TrainingScreen
+import com.personalorganizer.feature.training.session.SessionScreen
+import com.personalorganizer.feature.training.session.WorkoutSummaryScreen
+import com.personalorganizer.data.repo.ExerciseDraft
+import com.personalorganizer.domain.workout.ExerciseType
+import com.personalorganizer.domain.workout.MuscleGroup
+import com.personalorganizer.domain.workout.SetValues
+import com.personalorganizer.domain.workout.StartResult
 import com.personalorganizer.feature.training.builder.WorkoutBuilderScreen
 import com.personalorganizer.feature.training.exercises.ExerciseEditorScreen
 import com.personalorganizer.feature.training.exercises.ExerciseListScreen
@@ -729,6 +737,131 @@ class ReadmeScreenshots {
             composeRule.onAllNodesWithText("Bi-set").fetchSemanticsNodes().isNotEmpty()
         }
         capture("29-montar-treino-fonte-grande")
+    }
+
+    // ---- Plano 17: treino em andamento ----
+
+    /** Começa o treino A com a primeira série do primeiro exercício feita; devolve o id da sessão. */
+    private fun startSession(confirmFirst: Boolean = true): Long = runBlocking {
+        val (workoutAId, _, _) = seedWorkouts()
+        val id = (container.workoutRunner.start(workoutAId) as StartResult.Started).id
+        val sets = container.sessions.observeSession(id).first()!!.exercises[0].sets
+        container.sessions.updateValues(sets[0].id, SetValues(loadGrams = 60_000, reps = 10))
+        if (confirmFirst) container.workoutRunner.confirm(sets[0].id)
+        container.sessions.updateValues(sets[1].id, SetValues(loadGrams = 60_000, reps = 8))
+        id
+    }
+
+    private fun showSession(id: Long, mode: ThemeMode = ThemeMode.LIGHT, fontScale: Float = 1f) {
+        show(mode, fontScale) {
+            SessionScreen(
+                sessionId = id,
+                container = container,
+                onBack = {},
+                onFinished = {},
+                onDiscard = {},
+                onAddExercise = {},
+                onSwapExercise = {},
+            )
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Supino reto").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun capture30_treinoEmAndamento() {
+        showSession(startSession(confirmFirst = false))
+        capture("30-treino-andamento")
+    }
+
+    @Test
+    fun capture31_treinoEmAndamentoEscuro() {
+        showSession(startSession(confirmFirst = false), ThemeMode.DARK)
+        capture("31-treino-andamento-escuro")
+    }
+
+    @Test
+    fun capture32_treinoEmAndamentoFonteGrande() {
+        showSession(startSession(confirmFirst = false), fontScale = FONT_SCALE)
+        capture("32-treino-andamento-fonte-grande")
+    }
+
+    @Test
+    fun capture33_descanso() {
+        val id = startSession()
+        // O primeiro e o segundo exercícios estão em bi-set: o descanso começa depois do segundo.
+        runBlocking {
+            val second = container.sessions.observeSession(id).first()!!.exercises[1].sets[0]
+            container.sessions.updateValues(second.id, SetValues(loadGrams = 20_000, reps = 12))
+            container.workoutRunner.confirm(second.id)
+        }
+        showSession(id)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Pular").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("33-descanso")
+    }
+
+    @Test
+    fun capture34_prancha() {
+        val id = runBlocking {
+            val plank = container.exercises.create(
+                ExerciseDraft(
+                    name = "Prancha",
+                    muscle = MuscleGroup.ABS,
+                    type = ExerciseType.TIME,
+                    equipment = null,
+                    loadStepGrams = 2_500,
+                    note = null,
+                    defaultRestSeconds = 60,
+                ),
+            )
+            val workout = container.workouts.create("Core")
+            container.workouts.addExercises(workout, listOf(plank))
+            (container.workoutRunner.start(workout) as StartResult.Started).id
+        }
+        show(ThemeMode.LIGHT) {
+            SessionScreen(
+                sessionId = id,
+                container = container,
+                onBack = {},
+                onFinished = {},
+                onDiscard = {},
+                onAddExercise = {},
+                onSwapExercise = {},
+            )
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Prancha").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("34-prancha")
+    }
+
+    @Test
+    fun capture35_anilhas() {
+        showSession(startSession(confirmFirst = false))
+        composeRule.onAllNodesWithContentDescription("Mais opções para Supino reto")[0].performClick()
+        composeRule.onNodeWithText("Anilhas").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Cada lado", substring = true, useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("35-anilhas")
+    }
+
+    @Test
+    fun capture36_resumo() {
+        val id = startSession()
+        runBlocking {
+            container.sessions.confirmAll(id)
+            container.workoutRunner.finish(id)
+        }
+        show(ThemeMode.LIGHT) { WorkoutSummaryScreen(sessionId = id, container = container, onDone = {}) }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Treino concluído").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("36-resumo")
     }
 
     private companion object {

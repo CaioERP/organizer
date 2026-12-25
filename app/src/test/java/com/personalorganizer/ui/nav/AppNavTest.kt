@@ -622,4 +622,145 @@ class AppNavTest {
         composeRule.onNodeWithContentDescription("Voltar").performClick()
         composeRule.waitForText("Medidas")
     }
+
+    @Test
+    fun deepLink_withoutActive_opensTraining() {
+        runBlocking { container.settings.completeOnboarding(LocalDate.of(2026, 12, 19)) }
+        var consumed = false
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(
+                    container = container,
+                    pendingDeepLink = AppDeepLink.Workout(),
+                    onConsumeDeepLink = { consumed = true },
+                )
+            }
+        }
+        composeRule.waitUntilIdle { consumed }
+        composeRule.waitForText("Monte seu primeiro treino ou comece por um modelo")
+        composeRule.onAllNodesWithText("Treino").onFirst().assertIsDisplayed()
+    }
+
+    @Test
+    fun sessionRoute_hidesBottomBar() {
+        val sessionId = runBlocking {
+            container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+            val bench = container.exercises.create(
+                com.personalorganizer.data.repo.ExerciseDraft(
+                    "Supino reto",
+                    com.personalorganizer.domain.workout.MuscleGroup.CHEST,
+                    com.personalorganizer.domain.workout.ExerciseType.LOAD_REPS,
+                    com.personalorganizer.domain.workout.Equipment.BARBELL,
+                    2_500,
+                    null,
+                ),
+            )
+            val workoutId = container.workouts.create("Push")
+            container.workouts.addExercises(workoutId, listOf(bench))
+            (container.workoutRunner.start(workoutId) as com.personalorganizer.domain.workout.StartResult.Started).id
+        }
+        var consumed = false
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(
+                    container = container,
+                    pendingDeepLink = AppDeepLink.Workout(),
+                    onConsumeDeepLink = { consumed = true },
+                )
+            }
+        }
+        composeRule.waitUntilIdle { consumed }
+        composeRule.waitForText("Supino reto")
+        composeRule.onNodeWithText("Dias").assertDoesNotExist()
+        val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        composeRule.onNode(hasText("Treino") and tab).assertDoesNotExist()
+        kotlin.test.assertTrue(sessionId > 0)
+    }
+
+    @Test
+    fun sessionRoute_ofFinishedWorkout_closes() {
+        val finishedId = runBlocking {
+            container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+            val bench = container.exercises.create(
+                com.personalorganizer.data.repo.ExerciseDraft(
+                    "Supino reto",
+                    com.personalorganizer.domain.workout.MuscleGroup.CHEST,
+                    com.personalorganizer.domain.workout.ExerciseType.LOAD_REPS,
+                    com.personalorganizer.domain.workout.Equipment.BARBELL,
+                    2_500,
+                    null,
+                ),
+            )
+            val workoutId = container.workouts.create("Push")
+            container.workouts.addExercises(workoutId, listOf(bench))
+            val sid = (container.sessions.start(workoutId) as com.personalorganizer.domain.workout.StartResult.Started).id
+            val setId = container.sessions.observeSession(sid).first()!!.exercises[0].sets[0].id
+            container.sessions.updateValues(setId, com.personalorganizer.domain.workout.SetValues(40_000, 10))
+            container.sessions.confirm(setId)
+            container.sessions.finish(sid)
+            sid
+        }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container, initialRoute = WorkoutSessionRoute(finishedId))
+            }
+        }
+        composeRule.waitForText("Dias")
+        composeRule.onNodeWithText("Supino reto").assertDoesNotExist()
+    }
+
+    @Test
+    fun summary_back_neverReturnsToSession() {
+        runBlocking {
+            container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+            val bench = container.exercises.create(
+                com.personalorganizer.data.repo.ExerciseDraft(
+                    "Supino reto",
+                    com.personalorganizer.domain.workout.MuscleGroup.CHEST,
+                    com.personalorganizer.domain.workout.ExerciseType.LOAD_REPS,
+                    com.personalorganizer.domain.workout.Equipment.BARBELL,
+                    2_500,
+                    null,
+                ),
+            )
+            val workoutId = container.workouts.create("Push")
+            container.workouts.addExercises(workoutId, listOf(bench))
+        }
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                AppNav(container = container)
+            }
+        }
+        composeRule.waitForText("Treino")
+        composeRule.onNodeWithText("Treino").performClick()
+        composeRule.waitForText("Push")
+        composeRule.onNodeWithContentDescription("Começar Push").performClick()
+        composeRule.waitForText("Supino reto")
+
+        composeRule.onNodeWithText("Carga", substring = true).performScrollTo()
+        composeRule.onNodeWithText("Finalizar").performClick()
+        // Wait for nothing confirmed or confirm set 1 first:
+        composeRule.waitForText("Nada foi confirmado. Descartar este treino?")
+        composeRule.onNodeWithText("Voltar").performClick()
+
+        // Confirm set 1 with load 40, then finish without pending
+        composeRule.onNode(androidx.compose.ui.test.hasTestTag("session-load")).performScrollTo().performClick()
+        composeRule.onNode(androidx.compose.ui.test.hasTestTag("session-load")).performTextInput("40")
+        composeRule.onNodeWithText("Confirmar série").performScrollTo().performClick()
+        composeRule.waitForText("Série 2 de 3")
+
+        composeRule.onNodeWithText("Finalizar").performClick()
+        composeRule.waitForText("2 séries sem confirmar")
+        composeRule.onNodeWithText("Finalizar sem elas").performClick()
+
+        composeRule.waitForText("Treino concluído")
+        // Verify bottom bar is hidden on Summary and we are not popped past Summary
+        composeRule.onNodeWithText("Dias").assertDoesNotExist()
+        composeRule.onNodeWithText("Treino concluído").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Concluir").performClick()
+        composeRule.waitForText("Push")
+        composeRule.onNodeWithText("Treino concluído").assertDoesNotExist()
+        composeRule.onNodeWithText("Supino reto").assertDoesNotExist()
+    }
 }
