@@ -46,6 +46,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
@@ -74,8 +76,13 @@ fun ExerciseEditorScreen(
         key = "exercise_editor_${id ?: "new"}_${prefillName.orEmpty()}",
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                ExerciseEditorViewModel(exerciseId = id, prefillName = prefillName, repo = container.exercises) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
+                ExerciseEditorViewModel(
+                    exerciseId = id,
+                    prefillName = prefillName,
+                    repo = container.exercises,
+                    savedStateHandle = extras.createSavedStateHandle(),
+                ) as T
         },
     )
     val state by vm.state.collectAsState()
@@ -117,9 +124,23 @@ fun ExerciseEditorContent(
     val snackbarHostState = remember { SnackbarHostState() }
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     var showDiscardConfirm by rememberSaveable { mutableStateOf(false) }
+    var pendingHideOnDiscard by rememberSaveable { mutableStateOf(false) }
 
     val attemptClose = {
-        if (state.dirty) showDiscardConfirm = true else onClose()
+        if (state.dirty) {
+            pendingHideOnDiscard = false
+            showDiscardConfirm = true
+        } else {
+            onClose()
+        }
+    }
+    val attemptToggleHidden = {
+        if (state.dirty) {
+            pendingHideOnDiscard = true
+            showDiscardConfirm = true
+        } else {
+            onToggleHidden()
+        }
     }
     BackHandler(enabled = state.dirty, onBack = attemptClose)
     LaunchedEffect(state.notFound) {
@@ -279,7 +300,7 @@ fun ExerciseEditorContent(
                 if (!state.isNew) {
                     if (state.isReady) {
                         OrganizerOutlinedButton(
-                            onClick = onToggleHidden,
+                            onClick = attemptToggleHidden,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
@@ -338,19 +359,27 @@ fun ExerciseEditorContent(
 
     if (showDiscardConfirm) {
         AlertDialog(
-            onDismissRequest = { showDiscardConfirm = false },
+            onDismissRequest = {
+                showDiscardConfirm = false
+                pendingHideOnDiscard = false
+            },
             title = { Text(stringResource(R.string.exercise_discard_title)) },
             text = { Text(stringResource(R.string.exercise_discard_body)) },
             confirmButton = {
                 TextButton(onClick = {
+                    val hide = pendingHideOnDiscard
                     showDiscardConfirm = false
-                    onClose()
+                    pendingHideOnDiscard = false
+                    if (hide) onToggleHidden() else onClose()
                 }) {
                     Text(stringResource(R.string.exercise_discard_action), color = colors.alert)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDiscardConfirm = false }) {
+                TextButton(onClick = {
+                    showDiscardConfirm = false
+                    pendingHideOnDiscard = false
+                }) {
                     Text(stringResource(R.string.exercise_keep_editing))
                 }
             },

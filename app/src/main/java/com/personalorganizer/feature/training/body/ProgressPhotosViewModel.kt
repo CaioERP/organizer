@@ -39,6 +39,7 @@ sealed interface ProgressPhotosNotice {
     data class PartialFailure(val count: Int) : ProgressPhotosNotice
     data class QuotaExceeded(val failedCount: Int = 0) : ProgressPhotosNotice
     data class NoSpace(val failedCount: Int = 0) : ProgressPhotosNotice
+    data object BatchLimit : ProgressPhotosNotice
 }
 
 data class ProgressPhotosUiState(
@@ -109,10 +110,10 @@ class ProgressPhotosViewModel(
     }
 
     fun importCameraPhoto(path: String?, success: Boolean, day: LocalDate) {
-        if (path == null) return
-        val file = File(path)
-        if (!success || !file.exists()) {
-            file.delete()
+        val file = path?.let(::File)
+        if (!success || file == null || !file.exists()) {
+            file?.delete()
+            if (success) notice.value = ProgressPhotosNotice.PartialFailure(1)
             return
         }
         importingCount.update { it + 1 }
@@ -136,6 +137,7 @@ class ProgressPhotosViewModel(
     }
 
     fun importGalleryPhotos(uris: List<Uri>, day: LocalDate) {
+        val truncated = uris.size > MAX_GALLERY_BATCH
         val batch = uris.take(MAX_GALLERY_BATCH)
         if (batch.isEmpty()) return
         importingCount.update { it + 1 }
@@ -164,6 +166,7 @@ class ProgressPhotosViewModel(
                     quota -> ProgressPhotosNotice.QuotaExceeded(batchFailedCount)
                     noSpace -> ProgressPhotosNotice.NoSpace(batchFailedCount)
                     failed > 0 -> ProgressPhotosNotice.PartialFailure(failed)
+                    truncated -> ProgressPhotosNotice.BatchLimit
                     else -> null
                 }
                 if (resultNotice != null) notice.value = resultNotice

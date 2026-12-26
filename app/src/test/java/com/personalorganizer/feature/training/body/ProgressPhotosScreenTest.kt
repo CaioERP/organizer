@@ -859,4 +859,37 @@ class ProgressPhotosScreenTest {
         assertFalse(layout.didOverflowHeight, "$text cortado na altura")
         assertFalse((0 until layout.lineCount).any(layout::isLineEllipsized), "$text com reticências")
     }
+
+    @Test
+    fun add_moreThanTenPhotos_importsFirstTenAndShowsNotice() {
+        showScreen()
+        composeRule.waitForText("Adicionar fotos")
+        composeRule.onNodeWithText("Adicionar fotos").performClick()
+        composeRule.waitForText("Galeria")
+
+        val uris = (1..12).map { idx -> provider.add("p$idx.jpg", "image/jpeg", jpegFile(name = "p$idx.jpg")) }
+        composeRule.onNodeWithText("Galeria").performClick()
+        registry.completeGallery(uris)
+
+        composeRule.waitForText("Só as 10 primeiras fotos foram adicionadas")
+        assertEquals(10, runBlocking { container.body.observePhotos().first() }.size)
+    }
+
+    @Test
+    fun camera_successWithoutFile_showsPhotoError() {
+        showScreen()
+        composeRule.waitForText("Adicionar fotos")
+        composeRule.onNodeWithText("Adicionar fotos").performClick()
+        composeRule.waitForText("Câmera")
+        composeRule.onNodeWithText("Câmera").performClick()
+
+        val (_, uri) = requireNotNull(registry.lastCameraLaunch)
+        val file = File(requireNotNull(uri.path))
+        file.delete()
+        assertFalse(file.exists())
+
+        registry.completeCamera(success = true)
+        composeRule.waitForText("1 foto não pôde ser adicionada")
+        assertTrue(runBlocking { container.body.observePhotos().first().isEmpty() })
+    }
 }

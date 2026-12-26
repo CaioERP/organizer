@@ -749,8 +749,14 @@ class HistoryExportTest {
         }
         allowFinish.countDown()
         // Deixa a limpeza do cancelamento terminar antes de olhar o arquivo.
-        composeRule.waitUntilIdle(timeoutMillis = 3_000) { !file.exists() || blockInClose }
-        if (blockInClose) Thread.sleep(500)
+        if (blockInClose) {
+            repeat(20) {
+                Thread.sleep(25)
+                composeRule.waitForIdle()
+            }
+        } else {
+            composeRule.waitUntilIdle(timeoutMillis = 3_000) { !file.exists() }
+        }
         return file
     }
 }

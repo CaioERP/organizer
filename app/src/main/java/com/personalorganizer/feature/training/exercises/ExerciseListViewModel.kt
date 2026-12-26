@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.training.exercises
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.text.normalizeKey
@@ -11,7 +12,6 @@ import com.personalorganizer.data.repo.WorkoutRepository
 import com.personalorganizer.domain.workout.MuscleGroup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,7 +19,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val TAG = "ExerciseListViewModel"
 
 sealed interface ExercisePick {
     data object Library : ExercisePick
@@ -71,17 +75,24 @@ class ExerciseListViewModel(
     init {
         if (pick is ExercisePick.Swap) {
             viewModelScope.launch {
-                val info = sessions.swapInfo(pick.sessionExerciseId)
-                if (info == null) {
-                    closed.value = true
-                } else {
-                    currentExerciseId.value = info.exerciseId
-                    if (!muscleInitialized) {
-                        selectedMuscle.value = info.muscle
-                        muscleInitialized = true
+                try {
+                    val info = sessions.swapInfo(pick.sessionExerciseId)
+                    if (info == null) {
+                        closed.value = true
+                    } else {
+                        currentExerciseId.value = info.exerciseId
+                        if (!muscleInitialized) {
+                            selectedMuscle.value = info.muscle
+                            muscleInitialized = true
+                        }
                     }
+                    swapReady.value = true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Falha ao carregar exercício para troca", e)
+                    saveFailed.value = true
                 }
-                swapReady.value = true
             }
         }
     }
@@ -121,6 +132,7 @@ class ExerciseListViewModel(
                 pick = pick,
                 query = f.query,
                 selectedMuscle = f.muscle,
+                saveFailed = f.saveFailed,
                 closed = meta.closed,
             )
         }
@@ -175,7 +187,8 @@ class ExerciseListViewModel(
                 exercises.setHidden(id, false)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e(TAG, "Falha ao reexibir exercício", e)
                 // O banco falhou: a tela mostra o erro em vez de derrubar o app.
                 saveFailed.value = true
             }
@@ -188,8 +201,7 @@ class ExerciseListViewModel(
         val action: (suspend () -> Unit) = when (pick) {
             is ExercisePick.ForWorkout -> {
                 val repo = workouts ?: return
-                // Sair da escolha limpa este ViewModel: a gravação já pedida não pode ser cancelada junto.
-                { withContext(NonCancellable) { repo.addExercises(pick.workoutId, ids) } }
+                { repo.addExercises(pick.workoutId, ids) }
             }
             is ExercisePick.ForSession -> {
                 { runner.addExercises(pick.sessionId, ids) }
@@ -225,12 +237,14 @@ class ExerciseListViewModel(
             // Só a falha solta a trava: depois de onDone(), a tela ainda aceita toques durante a saída.
             var done = false
             try {
-                action()
+                // Sair da escolha limpa este ViewModel: a gravação já pedida termina e qualquer erro é registrado.
+                withContext(NonCancellable) { action() }
                 done = true
-                onDone()
+                if (coroutineContext.isActive) onDone()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e(TAG, "Falha ao gravar escolha de exercício", e)
                 // O banco falhou: a tela mostra o erro, mantém a seleção e deixa tentar de novo.
                 saveFailed.value = true
             } finally {

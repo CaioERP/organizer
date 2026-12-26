@@ -1,6 +1,7 @@
 package com.personalorganizer.feature.training.exercises
 
 import android.content.Context
+import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.R
@@ -301,5 +302,49 @@ class ExerciseEditorViewModelTest {
         assertEquals(0, done)
         assertEquals(R.string.history_delete_failed, vm.state.value.actionErrorRes)
         assertTrue(repo.get(id) != null)
+    }
+
+    @Test
+    fun new_processDeath_restoresTypedFields() = runBlocking {
+        val handle = SavedStateHandle()
+        val vm = ExerciseEditorViewModel(exerciseId = null, repo = repo, savedStateHandle = handle)
+        vm.setName("Rosca martelo")
+        vm.setMuscle(MuscleGroup.BICEPS)
+        vm.setEquipment(Equipment.DUMBBELL)
+        vm.stepLoadGrams(500)
+        vm.setNote("Cotovelos fixos")
+        vm.stepRestSeconds(-15)
+
+        val restored = ExerciseEditorViewModel(exerciseId = null, repo = repo, savedStateHandle = handle)
+        val state = restored.state.value
+        assertEquals("Rosca martelo", state.name)
+        assertEquals(MuscleGroup.BICEPS, state.muscle)
+        assertEquals(Equipment.DUMBBELL, state.equipment)
+        assertEquals(2_500, state.loadStepGrams)
+        assertEquals("Cotovelos fixos", state.note)
+        assertEquals(75, state.defaultRestSeconds)
+        assertTrue(state.dirty)
+    }
+
+    @Test
+    fun edit_processDeath_restoresTypedFieldsAndDirty() = runBlocking {
+        val id = repo.create(
+            ExerciseDraft("Supino", MuscleGroup.CHEST, ExerciseType.LOAD_REPS, Equipment.BARBELL, 2_500, "Original", 90),
+        )
+        val handle = SavedStateHandle()
+        val vm = ExerciseEditorViewModel(exerciseId = id, repo = repo, savedStateHandle = handle)
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        vm.setName("Supino inclinado")
+        vm.setNote("Pegada fechada")
+
+        val restored = ExerciseEditorViewModel(exerciseId = id, repo = repo, savedStateHandle = handle)
+        val state = withTimeout(5_000) { restored.state.first { it.loaded } }
+        assertEquals("Supino inclinado", state.name)
+        assertEquals("Pegada fechada", state.note)
+        assertTrue(state.dirty)
+
+        restored.setName("Supino")
+        restored.setNote("Original")
+        assertFalse(restored.state.value.dirty)
     }
 }

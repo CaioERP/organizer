@@ -2,11 +2,23 @@ package com.personalorganizer.feature.training.history
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.compose.runtime.CompositionLocalProvider
+import com.personalorganizer.ui.common.OrganizerIconButton
+import com.personalorganizer.ui.icons.OrganizerIcons
+import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
@@ -579,5 +591,110 @@ class HistoryScreenTest {
         composeRule.waitForText("Não foi possível apagar")
         composeRule.waitForText("Treino A")
         assertEquals(1, runBlocking { container.history.observeEntries().first().size })
+    }
+
+    @Test
+    fun delete_rotation_doesNotWrite() {
+        val id = runBlocking {
+            val bench = own("Supino")
+            doneWorkout("Treino A", instant(2026, 12, 24, 19, 10), instant(2026, 12, 24, 20, 2), bench, SetValues(loadGrams = 40_000, reps = 10))
+        }
+        val neverExpire = object : AccessibilityManager {
+            override fun calculateRecommendedTimeoutMillis(
+                originalTimeoutMillis: Long,
+                containsIcons: Boolean,
+                containsText: Boolean,
+                containsControls: Boolean,
+            ): Long = Long.MAX_VALUE
+        }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAccessibilityManager provides neverExpire) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    HistoryScreen(container = container, onBack = {}, onOpenSession = {}, deletedSessionId = id)
+                }
+            }
+        }
+        composeRule.waitForText("Treino apagado")
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+
+        assertEquals(1, runBlocking { container.history.observeEntries().first().size })
+    }
+
+    @Test
+    fun delete_afterRecreation_undoRemainsAvailableAndRestores() {
+        val id = runBlocking {
+            val bench = own("Supino")
+            doneWorkout("Treino A", instant(2026, 12, 24, 19, 10), instant(2026, 12, 24, 20, 2), bench, SetValues(loadGrams = 40_000, reps = 10))
+        }
+        val store = ViewModelStore()
+        val owner = object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = store
+        }
+        val vm = androidx.lifecycle.ViewModelProvider(
+            owner,
+            object : androidx.lifecycle.ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+                    HistoryViewModel(container.history, LogicalDay(clock) { sp }, appScope = container.appScope) as T
+            },
+        )[HistoryViewModel::class.java]
+        vm.deleteSession(id, windowMs = Long.MAX_VALUE)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    HistoryScreen(container = container, onBack = {}, onOpenSession = {})
+                }
+            }
+        }
+
+        composeRule.waitForText("Treino apagado")
+        composeRule.onNodeWithText("Desfazer").assertIsDisplayed().performClick()
+        composeRule.waitForText("Treino A")
+        assertEquals(1, runBlocking { container.history.observeEntries().first().size })
+        store.clear()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun history_exportIcon_isNotArrowUp() {
+        val start = instant(2026, 12, 24, 19, 10)
+        val end = instant(2026, 12, 24, 20, 2)
+        val state = HistoryUiState(
+            loaded = true,
+            today = today,
+            groups = listOf(
+                HistoryMonthGroup(
+                    month = YearMonth.of(2026, 12),
+                    entries = listOf(HistoryEntry(1L, "Treino A", LocalDate.of(2026, 12, 24), start.toEpochMilli(), end.toEpochMilli())),
+                ),
+            ),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                Column(modifier = androidx.compose.ui.Modifier.background(MaterialTheme.colorScheme.background)) {
+                    Box(modifier = androidx.compose.ui.Modifier.background(MaterialTheme.colorScheme.background)) {
+                        OrganizerIconButton(
+                            icon = OrganizerIcons.ArrowUp,
+                            contentDescription = "Seta de referência",
+                            onClick = {},
+                        )
+                    }
+                    HistoryContent(state = state, onBack = {}, onOpenSession = {})
+                }
+            }
+        }
+
+        val refBmp = composeRule.onNodeWithContentDescription("Seta de referência").captureToImage().asAndroidBitmap()
+        val exportBmp = composeRule.onNodeWithContentDescription("Exportar para planilha").captureToImage().asAndroidBitmap()
+        val refPixels = IntArray(refBmp.width * refBmp.height).also {
+            refBmp.getPixels(it, 0, refBmp.width, 0, 0, refBmp.width, refBmp.height)
+        }
+        val exportPixels = IntArray(exportBmp.width * exportBmp.height).also {
+            exportBmp.getPixels(it, 0, exportBmp.width, 0, 0, exportBmp.width, exportBmp.height)
+        }
+        assertTrue(!refPixels.contentEquals(exportPixels), "Exportar não pode usar a seta para cima")
     }
 }

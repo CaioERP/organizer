@@ -1,6 +1,7 @@
 package com.personalorganizer.feature.training.exercises
 
 import androidx.annotation.StringRes
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.R
@@ -19,6 +20,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 const val MIN_LOAD_STEP_GRAMS = 500
 const val MAX_LOAD_STEP_GRAMS = 20_000
@@ -48,10 +52,13 @@ data class ExerciseEditorUiState(
     val notFound: Boolean = false,
 )
 
+private val exerciseEditorJson = Json { ignoreUnknownKeys = true }
+
 class ExerciseEditorViewModel(
     private val exerciseId: Long?,
     prefillName: String? = null,
     private val repo: ExerciseRepository,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
     private data class Snapshot(
         val name: String,
@@ -62,6 +69,19 @@ class ExerciseEditorViewModel(
         val note: String,
         val defaultRestSeconds: Int,
     )
+
+    @Serializable
+    private data class PersistedDraft(
+        val name: String,
+        val muscle: MuscleGroup,
+        val type: ExerciseType,
+        val equipment: Equipment?,
+        val loadStepGrams: Int,
+        val note: String,
+        val defaultRestSeconds: Int,
+    )
+
+    private val draftKey = "exercise_editor_draft_${exerciseId ?: "new"}"
 
     private var initial = Snapshot(
         name = prefillName.orEmpty(),
@@ -74,13 +94,39 @@ class ExerciseEditorViewModel(
     )
     private var inFlight = false
 
+    private val restoredOnCreate: PersistedDraft? = restoreDraft()
+
     private val _state = MutableStateFlow(
-        ExerciseEditorUiState(
-            loaded = exerciseId == null,
-            isNew = exerciseId == null,
-            name = initial.name,
-            dirty = !prefillName.isNullOrBlank(),
-        ),
+        if (exerciseId == null && restoredOnCreate != null) {
+            val snap = Snapshot(
+                name = restoredOnCreate.name,
+                muscle = restoredOnCreate.muscle,
+                type = restoredOnCreate.type,
+                equipment = restoredOnCreate.equipment.takeIf { restoredOnCreate.type == ExerciseType.LOAD_REPS },
+                loadStepGrams = restoredOnCreate.loadStepGrams,
+                note = restoredOnCreate.note,
+                defaultRestSeconds = restoredOnCreate.defaultRestSeconds,
+            )
+            ExerciseEditorUiState(
+                loaded = true,
+                isNew = true,
+                name = restoredOnCreate.name,
+                muscle = restoredOnCreate.muscle,
+                type = restoredOnCreate.type,
+                equipment = restoredOnCreate.equipment,
+                loadStepGrams = restoredOnCreate.loadStepGrams,
+                note = restoredOnCreate.note,
+                defaultRestSeconds = restoredOnCreate.defaultRestSeconds,
+                dirty = snap != initial,
+            )
+        } else {
+            ExerciseEditorUiState(
+                loaded = exerciseId == null,
+                isNew = exerciseId == null,
+                name = initial.name,
+                dirty = !prefillName.isNullOrBlank(),
+            )
+        },
     )
     val state: StateFlow<ExerciseEditorUiState> = _state.asStateFlow()
 
@@ -102,23 +148,57 @@ class ExerciseEditorViewModel(
                     note = existing.note.orEmpty(),
                     defaultRestSeconds = existing.defaultRestSeconds,
                 )
-                _state.value = ExerciseEditorUiState(
-                    loaded = true,
-                    isNew = false,
-                    isReady = existing.isReady,
-                    archived = existing.archived,
-                    hasHistory = hasHistory,
-                    name = existing.name,
-                    muscle = existing.muscle,
-                    type = existing.type,
-                    equipment = existing.equipment,
-                    loadStepGrams = existing.loadStepGrams,
-                    note = existing.note.orEmpty(),
-                    defaultRestSeconds = existing.defaultRestSeconds,
-                    dirty = false,
-                )
+                val restored = restoreDraft()
+                if (restored != null) {
+                    val effectiveType = if (hasHistory) existing.type else restored.type
+                    val snap = Snapshot(
+                        name = restored.name,
+                        muscle = restored.muscle,
+                        type = effectiveType,
+                        equipment = restored.equipment.takeIf { effectiveType == ExerciseType.LOAD_REPS },
+                        loadStepGrams = restored.loadStepGrams,
+                        note = restored.note,
+                        defaultRestSeconds = restored.defaultRestSeconds,
+                    )
+                    _state.value = ExerciseEditorUiState(
+                        loaded = true,
+                        isNew = false,
+                        isReady = existing.isReady,
+                        archived = existing.archived,
+                        hasHistory = hasHistory,
+                        name = restored.name,
+                        muscle = restored.muscle,
+                        type = effectiveType,
+                        equipment = restored.equipment,
+                        loadStepGrams = restored.loadStepGrams,
+                        note = restored.note,
+                        defaultRestSeconds = restored.defaultRestSeconds,
+                        dirty = snap != initial,
+                    )
+                } else {
+                    _state.value = ExerciseEditorUiState(
+                        loaded = true,
+                        isNew = false,
+                        isReady = existing.isReady,
+                        archived = existing.archived,
+                        hasHistory = hasHistory,
+                        name = existing.name,
+                        muscle = existing.muscle,
+                        type = existing.type,
+                        equipment = existing.equipment,
+                        loadStepGrams = existing.loadStepGrams,
+                        note = existing.note.orEmpty(),
+                        defaultRestSeconds = existing.defaultRestSeconds,
+                        dirty = false,
+                    )
+                }
             }
         }
+    }
+
+    private fun restoreDraft(): PersistedDraft? {
+        val raw = savedStateHandle.get<String>(draftKey) ?: return null
+        return runCatching { exerciseEditorJson.decodeFromString<PersistedDraft>(raw) }.getOrNull()
     }
 
     private fun updateEditing(transform: (ExerciseEditorUiState) -> ExerciseEditorUiState) {
@@ -132,6 +212,17 @@ class ExerciseEditorViewModel(
                 loadStepGrams = next.loadStepGrams,
                 note = next.note,
                 defaultRestSeconds = next.defaultRestSeconds,
+            )
+            savedStateHandle[draftKey] = exerciseEditorJson.encodeToString(
+                PersistedDraft(
+                    name = next.name,
+                    muscle = next.muscle,
+                    type = next.type,
+                    equipment = next.equipment,
+                    loadStepGrams = next.loadStepGrams,
+                    note = next.note,
+                    defaultRestSeconds = next.defaultRestSeconds,
+                ),
             )
             next.copy(dirty = snap != initial)
         }

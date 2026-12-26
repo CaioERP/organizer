@@ -9,16 +9,19 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -32,6 +35,7 @@ import com.personalorganizer.domain.workout.formatDuration
 import com.personalorganizer.ui.common.NumberStepper
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.organizerColors
+import kotlinx.coroutines.launch
 
 const val MIN_SETS = 1
 const val MAX_SETS = 20
@@ -56,30 +60,45 @@ fun WorkoutItemSheet(
     onSave: (WorkoutTarget) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val colors = MaterialTheme.organizerColors
     val type = item.exercise.type
     val usesReps = type == ExerciseType.LOAD_REPS || type == ExerciseType.BODYWEIGHT
     val timeStep = if (type == ExerciseType.CARDIO) CARDIO_STEP_SECONDS else TIME_STEP_SECONDS
 
-    var sets by rememberSaveable(item.id) { mutableIntStateOf(item.target.sets.coerceIn(MIN_SETS, MAX_SETS)) }
-    var warmupSets by rememberSaveable(item.id) {
-        mutableIntStateOf(item.target.warmupSets.coerceIn(MIN_WARMUP_SETS, MAX_WARMUP_SETS))
-    }
-    var repsMin by rememberSaveable(item.id) {
-        mutableIntStateOf((item.target.repsMin ?: 8).coerceIn(MIN_REPS, MAX_REPS))
-    }
-    var repsMax by rememberSaveable(item.id) {
-        mutableIntStateOf((item.target.repsMax ?: 12).coerceIn(MIN_REPS, MAX_REPS))
-    }
-    var seconds by rememberSaveable(item.id) {
-        mutableIntStateOf((item.target.seconds ?: if (type == ExerciseType.CARDIO) 1_200 else 30).coerceIn(MIN_TARGET_SECONDS, MAX_TARGET_SECONDS))
-    }
-    var restSeconds by rememberSaveable(item.id) {
-        mutableIntStateOf(item.target.restSeconds.coerceIn(MIN_ITEM_REST_SECONDS, MAX_ITEM_REST_SECONDS))
-    }
+    val initialSets = item.target.sets.coerceIn(MIN_SETS, MAX_SETS)
+    val initialWarmupSets = item.target.warmupSets.coerceIn(MIN_WARMUP_SETS, MAX_WARMUP_SETS)
+    val initialRepsMin = (item.target.repsMin ?: 8).coerceIn(MIN_REPS, MAX_REPS)
+    val initialRepsMax = (item.target.repsMax ?: 12).coerceIn(MIN_REPS, MAX_REPS)
+    val initialSeconds = (item.target.seconds ?: if (type == ExerciseType.CARDIO) 1_200 else 30)
+        .coerceIn(MIN_TARGET_SECONDS, MAX_TARGET_SECONDS)
+    val initialRestSeconds = item.target.restSeconds.coerceIn(MIN_ITEM_REST_SECONDS, MAX_ITEM_REST_SECONDS)
+
+    var sets by rememberSaveable(item.id) { mutableIntStateOf(initialSets) }
+    var warmupSets by rememberSaveable(item.id) { mutableIntStateOf(initialWarmupSets) }
+    var repsMin by rememberSaveable(item.id) { mutableIntStateOf(initialRepsMin) }
+    var repsMax by rememberSaveable(item.id) { mutableIntStateOf(initialRepsMax) }
+    var seconds by rememberSaveable(item.id) { mutableIntStateOf(initialSeconds) }
+    var restSeconds by rememberSaveable(item.id) { mutableIntStateOf(initialRestSeconds) }
     var rangeError by rememberSaveable(item.id) { mutableStateOf(false) }
+    var confirmDiscard by rememberSaveable(item.id) { mutableStateOf(false) }
+
+    val dirty = sets != initialSets ||
+        warmupSets != initialWarmupSets ||
+        (usesReps && (repsMin != initialRepsMin || repsMax != initialRepsMax)) ||
+        (!usesReps && seconds != initialSeconds) ||
+        (!isFirstOfSuperset && restSeconds != initialRestSeconds)
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (dirty) {
+                confirmDiscard = true
+                // A folha já saiu da tela quando este aviso chega: volta com o que foi editado.
+                scope.launch { sheetState.show() }
+            } else {
+                onDismiss()
+            }
+        },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background,
     ) {
@@ -205,5 +224,28 @@ fun WorkoutItemSheet(
                 Text(stringResource(R.string.workout_item_save))
             }
         }
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text(stringResource(R.string.exercise_discard_title)) },
+            text = { Text(stringResource(R.string.exercise_discard_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDiscard = false
+                        onDismiss()
+                    },
+                ) {
+                    Text(stringResource(R.string.exercise_discard_action), color = colors.alert)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) {
+                    Text(stringResource(R.string.exercise_keep_editing))
+                }
+            },
+        )
     }
 }
