@@ -48,6 +48,9 @@ class ImportantDateEditorRestoreTest {
         restoration.emulateSavedInstanceStateRestore()
 
         composeRule.onNodeWithText("Aniversário da Ana").assertExists()
+        composeRule.waitUntil(5_000) {
+            runCatching { composeRule.onNodeWithText("Salvar").assertIsEnabled() }.isSuccess
+        }
         composeRule.onNodeWithText("Salvar").assertIsEnabled()
     }
 }

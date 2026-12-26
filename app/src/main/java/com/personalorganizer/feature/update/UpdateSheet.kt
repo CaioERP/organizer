@@ -92,6 +92,7 @@ fun UpdateSheet(
     val verificationFailureMsg = stringResource(R.string.update_verification_failed)
     val backupFailureMsg = stringResource(R.string.reset_backup_failed)
     val backupTooLargeMsg = stringResource(R.string.backup_error_too_large)
+    val resetFailureMsg = stringResource(R.string.reset_failed)
     val vm: UpdateViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -103,6 +104,7 @@ fun UpdateSheet(
                     verificationFailureMessage = verificationFailureMsg,
                     backupFailureMessage = backupFailureMsg,
                     backupTooLargeMessage = backupTooLargeMsg,
+                    resetFailureMessage = resetFailureMsg,
                     safetyBackup = container.safetyBackup,
                     dataReset = container.dataReset,
                 ) as T

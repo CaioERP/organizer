@@ -31,6 +31,8 @@ sealed interface UpdateState {
     data class Failed(val message: String) : UpdateState
 }
 
+class ResetFailedException(cause: Throwable) : Exception("Data reset failed", cause)
+
 class UpdateViewModel(
     private val repo: UpdateRepository,
     private val installer: UpdateInstaller,
@@ -38,6 +40,7 @@ class UpdateViewModel(
     private val verificationFailureMessage: String,
     private val backupFailureMessage: String,
     private val backupTooLargeMessage: String,
+    private val resetFailureMessage: String,
     private val safetyBackup: SafetyBackup,
     private val dataReset: DataResetter,
 ) : ViewModel() {
@@ -73,7 +76,13 @@ class UpdateViewModel(
                         if (reset != null) {
                             _state.value = UpdateState.Preparing
                             if (!safetyBackup.create()) throw ResetBackupFailedException()
-                            dataReset.reset(reset)
+                            try {
+                                dataReset.reset(reset)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (t: Throwable) {
+                                throw ResetFailedException(t)
+                            }
                         }
                     },
                 ) { progress ->
@@ -91,6 +100,8 @@ class UpdateViewModel(
                 _state.value = UpdateState.Failed(backupFailureMessage)
             } catch (_: BackupTooLargeException) {
                 _state.value = UpdateState.Failed(backupTooLargeMessage)
+            } catch (_: ResetFailedException) {
+                _state.value = UpdateState.Failed(resetFailureMessage)
             } catch (_: Throwable) {
                 _state.value = UpdateState.Failed(failureMessage)
             }

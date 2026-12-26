@@ -98,7 +98,7 @@ object PendingRestore {
             return
         }
         val stagedDb = File(staging, BackupArchive.DB_ENTRY)
-        if (!File(staging, READY).isFile || !stagedDb.isFile) {
+        if (File(staging, FAILED).exists() || !File(staging, READY).isFile || !stagedDb.isFile) {
             try {
                 discard(filesDir, databaseFile, rename)
             } catch (e: Throwable) {
@@ -208,10 +208,12 @@ object PendingRestore {
         deleteStaging: (File) -> Unit,
     ) {
         val staging = File(filesDir, STAGING_DIR)
+        val ready = File(staging, READY)
+        val failed = File(staging, FAILED)
         var marked = false
         try {
             // Primeiro, e sem precisar de espaço: daqui em diante nenhum início a aplica.
-            rename(File(staging, READY), File(staging, FAILED))
+            rename(ready, failed)
             marked = true
         } catch (e: Throwable) {
             Log.e(TAG, "Falha ao marcar a restauração como abandonada", e)
@@ -221,8 +223,18 @@ object PendingRestore {
         } catch (e: Throwable) {
             Log.e(TAG, "Falha ao desfazer a restauração; os arquivos antigos ficam em .bak", e)
         }
-        // Sem a marca, o descarte tirou o READY sem deixar aviso. Se o READY ficou, o próximo início tenta de novo.
-        if (!marked && !File(staging, READY).exists()) {
+        // Se renomear READY para FAILED e a volta falharem juntos, cria FAILED e apaga READY para não repetir.
+        if (!marked && ready.exists()) {
+            try {
+                mark(failed)
+                delete(ready)
+                marked = true
+            } catch (e: Throwable) {
+                Log.e(TAG, "Falha ao trocar READY por FAILED", e)
+            }
+        }
+        // Sem a marca, o descarte tirou o READY sem deixar aviso.
+        if (!marked && !ready.exists()) {
             try {
                 mark(File(filesDir, FAILURE_RECORD))
             } catch (e: Throwable) {
@@ -248,7 +260,7 @@ object PendingRestore {
         val staging = File(filesDir, STAGING_DIR)
         val ready = File(staging, READY)
         val failed = File(staging, FAILED)
-        if (ready.exists() && isDatabaseReplaced(staging, databaseFile)) {
+        if (!failed.exists() && ready.exists() && isDatabaseReplaced(staging, databaseFile)) {
             MediaDirs.ALL.forEach { backupOf(filesDir, it).deleteRecursively() }
         } else if (ready.exists() || failed.exists()) {
             rollback(filesDir, staging, rename)

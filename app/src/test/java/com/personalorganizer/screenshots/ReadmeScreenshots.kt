@@ -408,6 +408,7 @@ class ReadmeScreenshots {
                 )
             }
         }
+        awaitCheckIn()
         capture("03-checkin")
     }
 
@@ -470,6 +471,9 @@ class ReadmeScreenshots {
             OrganizerTheme(ThemeMode.LIGHT) {
                 ProgressScreen(container = container)
             }
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Humor nas últimas 5 semanas").fetchSemanticsNodes().isNotEmpty()
         }
         capture("06-progresso")
     }
@@ -583,6 +587,12 @@ class ReadmeScreenshots {
         }
     }
 
+    private fun awaitCheckIn() {
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Quantas horas você dormiu?").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     @Test
     fun capture11_hojeComNavegacao() {
         show(ThemeMode.LIGHT) { AppNav(container = container) }
@@ -600,6 +610,7 @@ class ReadmeScreenshots {
     @Test
     fun capture13_checkinEscuro() {
         show(ThemeMode.DARK) { CheckInContent() }
+        awaitCheckIn()
         capture("13-checkin-escuro")
     }
 
