@@ -11,6 +11,7 @@ import com.personalorganizer.data.repo.ExerciseDraft
 import com.personalorganizer.domain.workout.ExerciseType
 import com.personalorganizer.domain.workout.MuscleGroup
 import com.personalorganizer.domain.workout.StartResult
+import com.personalorganizer.killProcess
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -57,6 +58,7 @@ class RestTimerStoreTest {
         SystemClock.sleep(30_000 + 20_000)
         assertTrue(first.restTimer.finishIfDue(run.token, fromBackup = false))
 
+        app.killProcess()
         app.onCreate()
 
         fun set() = runBlocking { app.container.sessions.observeSession(session).first()!!.exercises[0].sets[0] }
@@ -76,6 +78,7 @@ class RestTimerStoreTest {
         val mark = File(app.filesDir, "restore_applied")
         mark.writeText(System.currentTimeMillis().toString())
 
+        app.killProcess()
         app.onCreate()
 
         assertEquals(TimerState.Idle, app.container.restTimer.state.value)

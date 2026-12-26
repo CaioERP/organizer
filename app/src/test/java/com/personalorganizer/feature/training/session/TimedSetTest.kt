@@ -366,7 +366,10 @@ class TimedSetTest {
         }
         show(id)
 
-        composeRule.onNodeWithText("3 s").assertIsDisplayed()
+        composeRule.onAllNodesWithText("3 s").apply {
+            assertCountEquals(3)
+            get(0).assertIsDisplayed()
+        }
         composeRule.onNodeWithContentDescription("Diminuir tempo").assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("Aumentar tempo").assertIsEnabled()
 

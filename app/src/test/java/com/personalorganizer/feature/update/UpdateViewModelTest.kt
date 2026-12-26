@@ -151,6 +151,7 @@ class UpdateViewModelTest {
             verificationFailureMessage = "A atualização baixada não é deste app ou não tem a mesma assinatura. Instalação cancelada.",
             backupFailureMessage = BACKUP_FAILURE,
             backupTooLargeMessage = BACKUP_TOO_LARGE,
+            resetFailureMessage = RESET_FAILURE,
             safetyBackup = safetyBackup,
             dataReset = dataReset,
         ).also { createdVms.add(it) }
@@ -273,6 +274,18 @@ class UpdateViewModelTest {
 
         assertEquals(BACKUP_TOO_LARGE, failed.message)
         assertEquals(emptyList(), events)
+    }
+
+    @Test
+    fun withReset_whenDataResetFails_doesNotReportDownloadFailure(): Unit = runBlocking {
+        val (vm, _, _) = createSetup(
+            dataReset = DataResetter { throw IOException("discard failed") },
+        )
+
+        vm.start(reset = ResetMode.RECORDS)
+        val failed = withTimeout(5_000) { vm.state.first { it is UpdateState.Failed } } as UpdateState.Failed
+
+        assertEquals(RESET_FAILURE, failed.message)
     }
 
     @Test
@@ -459,5 +472,6 @@ class UpdateViewModelTest {
     private companion object {
         const val BACKUP_FAILURE = "Não deu para fazer a cópia de segurança. Nada foi apagado."
         const val BACKUP_TOO_LARGE = "O backup ficou grande demais."
+        const val RESET_FAILURE = "Não deu para apagar os dados. Tente de novo."
     }
 }

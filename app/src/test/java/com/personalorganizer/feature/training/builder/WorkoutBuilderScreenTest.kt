@@ -12,7 +12,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -54,6 +56,7 @@ import java.io.File
 import java.time.Clock
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -452,6 +455,16 @@ class WorkoutBuilderScreenTest {
                 }
             }
 
+            fun waitForUndoToDismiss() {
+                // Prazo real de 5 s para máquina carregada, saindo assim que a outra ação esconder o Desfazer.
+                val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                while (composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isNotEmpty()) {
+                    if (System.nanoTime() >= deadlineNanos) break
+                    Thread.sleep(30)
+                    composeRule.mainClock.advanceTimeByFrame()
+                }
+            }
+
             composeRule.waitForText("Supino reto")
             // 1. Remover Tríceps corda -> abre Desfazer -> mover Supino reto fecha o Desfazer.
             composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Tríceps corda"))
@@ -464,13 +477,7 @@ class WorkoutBuilderScreenTest {
             composeRule.onNodeWithContentDescription("Mais opções para Supino reto").performClick()
             composeRule.onNodeWithText("Mover para baixo").performClick()
             composeRule.mainClock.autoAdvance = false
-            // Bem antes dos 5 s do Desfazer: só some assim se a gravação da outra ação o esconder.
-            // O relógio fica parado (no máximo ~1 s virtual); a gravação no banco corre em tempo real.
-            repeat(60) {
-                if (composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isEmpty()) return@repeat
-                Thread.sleep(30)
-                composeRule.mainClock.advanceTimeByFrame()
-            }
+            waitForUndoToDismiss()
             composeRule.onAllNodesWithText("Desfazer").assertCountEquals(0)
             composeRule.mainClock.autoAdvance = true
             composeRule.onNodeWithText("Exercício tirado do treino").assertDoesNotExist()
@@ -486,13 +493,7 @@ class WorkoutBuilderScreenTest {
             composeRule.onNodeWithContentDescription("Mais opções para Crucifixo").performClick()
             composeRule.onNodeWithText("Juntar com o próximo").performClick()
             composeRule.mainClock.autoAdvance = false
-            // Bem antes dos 5 s do Desfazer: só some assim se a gravação da outra ação o esconder.
-            // O relógio fica parado (no máximo ~1 s virtual); a gravação no banco corre em tempo real.
-            repeat(60) {
-                if (composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isEmpty()) return@repeat
-                Thread.sleep(30)
-                composeRule.mainClock.advanceTimeByFrame()
-            }
+            waitForUndoToDismiss()
             composeRule.onAllNodesWithText("Desfazer").assertCountEquals(0)
             composeRule.mainClock.autoAdvance = true
             composeRule.onNodeWithText("Exercício tirado do treino").assertDoesNotExist()
@@ -501,5 +502,62 @@ class WorkoutBuilderScreenTest {
             db.close()
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun sheet_dismissWithChanges_asksBeforeDiscarding() {
+        var dismissed = 0
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                WorkoutItemSheet(
+                    item = item(1, "Supino reto"),
+                    isFirstOfSuperset = false,
+                    onDismiss = { dismissed++ },
+                    onSave = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Aumentar Séries").performClick()
+        composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).onFirst()
+            .performSemanticsAction(SemanticsActions.Dismiss)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Descartar alterações?").assertIsDisplayed()
+        assertEquals(0, dismissed)
+
+        composeRule.onNodeWithText("Continuar editando").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Descartar alterações?").assertDoesNotExist()
+        composeRule.onNodeWithText("Salvar").assertIsDisplayed()
+
+        composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).onFirst()
+            .performSemanticsAction(SemanticsActions.Dismiss)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Descartar").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun sheet_dismissUntouched_closesWithoutAsking() {
+        var dismissed = 0
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                WorkoutItemSheet(
+                    item = item(1, "Supino reto"),
+                    isFirstOfSuperset = false,
+                    onDismiss = { dismissed++ },
+                    onSave = {},
+                )
+            }
+        }
+
+        composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).onFirst()
+            .performSemanticsAction(SemanticsActions.Dismiss)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Descartar alterações?").assertDoesNotExist()
+        assertEquals(1, dismissed)
     }
 }

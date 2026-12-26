@@ -278,4 +278,32 @@ class WorkoutPassTest {
         // Um erro de leitura não desliga o passe até reiniciar o app.
         withTimeout(5_000) { recovering.pass.first { it == WorkoutPass.Pass.Session(id) } }
     }
+
+    @Test
+    fun dbError_keepsLeftSessionId() = runBlocking<Unit> {
+        val id = startWorkout()
+        val exId = sessions.observeSession(id).first()!!.exercises[0].exerciseId
+        val recovering = WorkoutPass(
+            sessions = sessions,
+            nowMillis = { nowWallMs },
+            elapsedRealtime = { nowElapsedMs },
+            scope = scope,
+            retryDelayMs = 50,
+        )
+        withTimeout(5_000) { recovering.pass.first { it == WorkoutPass.Pass.Session(id) } }
+        recovering.leave()
+        assertEquals(WorkoutPass.Pass.None, recovering.pass.value)
+        assertTrue(recovering.canReturn.value)
+
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("ALTER TABLE workout_sessions RENAME TO workout_sessions_off")
+        exercises.setNote(exId, "x")
+        withTimeout(5_000) { recovering.canReturn.first { !it } }
+        assertEquals(WorkoutPass.Pass.None, recovering.pass.value)
+
+        sql.execSQL("ALTER TABLE workout_sessions_off RENAME TO workout_sessions")
+
+        withTimeout(5_000) { recovering.canReturn.first { it } }
+        assertEquals(WorkoutPass.Pass.None, recovering.pass.value)
+    }
 }

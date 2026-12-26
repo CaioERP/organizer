@@ -26,16 +26,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
+import com.personalorganizer.core.lock.AppLockController
 import com.personalorganizer.core.lock.WorkoutPass
 import com.personalorganizer.feature.training.exercises.ExerciseListScreen
 import com.personalorganizer.feature.training.exercises.ExercisePick
 import com.personalorganizer.feature.training.session.SessionScreen
 import com.personalorganizer.feature.training.session.WorkoutSummaryScreen
 import com.personalorganizer.ui.nav.RouteFrame
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val STALE_CHECK_MS = 60_000L
 private const val SESSION_STATE_KEY = "session"
@@ -68,6 +72,31 @@ private sealed interface LockedRoute {
 private class LockedHostStoreOwner : ViewModel(), ViewModelStoreOwner {
     override val viewModelStore = ViewModelStore()
     private val pickerStores = mutableMapOf<Int, ViewModelStore>()
+    private var watchedAppLock: AppLockController? = null
+    private var finishingId: Long? = null
+
+    fun setFinishing(workoutPass: WorkoutPass, sessionId: Long, active: Boolean) {
+        finishingId = if (active) sessionId else finishingId.takeIf { it != sessionId }
+        workoutPass.setFinishing(sessionId, active)
+    }
+
+    /** Se autenticar durante a rotação, o host não volta a montar e precisa soltar o passe aqui. */
+    fun watchLock(container: AppContainer) {
+        if (watchedAppLock === container.appLock) return
+        watchedAppLock = container.appLock
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var wasLocked = container.appLock.locked.value
+            container.appLock.locked.collect { isLocked ->
+                if (wasLocked && !isLocked) {
+                    finishingId?.let { id ->
+                        finishingId = null
+                        container.workoutPass.setFinishing(id, false)
+                    }
+                }
+                wasLocked = isLocked
+            }
+        }
+    }
 
     fun pickerOwner(visitId: Int): ViewModelStoreOwner {
         val store = pickerStores.getOrPut(visitId) { ViewModelStore() }
@@ -143,6 +172,10 @@ fun LockedWorkoutHost(
     )
     val context = LocalContext.current
 
+    LaunchedEffect(hostOwner, container) {
+        hostOwner.watchLock(container)
+    }
+
     // Declarado antes do filho: no onDispose, os filhos (vm.flush) rodam primeiro e depois a loja é limpa.
     DisposableEffect(hostOwner) {
         onDispose {
@@ -200,7 +233,7 @@ fun LockedWorkoutHost(
                                     openDiscard = false,
                                     onDiscardRequest = { onDiscard(pass.id) },
                                     onFinishingChange = { active ->
-                                        container.workoutPass.setFinishing(pass.id, active)
+                                        hostOwner.setFinishing(container.workoutPass, pass.id, active)
                                     },
                                 )
                             }

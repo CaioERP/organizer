@@ -24,12 +24,12 @@ fun formatKg(grams: Long): String {
     return "${kg.replace('.', ',')} kg"
 }
 
-/** 45 → "45s"; 65 → "1min05"; 120 → "2min". */
+/** 45 → "45 s"; 65 → "1min05"; 120 → "2min". */
 fun formatDuration(seconds: Int): String {
     val minutes = seconds / 60
     val rest = seconds % 60
     return when {
-        minutes == 0 -> "${rest}s"
+        minutes == 0 -> "$rest s"
         rest == 0 -> "${minutes}min"
         else -> "${minutes}min${rest.toString().padStart(2, '0')}"
     }

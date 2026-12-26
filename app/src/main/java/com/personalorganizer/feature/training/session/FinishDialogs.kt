@@ -53,9 +53,12 @@ fun FinishDialogs(
                         ),
                     )
                 },
-                confirmButton = {
+                // Botões vão no corpo que rola: com fonte grande ou em paisagem nada fica cortado.
+                text = {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(Space.xs),
                     ) {
                         Button(
@@ -92,6 +95,7 @@ fun FinishDialogs(
                         }
                     }
                 },
+                confirmButton = {},
             )
         }
         is FinishPrompt.Discard -> {
@@ -108,16 +112,16 @@ fun FinishDialogs(
                         ),
                     )
                 },
-                text = if (prompt.nothingConfirmed) {
-                    null
-                } else {
-                    { Text(stringResource(R.string.finish_discard_body)) }
-                },
-                confirmButton = {
+                text = {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(Space.xs),
                     ) {
+                        if (!prompt.nothingConfirmed) {
+                            Text(stringResource(R.string.finish_discard_body))
+                        }
                         TextButton(
                             onClick = onDiscard,
                             enabled = !busy,
@@ -138,6 +142,7 @@ fun FinishDialogs(
                         }
                     }
                 },
+                confirmButton = {},
             )
         }
     }

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 
@@ -50,12 +51,18 @@ class WorkoutPass(
     private var finishingSessionId: Long? = null
     private var stoppedAt: Long? = null
 
+    private sealed interface Observed {
+        data class Value(val session: WorkoutSession?) : Observed
+        data object Error : Observed
+    }
+
     init {
         scope.launch {
             sessions.observeActiveId()
                 .flatMapLatest { id ->
                     if (id == null) flowOf(null) else sessions.observeSession(id)
                 }
+                .map<WorkoutSession?, Observed> { Observed.Value(it) }
                 // Com o erro, o passe fica em None (o lado seguro: o app segue bloqueado) e a leitura recomeça depois.
                 .retryWhen { e, _ ->
                     try {
@@ -63,17 +70,22 @@ class WorkoutPass(
                     } catch (_: RuntimeException) {
                         // Pure JVM unit tests without Robolectric do not mock android.util.Log.
                     }
-                    emit(null)
+                    emit(Observed.Error)
                     delay(retryDelayMs)
                     true
                 }
-                .collect { session ->
-                    val active = session?.takeIf { it.endedAt == null }
+                .collect { observed ->
                     synchronized(lock) {
                         activeLoaded = true
-                        activeSession = active
-                        if (active == null) {
-                            leftSessionId = null
+                        when (observed) {
+                            Observed.Error -> activeSession = null
+                            is Observed.Value -> {
+                                val active = observed.session?.takeIf { it.endedAt == null }
+                                activeSession = active
+                                if (active == null) {
+                                    leftSessionId = null
+                                }
+                            }
                         }
                         recomputeLocked()
                     }

@@ -883,6 +883,41 @@ class SessionScreenTest {
         composeRule.onNodeWithText("Desfazer").assertDoesNotExist()
     }
 
+    @Test
+    fun elapsedMinutes_doesNotShowZeroForOneFrameOnOpen() {
+        val start = fixture.now
+        val id = prefilled()
+        fixture.now = start.plusSeconds(25 * 60)
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    SessionScreen(
+                        sessionId = id,
+                        container = fixture.container,
+                        onBack = {},
+                        onFinished = { _, _ -> },
+                        onDiscard = {},
+                        onAddExercise = {},
+                        onSwapExercise = {},
+                    )
+                }
+            }
+            val deadline = System.currentTimeMillis() + 5_000
+            while (composeRule.onAllNodesWithText("Supino").fetchSemanticsNodes().isEmpty()) {
+                check(System.currentTimeMillis() < deadline) { "Timed out waiting for Supino" }
+                composeRule.mainClock.advanceTimeByFrame()
+                Thread.sleep(10)
+            }
+            // No primeiro quadro em que o treino aparece, não pode mostrar "0 min".
+            composeRule.onAllNodesWithText("0 min").assertCountEquals(0)
+            composeRule.onNodeWithText("25 min").assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
     private companion object {
         const val EMPTY_MESSAGE = "Nenhum exercício ainda. Toque em Adicionar exercício."
     }

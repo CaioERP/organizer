@@ -28,8 +28,8 @@ class ImportantDateEditorRestoreTest {
     val composeRule = createComposeRule()
 
     /**
-     * "Salvando" é um estado transitório do que a tela está fazendo agora: se for restaurado depois de uma
-     * recriação, "Salvar" fica desabilitado para sempre, porque a gravação que o ligou já não existe.
+     * A gravação continua no ViewModel enquanto a tela é recriada: "Salvar" volta a ficar disponível quando ela
+     * termina, e não fica desabilitado para sempre.
      */
     @Test
     @Config(qualifiers = "w411dp-h915dp")
@@ -48,6 +48,9 @@ class ImportantDateEditorRestoreTest {
         restoration.emulateSavedInstanceStateRestore()
 
         composeRule.onNodeWithText("Aniversário da Ana").assertExists()
+        composeRule.waitUntil(5_000) {
+            runCatching { composeRule.onNodeWithText("Salvar").assertIsEnabled() }.isSuccess
+        }
         composeRule.onNodeWithText("Salvar").assertIsEnabled()
     }
 }

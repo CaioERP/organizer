@@ -1615,4 +1615,173 @@ class SessionViewModelTest {
 
         assertEquals(FinishPrompt.Discard(nothingConfirmed = false), vm.state.value.finishPrompt)
     }
+
+    @Test
+    fun undoRemoval_keepsOtherFailedWritesOnSameSet() = runBlocking<Unit> {
+        val id = prefilled()
+        val vm = open(id)
+        val first = fixture.set(id, 0).id
+        failOn("UPDATE")
+        vm.confirmOpen(first)
+        vm.await { saveFailed }
+        stopFailing()
+
+        vm.removeSet(first, windowMs = 60_000)
+        vm.await { hasPendingRemoval }
+        assertTrue(vm.undoRemoveSet())
+        vm.await { !hasPendingRemoval }
+
+        assertTrue(vm.state.value.saveFailed)
+        vm.retry()
+
+        fixture.await { confirmedCount(id) == 1 }
+        vm.await { !saveFailed }
+    }
+
+    @Test
+    fun retry_withCommonFailureFailedDiscardAndPendingRemoval_flushesRemovalAndRepeatsDiscard() = runBlocking<Unit> {
+        val id = prefilled()
+        val vm = open(id)
+        val first = fixture.set(id, 0).id
+        val second = fixture.set(id, 1).id
+        failOn("UPDATE")
+        vm.typeLoad(second, "55")
+        vm.commit(second)
+        vm.await { saveFailed }
+        failSessionsOn("DELETE")
+        vm.discardSession()
+        vm.await { !finishing }
+        vm.settle()
+        stopFailing()
+        stopFailingSessions()
+        vm.removeSet(first, windowMs = 60_000)
+        vm.await { hasPendingRemoval }
+
+        vm.retry()
+
+        val ui = vm.await { finishPrompt != null }
+        assertTrue(ui.finishPrompt is FinishPrompt.Discard)
+        fixture.await { setCount(id) == 2 && fixture.set(id, 0).values.loadGrams == 55_000 }
+    }
+
+    @Test
+    fun retry_ofAFailedTimedStop_recordsMeasuredTimeEvenAfterAnotherTimedSetStarted() = runBlocking<Unit> {
+        val (id, a, b) = twoTimedSets()
+        val vm = open(id)
+        vm.startTimedSet(a)
+        fixture.await { runningTimedSet() == a }
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(20))
+        elapsed += 1_000
+        failOn("UPDATE")
+        vm.stopTimedSet(a)
+        vm.await { saveFailed }
+        stopFailing()
+
+        vm.startTimedSet(b)
+        fixture.await { runningTimedSet() == b }
+        vm.retry()
+
+        fixture.await { fixture.set(id, 0).confirmedAt != null }
+        assertEquals(20, fixture.set(id, 0).values.seconds)
+        assertEquals(b, runningTimedSet())
+    }
+
+    @Test
+    fun failedTimedStop_alarmDoesNotOverwriteWithTarget() = runBlocking<Unit> {
+        val (id, a, _) = twoTimedSets()
+        val vm = open(id)
+        vm.startTimedSet(a)
+        fixture.await { runningTimedSet() == a }
+        val runA = fixture.container.workoutRunner.timerState.value.currentRun!!
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(15))
+        elapsed += 15_000
+        failOn("UPDATE")
+        vm.stopTimedSet(a)
+        vm.await { saveFailed }
+        stopFailing()
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(50))
+        elapsed += 50_000
+        fixture.container.workoutRunner.onDeadline(runA.token, fromBackup = true)
+        vm.settle()
+        assertNull(fixture.set(id, 0).confirmedAt)
+
+        vm.retry()
+        fixture.await { fixture.set(id, 0).confirmedAt != null }
+        assertEquals(15, fixture.set(id, 0).values.seconds)
+    }
+
+    @Test
+    fun retry_ofAFailedTimedStart_doesNotReplaceARunningRest() = runBlocking<Unit> {
+        val bench = fixture.own("Supino")
+        val plank = fixture.own("Prancha", ExerciseType.TIME)
+        fixture.past(bench, SetValues(40_000, 10))
+        val id = fixture.start(bench, plank)
+        val vm = open(id)
+        val benchSet = fixture.set(id, 0, exercise = 0).id
+        val plankSet = fixture.set(id, 0, exercise = 1).id
+        failOn("UPDATE")
+        vm.stepTime(plankSet, up = true)
+        vm.startTimedSet(plankSet)
+        vm.await { saveFailed }
+        vm.settle()
+        stopFailing()
+
+        vm.confirmOpen(benchSet)
+        fixture.await {
+            val run = fixture.container.restTimer.state.value.currentRun
+            run?.kind == TimerKind.REST && run.setId == benchSet
+        }
+        vm.retry()
+        vm.settle()
+
+        val run = fixture.container.restTimer.state.value.currentRun
+        assertEquals(TimerKind.REST, run?.kind)
+        assertEquals(benchSet, run?.setId)
+    }
+
+    @Test
+    fun retry_afterAddSetSavesAndReloadFails_doesNotDuplicateSet() = runBlocking<Unit> {
+        val id = prefilled()
+        val vm = open(id)
+        val exerciseId = fixture.session(id).exercises[0].id
+        sql("ALTER TABLE exercises RENAME TO exercises_off")
+
+        vm.addSet(exerciseId)
+        vm.await { saveFailed }
+        sql("ALTER TABLE exercises_off RENAME TO exercises")
+
+        vm.retry()
+        vm.await { !saveFailed }
+        vm.settle()
+
+        assertEquals(4, setCount(id))
+    }
+
+    @Test
+    fun staleFinish_whenStoppedAtInvalidField_resetsStaleChoiceMade() = runBlocking<Unit> {
+        val id = prefilled()
+        sessions.confirm(fixture.set(id, 0).id)
+        val second = fixture.set(id, 1).id
+        val vm = open(id)
+        vm.staleDialogShown()
+        vm.typeLoad(second, "2000")
+        vm.finishStale(fixture.now.minusSeconds(3_600).toEpochMilli())
+        vm.await { focus?.kind == FieldErrorKind.LOAD_RANGE && staleDismissed }
+
+        vm.typeLoad(second, "50")
+        vm.commit(second)
+        fixture.await { fixture.set(id, 1).values.loadGrams == 50_000 }
+
+        failSessionsOn("DELETE")
+        vm.discardSession()
+        vm.await { saveFailed && !finishing }
+        stopFailingSessions()
+
+        vm.clearStaleDismissal()
+        vm.staleDialogShown()
+
+        vm.await { !saveFailed }
+        assertFalse(vm.hasPendingFinish)
+    }
 }

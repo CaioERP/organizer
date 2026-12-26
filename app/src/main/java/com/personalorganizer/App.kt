@@ -21,7 +21,7 @@ class App : Application() {
     lateinit var container: AppContainer
         @VisibleForTesting internal set
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @VisibleForTesting internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var lastFontScale: Float = 0f
 
     override fun onCreate() {

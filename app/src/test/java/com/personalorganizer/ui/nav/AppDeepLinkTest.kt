@@ -135,4 +135,18 @@ class AppDeepLinkTest {
         assertNull(AppDeepLink.fromBundle(cleared))
         assertNull(AppDeepLink.fromBundle(null))
     }
+
+    @Test
+    fun bundleRoundTrip_preservesWorkoutDiscardAndSessionId_whileIntentIgnoresThem() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val discardLink = AppDeepLink.Workout(discard = true, sessionId = 42L)
+        val state = Bundle()
+        AppDeepLink.writeToBundle(state, discardLink)
+
+        assertEquals(discardLink, AppDeepLink.fromBundle(state))
+
+        val intent = AppDeepLink.toIntent(ctx, discardLink)
+        assertEquals(setOf(AppDeepLink.EXTRA_TYPE), intent.extras!!.keySet())
+        assertEquals(AppDeepLink.Workout(discard = false, sessionId = null), AppDeepLink.fromIntent(intent))
+    }
 }

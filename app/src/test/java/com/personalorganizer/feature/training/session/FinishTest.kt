@@ -702,4 +702,64 @@ class FinishTest {
         assertEquals(1, askCount)
         composeRule.onAllNodesWithText("O alarme toca, mas sem o tempo na notificação").assertCountEquals(0)
     }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun staleDiscard_failure_survivesRotation() {
+        fixture.now = Instant.parse("2026-12-24T19:40:00-03:00")
+        val id = prefilled()
+        fixture.now = Instant.parse("2026-12-25T00:10:00-03:00")
+        showSession(id)
+        composeRule.waitForText("Este treino está parado desde as 19:40")
+        sql("CREATE TRIGGER fail_discard BEFORE DELETE ON workout_sessions BEGIN SELECT RAISE(ABORT, 'x'); END")
+
+        composeRule.onNodeWithText("Descartar").performClick()
+        composeRule.waitForText("Tentar de novo")
+        sql("DROP TRIGGER fail_discard")
+
+        composeRule.runOnIdle { screenKey++ }
+        composeRule.waitForText("Este treino está parado desde as 19:40")
+        val dialogRetry = composeRule.onNode(hasText("Tentar de novo") and hasAnyAncestor(isDialog()))
+        dialogRetry.assertIsDisplayed()
+        dialogRetry.performClick()
+        composeRule.waitUntilIdle { runBlocking { fixture.container.sessions.observeSession(id).first() == null } }
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w640dp-h360dp-xhdpi")
+    fun finishDialogs_atFont2AndLandscape_everyButtonIsReachable() {
+        var prompt by mutableStateOf<FinishPrompt?>(FinishPrompt.PendingSets(2))
+        composeRule.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(base.density, 2f)) {
+                OrganizerTheme(ThemeMode.LIGHT) {
+                    FinishDialogs(
+                        prompt = prompt,
+                        busy = false,
+                        onFinishWithout = {},
+                        onConfirmAll = {},
+                        onDiscard = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        for (text in listOf("Finalizar sem elas", "Confirmar todas", "Voltar")) {
+            composeRule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+
+        for (nothingConfirmed in listOf(false, true)) {
+            prompt = FinishPrompt.Discard(nothingConfirmed)
+            composeRule.waitForIdle()
+            for (text in listOf("Descartar", "Voltar")) {
+                composeRule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
+                    .performScrollTo()
+                    .assertIsDisplayed()
+            }
+        }
+    }
 }

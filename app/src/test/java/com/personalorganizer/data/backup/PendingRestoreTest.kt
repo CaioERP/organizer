@@ -665,21 +665,24 @@ class PendingRestoreTest {
     }
 
     /**
-     * Sem a marca e sem a volta não há como abandonar: o `READY` fica e o próximo início aplica o backup, então
-     * o que for salvo nesse intervalo acaba substituído.
+     * Se renomear READY para FAILED e a volta falharem juntos, `FAILED` é criado e `READY` sai: os dados atuais
+     * (e `.bak`) ficam preservados, o aviso é exibido e o próximo início conclui a volta sem repetir o backup.
      */
     @Test
-    fun whenNeitherTheMarkNorTheRollbackWorksTheRestoreIsStillPending() {
+    fun whenRenameToFailedAndRollbackBothFail_createsFailedAndRemovesReadyWithoutLosingData() {
         seedAllAndStage()
 
         PendingRestore.applyIfPresent(filesDir, dbFile, rename = brokenAfterDatabaseRename(markFails = true))
 
         assertEverythingIsKept()
-        assertTrue(File(staging, PendingRestore.READY).isFile)
-        assertFalse(PendingRestore.hasFailureToReport(filesDir))
+        assertTrue(File(staging, "FAILED").isFile)
+        assertFalse(File(staging, PendingRestore.READY).exists())
+        assertTrue(PendingRestore.hasFailureToReport(filesDir))
+
+        // Como se o processo tivesse morrido entre criar FAILED e apagar READY: FAILED vence.
+        assertTrue(File(staging, PendingRestore.READY).createNewFile())
         PendingRestore.applyIfPresent(filesDir, dbFile)
-        assertRestored()
-        assertFalse(PendingRestore.hasFailureToReport(filesDir))
+        assertOldDataIsBack()
     }
 
     private fun saveAfterTheFailure() = mediaDirs.forEach { write(filesDir, "$it/tirada_depois.jpg") }

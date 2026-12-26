@@ -1,9 +1,11 @@
 package com.personalorganizer.feature.training.exercises
 
 import android.content.Context
+import android.util.Log
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
+import org.robolectric.shadows.ShadowLog
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.repo.ExerciseDraft
 import com.personalorganizer.data.repo.ExerciseRepository
@@ -453,6 +455,92 @@ class ExerciseListViewModelTest {
         db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_show")
         vm.showAgain(prancha.id)
         withTimeout(5_000) { vm.state.first { !it.saveFailed && it.hiddenReady.isEmpty() } }
+        job.cancel()
+    }
+
+    @Test
+    fun swap_initDatabaseFailure_showsErrorInsteadOfCrashing() = runBlocking {
+        exercises.ensureCatalog()
+        db.openHelper.writableDatabase.execSQL("DROP TABLE workout_session_exercises")
+        val vm = newVm(ExercisePick.Swap(1L))
+        val job = launch { vm.state.collect {} }
+
+        val failed = withTimeout(5_000) { vm.state.first { it.saveFailed } }
+        assertTrue(failed.saveFailed)
+        job.cancel()
+    }
+
+    @Test
+    fun add_fromWorkoutBuilder_databaseFailureAfterLeaving_logsError() = runBlocking {
+        exercises.ensureCatalog()
+        val prancha = exercises.observeVisible().first().first { it.catalogKey == "prancha" }
+        val workoutId = workouts.create("Core")
+        val store = androidx.lifecycle.ViewModelStore()
+        val vm = storeVm(store, ExercisePick.ForWorkout(workoutId))
+        val job = launch { vm.state.collect {} }
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        vm.toggleSelection(prancha.id)
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_add_after_leave BEFORE INSERT ON workout_items BEGIN SELECT RAISE(ABORT, 'falhou'); END",
+        )
+        ShadowLog.clear()
+
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val hold = launch(Dispatchers.IO) {
+            db.withTransaction {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        vm.addSelected {}
+        store.clear()
+        release.complete(Unit)
+        hold.join()
+
+        withTimeout(5_000) {
+            while (ShadowLog.getLogs().none { it.type == Log.ERROR && it.tag == "ExerciseListViewModel" }) {
+                kotlinx.coroutines.delay(10)
+            }
+        }
+        job.cancel()
+    }
+
+    @Test
+    fun add_fromSessionPicker_databaseFailureAfterLeaving_logsError() = runBlocking {
+        exercises.ensureCatalog()
+        val prancha = exercises.observeVisible().first().first { it.catalogKey == "prancha" }
+        val sessionId = (sessions.start(null) as StartResult.Started).id
+        val store = androidx.lifecycle.ViewModelStore()
+        val vm = storeVm(store, ExercisePick.ForSession(sessionId))
+        val job = launch { vm.state.collect {} }
+        withTimeout(5_000) { vm.state.first { it.loaded } }
+        vm.toggleSelection(prancha.id)
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_add_session_after_leave BEFORE INSERT ON workout_session_exercises BEGIN SELECT RAISE(ABORT, 'falhou'); END",
+        )
+        ShadowLog.clear()
+
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val hold = launch(Dispatchers.IO) {
+            db.withTransaction {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        vm.addSelected {}
+        store.clear()
+        release.complete(Unit)
+        hold.join()
+
+        withTimeout(5_000) {
+            while (ShadowLog.getLogs().none { it.type == Log.ERROR && it.tag == "ExerciseListViewModel" }) {
+                kotlinx.coroutines.delay(10)
+            }
+        }
         job.cancel()
     }
 }

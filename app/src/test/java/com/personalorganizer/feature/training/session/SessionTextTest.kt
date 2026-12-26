@@ -31,7 +31,7 @@ class SessionTextTest {
 
     @Test
     fun setText_timeAndCardio() {
-        assertEquals("45s", setText(ExerciseType.TIME, SetValues(seconds = 45)))
+        assertEquals("45 s", setText(ExerciseType.TIME, SetValues(seconds = 45)))
         assertEquals("20min, 3,2 km", setText(ExerciseType.CARDIO, SetValues(seconds = 1_200, distanceMeters = 3_200)))
         assertEquals("3,25 km", setText(ExerciseType.CARDIO, SetValues(distanceMeters = 3_250)))
         assertEquals("–", setText(ExerciseType.CARDIO, SetValues()))
@@ -123,7 +123,7 @@ class SessionTextTest {
             lastTimeText(last(load(null, 10), load(null, 8)), ExerciseType.BODYWEIGHT, today),
         )
         assertEquals(
-            "Última vez (18/12): 45s, 1min",
+            "Última vez (18/12): 45 s, 1min",
             lastTimeText(last(SetValues(seconds = 45), SetValues(seconds = 60)), ExerciseType.TIME, today),
         )
     }

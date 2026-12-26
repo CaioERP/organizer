@@ -66,7 +66,10 @@ class RestTimerService : Service() {
         when (intent.action) {
             ACTION_ADD -> container.restTimer.addSeconds(ADD_SECONDS)
             ACTION_SKIP -> container.restTimer.clear()
-            ACTION_STOP -> record(container) { stopTimedSet(run.setId) }
+            ACTION_STOP -> {
+                val tappedAt = container.restTimer.now()
+                record(container) { stopTimedSet(run.setId, tappedAt) }
+            }
         }
     }
 

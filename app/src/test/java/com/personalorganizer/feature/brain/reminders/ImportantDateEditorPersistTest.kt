@@ -8,10 +8,12 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -381,5 +383,78 @@ class ImportantDateEditorPersistTest {
 
         composeRule.waitUntilIdle { closed }
         assertTrue(runBlocking { container.db.importantDates().getAll() }.isEmpty())
+    }
+
+    @Test
+    fun save_recreatedMidSave_keepsSaveDisabledDoesNotDuplicateAndClosesAfterCompletion() {
+        val container = container()
+        val gate = CompletableDeferred<Unit>()
+        rescheduleGate = gate
+        val restoration = StateRestorationTester(composeRule)
+        var closedCount = 0
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ImportantDateEditorScreen(id = null, container = container) {
+                    closedCount++
+                }
+            }
+        }
+        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Aniversário da Ana")
+        composeRule.onNodeWithText("Salvar").performClick()
+        composeRule.waitUntil(5_000) {
+            runBlocking { container.db.importantDates().getAll() }.isNotEmpty()
+        }
+
+        // Simula recriação da tela (ex.: rotação) enquanto o reagendamento ainda está em curso.
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("Aniversário da Ana").assertExists()
+        composeRule.onNodeWithText("Salvar").assertIsNotEnabled()
+
+        gate.complete(Unit)
+        composeRule.waitUntilIdle { closedCount == 1 && rescheduleCount.get() == 1 }
+        assertEquals(1, runBlocking { container.db.importantDates().getAll() }.size)
+        assertEquals(1, closedCount)
+    }
+
+    @Test
+    fun save_recreatedMidSaveAndRescheduleFails_showsErrorAndRetryDoesNotDuplicate() {
+        val container = container()
+        val gate = CompletableDeferred<Unit>()
+        rescheduleGate = gate
+        rescheduleError = IllegalStateException("falha simulada")
+        val restoration = StateRestorationTester(composeRule)
+        var closedCount = 0
+        restoration.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ImportantDateEditorScreen(id = null, container = container) {
+                    closedCount++
+                }
+            }
+        }
+        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Aniversário da Ana")
+        composeRule.onNodeWithText("Salvar").performClick()
+        composeRule.waitUntil(5_000) {
+            runBlocking { container.db.importantDates().getAll() }.isNotEmpty()
+        }
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("Salvar").assertIsNotEnabled()
+
+        gate.complete(Unit)
+        composeRule.waitUntil(5_000) {
+            runCatching { composeRule.onNodeWithText("Salvar").assertIsEnabled() }.isSuccess
+        }
+        assertEquals(0, closedCount)
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).assertExists()
+
+        rescheduleGate = null
+        rescheduleError = null
+        composeRule.onNodeWithText("Salvar").performClick()
+        composeRule.waitUntilIdle { closedCount == 1 }
+
+        val saved = runBlocking { container.db.importantDates().getAll() }
+        assertEquals(1, saved.size)
+        assertEquals(1, closedCount)
     }
 }

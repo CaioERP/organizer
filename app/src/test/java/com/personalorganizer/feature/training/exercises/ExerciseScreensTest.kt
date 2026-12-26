@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -362,5 +363,83 @@ class ExerciseScreensTest {
             }
         }
         composeRule.onNodeWithContentDescription("Mais opções para Supino reto").assertDoesNotExist()
+    }
+
+    @Test
+    fun hide_withUnsavedChanges_asksBeforeDiscarding() {
+        var hidden = 0
+        var closed = 0
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ExerciseEditorContent(
+                    state = ExerciseEditorUiState(
+                        loaded = true,
+                        isNew = false,
+                        isReady = true,
+                        archived = false,
+                        name = "Supino alterado",
+                        dirty = true,
+                    ),
+                    onClose = { closed++ },
+                    onNameChange = {},
+                    onMuscleChange = {},
+                    onTypeChange = {},
+                    onEquipmentChange = {},
+                    onStepLoad = {},
+                    onNoteChange = {},
+                    onStepRest = {},
+                    onSave = {},
+                    onToggleHidden = { hidden++ },
+                    onDelete = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Esconder").performScrollTo().performClick()
+        composeRule.onNodeWithText("Descartar alterações?").assertIsDisplayed()
+        assertEquals(0, hidden)
+
+        composeRule.onNodeWithText("Continuar editando").performClick()
+        composeRule.onNodeWithText("Descartar alterações?").assertDoesNotExist()
+        assertEquals(0, hidden)
+        assertEquals(0, closed)
+
+        composeRule.onNodeWithText("Esconder").performScrollTo().performClick()
+        composeRule.onNodeWithText("Descartar").performClick()
+        assertEquals(1, hidden)
+    }
+
+    @Test
+    fun hide_withoutUnsavedChanges_hidesImmediately() {
+        var hidden = 0
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                ExerciseEditorContent(
+                    state = ExerciseEditorUiState(
+                        loaded = true,
+                        isNew = false,
+                        isReady = true,
+                        archived = false,
+                        name = "Supino reto",
+                        dirty = false,
+                    ),
+                    onClose = {},
+                    onNameChange = {},
+                    onMuscleChange = {},
+                    onTypeChange = {},
+                    onEquipmentChange = {},
+                    onStepLoad = {},
+                    onNoteChange = {},
+                    onStepRest = {},
+                    onSave = {},
+                    onToggleHidden = { hidden++ },
+                    onDelete = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Esconder").performScrollTo().performClick()
+        composeRule.onNodeWithText("Descartar alterações?").assertDoesNotExist()
+        assertEquals(1, hidden)
     }
 }

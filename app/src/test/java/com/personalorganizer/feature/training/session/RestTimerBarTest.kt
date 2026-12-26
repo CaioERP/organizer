@@ -158,4 +158,18 @@ class RestTimerBarTest {
         composeRule.onAllNodesWithText("Pular").assertCountEquals(0)
         announcer().assertContentDescriptionEquals("")
     }
+
+    @Test
+    fun ended_autoDismissesAfterStaleTimeout() {
+        show()
+        end()
+        composeRule.onNodeWithText("Hora da próxima série").assertIsDisplayed()
+
+        elapsed += 30 * 60_000L
+        composeRule.mainClock.advanceTimeBy(30 * 60_000L + 100L)
+        composeRule.waitForIdle()
+
+        assertEquals(TimerState.Idle, timer.state.value)
+        composeRule.onAllNodesWithText("Hora da próxima série").assertCountEquals(0)
+    }
 }

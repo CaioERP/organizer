@@ -1,6 +1,9 @@
 package com.personalorganizer.feature.training.history
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -37,10 +40,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -106,20 +116,34 @@ fun HistoryScreen(
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        vm.flushPending()
+        if (context.findActivity()?.isChangingConfigurations != true) {
+            vm.flushPending()
+        }
     }
     DisposableEffect(vm) {
-        onDispose { vm.flushPending() }
+        onDispose {
+            if (context.findActivity()?.isChangingConfigurations != true) {
+                vm.flushPending()
+            }
+        }
     }
 
-    var hadPendingDeletion by remember { mutableStateOf(false) }
+    var undoVisible by remember { mutableStateOf(false) }
     LaunchedEffect(state.hasPendingDeletion) {
-        if (hadPendingDeletion && !state.hasPendingDeletion) undoAnnouncer.dismiss()
-        hadPendingDeletion = state.hasPendingDeletion
+        if (state.hasPendingDeletion) {
+            if (!undoVisible) {
+                undoVisible = true
+                undoAnnouncer.announce(R.string.history_deleted_message) { vm.undoDelete() }
+            }
+        } else {
+            if (undoVisible) undoAnnouncer.dismiss()
+            undoVisible = false
+        }
     }
 
     LaunchedEffect(deletedSessionId) {
         if (deletedSessionId != null) {
+            undoVisible = true
             vm.deleteSession(deletedSessionId, undoWindow())
             undoAnnouncer.announce(R.string.history_deleted_message) { vm.undoDelete() }
             onConsumeDeletedSession()
@@ -209,7 +233,7 @@ fun HistoryContent(
                 )
                 if (state.loaded && state.groups.isNotEmpty()) {
                     OrganizerIconButton(
-                        icon = OrganizerIcons.ArrowUp,
+                        icon = HistoryExportIcon,
                         contentDescription = stringResource(R.string.history_export),
                         onClick = onExport,
                         enabled = !state.exporting,
@@ -273,4 +297,35 @@ fun HistoryContent(
             }
         }
     }
+}
+
+private val HistoryExportIcon: ImageVector by lazy {
+    val ink = SolidColor(Color.Black)
+    ImageVector.Builder(
+        name = "HistoryExport",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        listOf(
+            "M12 4 V15",
+            "M7 10 L12 15 L17 10",
+            "M5 17 V19 A2 2 0 0 0 7 21 H17 A2 2 0 0 0 19 19 V17",
+        ).forEach { d ->
+            addPath(
+                pathData = PathParser().parsePathString(d).toNodes(),
+                stroke = ink,
+                strokeLineWidth = 1.75f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+        }
+    }.build()
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

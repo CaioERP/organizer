@@ -1,8 +1,10 @@
 package com.personalorganizer.feature.training.session
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.workout.TimerKind
+import com.personalorganizer.core.workout.TimerRun
 import com.personalorganizer.core.workout.TimerState
 import com.personalorganizer.core.workout.WorkoutRunner
 import com.personalorganizer.core.workout.currentRun
@@ -25,11 +27,13 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -179,7 +183,15 @@ class SessionViewModel(
     private var lastStopwatchTapAt: Long? = null
 
     init {
-        viewModelScope.launch { sessions.observeSession(sessionId).collect(::show) }
+        viewModelScope.launch {
+            sessions.observeSession(sessionId)
+                .retryWhen { cause, _ ->
+                    Log.e("SessionViewModel", "Falha ao ler o treino", cause)
+                    delay(500)
+                    true
+                }
+                .collect(::show)
+        }
         var lastTimerState: TimerState = runner.timerState.value
         viewModelScope.launch {
             runner.timerState.collect { current ->
@@ -332,9 +344,10 @@ class SessionViewModel(
         write(WriteKey(setId, WriteKind.TIMED), FlushScope.ALL) {
             val repeating = !firstTry
             firstTry = false
-            // Repetir um "Começar" que falhou não pode trocar a contagem de outra série que já começou depois.
-            if (repeating && runner.timerState.value.currentRun?.takeIf { it.kind == TimerKind.SET } != null) return@write
-            if (save(setId)) runner.startTimedSet(setId)
+            // Repetir um "Começar" que falhou não pode trocar uma contagem ou descanso já em curso.
+            val timerBusy = runner.timerState.value is TimerState.Running ||
+                (runner.timerState.value as? TimerState.Ended)?.run?.kind == TimerKind.SET
+            if (save(setId) && !(repeating && timerBusy)) runner.startTimedSet(setId)
         }
     }
 
@@ -343,17 +356,21 @@ class SessionViewModel(
         lastOpenChangeAt = elapsedRealtime()
         // O tempo cumprido é o do toque, mesmo que a gravação só passe numa nova tentativa.
         val tappedAt = runner.timerNow()
+        var measured: Pair<TimerRun, Int>? = null
         write(WriteKey(setId, WriteKind.TIMED), FlushScope.ALL) {
             val open = state.value.openSetId
-            runner.stopTimedSet(setId, tappedAt)
+            runner.stopTimedSet(setId, tappedAt, previous = measured) { measured = it }
             val updated = reload()
             val done = updated?.find(setId)?.second?.confirmedAt != null
             if (done) {
                 val record = updated.exercises.firstNotNullOfOrNull { recordsOf(it)[setId] }
+                val anotherTimedRunning = runner.timerState.value.currentRun?.let {
+                    it.kind == TimerKind.SET && it.setId != setId
+                } == true
                 lastOpenChangeAt = elapsedRealtime()
                 mutableState.update {
                     it.copy(
-                        chosenSetId = nextSetId(updated, setId),
+                        chosenSetId = if (anotherTimedRunning) open else nextSetId(updated, setId),
                         error = null,
                         focus = null,
                         confirmed = true,
@@ -467,7 +484,8 @@ class SessionViewModel(
             appScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 writes.withLock {
                     failed.remove(WriteKey(setId, WriteKind.REMOVAL))
-                    settle(WriteKey(setId, WriteKind.REMOVAL), emptySet())
+                    syncPendingFinish()
+                    if (failed.isEmpty()) mutableState.update { it.copy(saveFailed = false) }
                 }
             }
         }
@@ -476,8 +494,12 @@ class SessionViewModel(
 
     fun addSet(sessionExerciseId: Long, warmup: Boolean = false) {
         flushDraftsFor(sessionExerciseId)
+        var added = false
         write(WriteKey(sessionExerciseId, if (warmup) WriteKind.WARMUP_ADDITION else WriteKind.ADDITION), FlushScope.SAME_EXERCISE, flushExerciseId = sessionExerciseId) {
-            sessions.addSet(sessionExerciseId, warmup = warmup)
+            if (!added) {
+                sessions.addSet(sessionExerciseId, warmup = warmup)
+                added = true
+            }
             reload()
         }
     }
@@ -534,7 +556,15 @@ class SessionViewModel(
         appScope.launch(start = CoroutineStart.UNDISPATCHED) {
             // Uma remoção em espera sai antes de repetir gravações comuns (uma confirmação não pode calcular a próxima
             // série com a removida). Só um fim ou descarte falho segue sem isso: a remoção continua com o Desfazer.
-            if (writes.withLock { failed.keys.any { it.kind !in TERMINAL_KINDS } }) {
+            var terminal: List<Pair<WriteKey, FailedWrite>> = emptyList()
+            val hasCommonFailure = writes.withLock {
+                val hasCommon = failed.keys.any { it.kind !in TERMINAL_KINDS }
+                if (hasCommon) {
+                    terminal = failed.filter { it.key.kind in TERMINAL_KINDS }.toList()
+                }
+                hasCommon
+            }
+            if (hasCommonFailure) {
                 try {
                     pendingRemovals.flush()
                 } catch (cancellation: CancellationException) {
@@ -546,7 +576,7 @@ class SessionViewModel(
             var again: (() -> Unit)? = null
             writes.withLock {
                 val pending = failed.map { it.key to it.value }
-                val ending = pending.filter { it.first.kind in TERMINAL_KINDS }
+                val ending = pending.filter { it.first.kind in TERMINAL_KINDS }.ifEmpty { terminal }
                 failed.clear()
                 syncPendingFinish()
                 mutableState.update { it.copy(saveFailed = false) }
@@ -694,8 +724,9 @@ class SessionViewModel(
         mutableState.update { it.copy(finishPrompt = FinishPrompt.Discard(nothingConfirmed)) }
     }
 
-    fun discardSession() {
+    fun discardSession(fromStale: Boolean = false) {
         if (finishBlocked()) return
+        if (fromStale) staleChoiceMade = true
         mutableState.update { it.copy(finishing = true, finishPrompt = null) }
         flushAndRun(WriteKind.DISCARD) {
             attempt(WriteKey(sessionId, WriteKind.DISCARD)) {
@@ -773,11 +804,13 @@ class SessionViewModel(
                     val invalid = ui.error?.takeIf { it.setId in ui.drafts }
                     when {
                         failed.isNotEmpty() -> {
+                            staleChoiceMade = false
                             mutableState.update { it.copy(finishing = false, saveFailed = true) }
                             return@withLock
                         }
                         invalid != null && kind == WriteKind.FINISH -> {
                             // O aviso de treino parado fecha, para a série com o erro aparecer.
+                            staleChoiceMade = false
                             mutableState.update {
                                 it.copy(finishing = false, chosenSetId = invalid.setId, focus = invalid, staleDismissed = true)
                             }

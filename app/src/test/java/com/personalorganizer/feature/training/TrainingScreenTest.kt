@@ -84,6 +84,7 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -926,10 +927,11 @@ class TrainingScreenTest {
             composeRule.onNodeWithText("Mover para baixo").performClick()
             composeRule.mainClock.autoAdvance = false
 
-            // Bem antes dos 5 s do Desfazer: só some assim se a gravação da outra ação o esconder.
-            // O relógio fica parado (no máximo ~1 s virtual); a gravação no banco corre em tempo real.
-            repeat(60) {
-                if (composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isEmpty()) return@repeat
+            // Prazo real de 5 s para máquina carregada, saindo assim que a outra ação esconder o Desfazer.
+            // O relógio virtual avança só 1 quadro por volta (~16 ms), abaixo dos 5 s do temporizador.
+            val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (composeRule.onAllNodesWithText("Desfazer").fetchSemanticsNodes().isNotEmpty()) {
+                if (System.nanoTime() >= deadlineNanos) break
                 Thread.sleep(30)
                 composeRule.mainClock.advanceTimeByFrame()
             }
@@ -939,6 +941,32 @@ class TrainingScreenTest {
         } finally {
             scope.cancel()
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun staleTab_retry_repeatsFailedFinishAction() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            val (id, lastSetAt) = staleFixture()
+            var summaryId: Long? = null
+            showTrainingWithStale(TrainingViewModel(workouts, logicalDay, sessions, runner)) { summaryId = it }
+            composeRule.waitForText("Este treino está parado desde as 19:40")
+            sql("CREATE TRIGGER fail_finish BEFORE UPDATE ON workout_sessions BEGIN SELECT RAISE(ABORT, 'x'); END")
+
+            composeRule.onNodeWithText("Finalizar com esse horário").performClick()
+            composeRule.waitForText("Tentar de novo")
+            assertEquals(null, summaryId)
+
+            sql("DROP TRIGGER fail_finish")
+            composeRule.onNodeWithText("Tentar de novo").performClick()
+
+            composeRule.waitUntil(5_000) { summaryId != null }
+            assertEquals(id, summaryId)
+            assertEquals(lastSetAt, runBlocking { sessions.observeSession(id).first()!!.endedAt })
+        } finally {
+            Dispatchers.resetMain()
         }
     }
 }

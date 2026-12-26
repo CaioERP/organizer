@@ -14,7 +14,9 @@ class WorkoutFormatTest {
 
     @Test
     fun formatDuration_showsMinutesAndSeconds() {
-        assertEquals("45s", formatDuration(45))
+        assertEquals("0 s", formatDuration(0))
+        assertEquals("30 s", formatDuration(30))
+        assertEquals("45 s", formatDuration(45))
         assertEquals("1min30", formatDuration(90))
         assertEquals("2min", formatDuration(120))
         assertEquals("1min05", formatDuration(65))
