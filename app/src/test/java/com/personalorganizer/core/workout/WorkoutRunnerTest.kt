@@ -33,6 +33,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -317,6 +318,78 @@ class WorkoutRunnerTest {
         assertNotNull(done.confirmedAt)
         assertEquals(TimerKind.REST, running().kind)
         assertEquals(45, running().totalSeconds)
+    }
+
+    /** Uma prancha de 30 s parada aos 12 s com o banco recusando a gravação. */
+    private suspend fun failedStop(setId: Long): Pair<TimerRun, Int> {
+        runner.startTimedSet(setId)
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL(
+            "CREATE TRIGGER disco_cheio BEFORE UPDATE ON workout_sets BEGIN SELECT RAISE(ABORT, 'disco cheio'); END",
+        )
+        elapsed += 12_000
+        var measured: Pair<TimerRun, Int>? = null
+        assertFailsWith<Exception> { runner.stopTimedSet(setId) { measured = it } }
+        sql.execSQL("DROP TRIGGER disco_cheio")
+        return assertNotNull(measured)
+    }
+
+    /** O "Parar" da notificação não tem quem repita: o tempo medido espera em disco o próximo início do app. */
+    @Test
+    fun failedStop_keepsTheMeasuredTimeForTheNextStart() = runBlocking {
+        val id = startSession(own("Prancha", ExerciseType.TIME, rest = 45))
+        failedStop(set(id, 0, 0).id)
+        assertEquals(TimerState.Idle, timer.state.value)
+        elapsed += 5_000
+        val platform = FakeRestTimerPlatform()
+
+        val (timer, runner) = recreated(platform)
+        runner.recoverTimedSet(assertIs<TimerState.Ended>(timer.state.value).run)
+
+        val done = set(id, 0, 0)
+        assertEquals(12, done.values.seconds)
+        assertNotNull(done.confirmedAt)
+        assertEquals(40, assertIs<TimerState.Running>(timer.state.value).run.totalSeconds)
+        assertTrue(platform.alerts.isEmpty())
+    }
+
+    @Test
+    fun failedStop_retried_leavesNothingForTheNextStart() = runBlocking {
+        val id = startSession(own("Prancha", ExerciseType.TIME, rest = 0))
+        val setId = set(id, 0, 0).id
+        val measured = failedStop(setId)
+
+        runner.stopTimedSet(setId, previous = measured)
+
+        assertEquals(12, set(id, 0, 0).values.seconds)
+        assertEquals(TimerState.Idle, recreated(FakeRestTimerPlatform()).first.state.value)
+    }
+
+    /** O prazo venceu enquanto o "Parar" ainda gravava: o alarme esperou na fila e não troca o medido pelo alvo. */
+    @Test
+    fun failedStop_deadlineWaitingInLine_doesNotRecordTheTarget() = runBlocking {
+        val id = startSession(own("Prancha", ExerciseType.TIME))
+        val (plank, _) = failedStop(set(id, 0, 0).id)
+
+        runner.onTimedSetFinished(plank)
+
+        assertNull(set(id, 0, 0).confirmedAt)
+        assertEquals(30, set(id, 0, 0).values.seconds)
+    }
+
+    /** Outra série já trocou o descanso; repetir a prancha grava o tempo sem abrir um descanso atrasado. */
+    @Test
+    fun failedStop_retriedAfterAnotherSet_doesNotOpenARest() = runBlocking {
+        val id = startSession(own("Prancha", ExerciseType.TIME, rest = 45), own("Supino", rest = 0))
+        val setId = set(id, 0, 0).id
+        val measured = failedStop(setId)
+        confirm(id, 1, 0)
+
+        runner.stopTimedSet(setId, previous = measured)
+
+        assertEquals(12, set(id, 0, 0).values.seconds)
+        assertNotNull(set(id, 0, 0).confirmedAt)
+        assertEquals(TimerState.Idle, timer.state.value)
     }
 
     @Test

@@ -752,12 +752,14 @@ class FinishTest {
                 .assertIsDisplayed()
         }
 
-        prompt = FinishPrompt.Discard(nothingConfirmed = false)
-        composeRule.waitForIdle()
-        for (text in listOf("Descartar", "Voltar")) {
-            composeRule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
-                .performScrollTo()
-                .assertIsDisplayed()
+        for (nothingConfirmed in listOf(false, true)) {
+            prompt = FinishPrompt.Discard(nothingConfirmed)
+            composeRule.waitForIdle()
+            for (text in listOf("Descartar", "Voltar")) {
+                composeRule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
+                    .performScrollTo()
+                    .assertIsDisplayed()
+            }
         }
     }
 }

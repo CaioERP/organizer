@@ -22,11 +22,18 @@ class WorkoutRunner(
     private val workoutCheckIn: WorkoutCheckIn,
 ) {
     private val mutex = Mutex()
+
+    /** A série por tempo parada que o banco recusou, enquanto nada tomou o lugar dela no timer. */
     private var clearedOnFailureToken: Long? = null
     val timerState: StateFlow<TimerState> get() = timer.state
 
     suspend fun start(workoutId: Long?): StartResult = serial {
-        sessions.start(workoutId).also { if (it is StartResult.Started) timer.clear() }
+        sessions.start(workoutId).also {
+            if (it is StartResult.Started) {
+                clearedOnFailureToken = null
+                timer.clear()
+            }
+        }
     }
 
     /** Confirma e troca o timer: o descanso desta série, ou nenhum. */
@@ -35,6 +42,7 @@ class WorkoutRunner(
         if (result is ConfirmResult.Confirmed) {
             val sessionId = sessions.openSetState(setId)?.sessionId
             val seconds = result.restSeconds
+            clearedOnFailureToken = null
             if (sessionId != null && seconds != null) {
                 timer.start(TimerKind.REST, sessionId, setId, seconds)
             } else {
@@ -68,10 +76,11 @@ class WorkoutRunner(
         previous: Pair<TimerRun, Int>? = null,
         onMeasured: (Pair<TimerRun, Int>) -> Unit = {},
     ) = serial {
+        val stoppedAt = at ?: timer.now()
         val target = previous ?: run {
             val run = timer.state.value.currentRun
             if (run == null || run.kind != TimerKind.SET || run.setId != setId) return@serial
-            val left = ((timer.remainingMs(run, at ?: timer.now()) + 999) / 1_000).toInt()
+            val left = ((timer.remainingMs(run, stoppedAt) + 999) / 1_000).toInt()
             val done = run.totalSeconds - left
             if (done < 1) {
                 timer.clear()
@@ -83,15 +92,19 @@ class WorkoutRunner(
             record(target.first, target.second, allowClearedOnFailure = previous != null)
         } catch (t: Throwable) {
             if (timer.state.value.currentRun?.token == target.first.token) {
-                clearedOnFailureToken = target.first.token
-                timer.clear()
+                val (run, done) = target
+                clearedOnFailureToken = run.token
+                // Em disco fica o tempo medido, não o alvo.
+                timer.clearKeeping(run.copy(totalSeconds = done, endsAtElapsed = stoppedAt))
             }
             throw t
         }
     }
 
-    /** Grava o alvo e inicia o descanso. */
-    suspend fun onTimedSetFinished(run: TimerRun) = serial { record(run, run.totalSeconds) }
+    /** Grava o alvo e inicia o descanso. Se um "Parar" que falhou passou na frente, vale o tempo que ele mediu. */
+    suspend fun onTimedSetFinished(run: TimerRun) = serial {
+        if (clearedOnFailureToken != run.token) record(run, run.totalSeconds)
+    }
 
     /**
      * No início do app: uma série por tempo que acabou sem ser gravada (processo morto, erro no banco, alarme

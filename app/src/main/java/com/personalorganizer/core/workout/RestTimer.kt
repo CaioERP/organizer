@@ -127,6 +127,17 @@ class RestTimer(
         }
     }
 
+    /**
+     * Encerra como [clear], mas deixa [run] em disco, já avisada: o banco recusou a série, e o próximo início do app
+     * a grava.
+     */
+    fun clearKeeping(run: TimerRun) {
+        synchronized(lock) {
+            clear()
+            store.write(run, alerted = true)
+        }
+    }
+
     /** Traz de volta o serviço e a notificação de uma contagem restaurada do disco. Inofensivo se já estão de pé. */
     fun ensureVisible() {
         synchronized(lock) { (state.value as? TimerState.Running)?.run?.let(platform::showRunning) }

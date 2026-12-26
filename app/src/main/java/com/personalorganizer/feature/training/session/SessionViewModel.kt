@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.training.session
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.core.workout.TimerKind
@@ -184,7 +185,8 @@ class SessionViewModel(
     init {
         viewModelScope.launch {
             sessions.observeSession(sessionId)
-                .retryWhen { _, _ ->
+                .retryWhen { cause, _ ->
+                    Log.e("SessionViewModel", "Falha ao ler o treino", cause)
                     delay(500)
                     true
                 }
