@@ -32,7 +32,9 @@ class App : Application() {
         // O que o timer guardou fala do banco que uma restauração substituiu: sai antes de ele nascer.
         val restoredAt = PendingRestore.appliedAt(filesDir)
         if (restoredAt != null) forgetRestTimer(this)
-        container = AppContainer(this)
+        // Os trabalhos abaixo ficam com este container, mesmo que um teste troque o do app antes de eles começarem.
+        val container = AppContainer(this)
+        this.container = container
         NotificationHelper.ensureChannels(this)
         // Criado já: um descanso interrompido pela morte do processo recupera o estado e o alarme reserva.
         val timer = container.restTimer.state.value

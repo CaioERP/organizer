@@ -72,6 +72,8 @@ class MainActivityDeepLinkTest {
         app.container = newContainer(dataStoreFile)
         runBlocking {
             app.container.settings.completeOnboarding(LocalDate.of(2026, 12, 19))
+            // Sem isto a Activity consulta o GitHub e grava a data depois de a pasta do teste ser apagada.
+            app.container.settings.setLastUpdateCheckAt(System.currentTimeMillis())
             app.container.lockPreferences.setEnabled(true)
         }
     }
