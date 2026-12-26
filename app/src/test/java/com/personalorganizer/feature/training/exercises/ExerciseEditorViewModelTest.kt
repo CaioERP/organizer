@@ -305,6 +305,20 @@ class ExerciseEditorViewModelTest {
     }
 
     @Test
+    fun loadFailure_showsErrorInsteadOfCrashing() = runBlocking {
+        val id = repo.create(
+            ExerciseDraft("Meu", MuscleGroup.ABS, ExerciseType.BODYWEIGHT, null, 2_500, null),
+        )
+        db.openHelper.writableDatabase.execSQL("DROP TABLE workout_session_exercises")
+
+        val vm = ExerciseEditorViewModel(exerciseId = id, repo = repo)
+        val state = withTimeout(5_000) { vm.state.first { it.actionErrorRes != null } }
+
+        assertEquals(R.string.exercise_load_failed, state.actionErrorRes)
+        assertFalse(state.loaded)
+    }
+
+    @Test
     fun new_processDeath_restoresTypedFields() = runBlocking {
         val handle = SavedStateHandle()
         val vm = ExerciseEditorViewModel(exerciseId = null, repo = repo, savedStateHandle = handle)

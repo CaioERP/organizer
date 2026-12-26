@@ -634,6 +634,7 @@
     </plurals>
 
     <string name="exercise_new_title">Novo exercício</string>
+    <string name="exercise_load_failed">Não foi possível abrir este exercício</string>
     <string name="exercise_edit_title">Editar exercício</string>
     <string name="exercise_name_label">Nome</string>
     <string name="exercise_error_name_required">Dê um nome ao exercício</string>
@@ -865,6 +866,7 @@
     <string name="progress_photos_no_space_batch">%1$s. %2$s</string>
     <string name="progress_photos_camera_absent">Nenhum app de câmera encontrado</string>
     <string name="progress_photos_batch_limit">Só as 10 primeiras fotos foram adicionadas</string>
+    <string name="progress_photos_failed_over_limit">%1$s. Só entram 10 fotos por vez.</string>
     <string name="progress_photo_move_day">Mudar data</string>
     <string name="progress_photo_delete">Apagar</string>
     <string name="progress_photo_deleted_message">Foto apagada</string>

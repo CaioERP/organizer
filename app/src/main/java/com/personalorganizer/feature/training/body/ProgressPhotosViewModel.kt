@@ -40,6 +40,9 @@ sealed interface ProgressPhotosNotice {
     data class QuotaExceeded(val failedCount: Int = 0) : ProgressPhotosNotice
     data class NoSpace(val failedCount: Int = 0) : ProgressPhotosNotice
     data object BatchLimit : ProgressPhotosNotice
+
+    /** Além de [cause], a escolha passou do limite e o que sobrou nem foi tentado. */
+    data class FailedOverLimit(val cause: ProgressPhotosNotice) : ProgressPhotosNotice
 }
 
 data class ProgressPhotosUiState(
@@ -162,12 +165,16 @@ class ProgressPhotosViewModel(
                     }
                 }
                 val batchFailedCount = if (added > 0 || failed > 1) failed else 0
-                val resultNotice = when {
+                val failure = when {
                     quota -> ProgressPhotosNotice.QuotaExceeded(batchFailedCount)
                     noSpace -> ProgressPhotosNotice.NoSpace(batchFailedCount)
                     failed > 0 -> ProgressPhotosNotice.PartialFailure(failed)
-                    truncated -> ProgressPhotosNotice.BatchLimit
                     else -> null
+                }
+                val resultNotice = when {
+                    !truncated -> failure
+                    failure == null -> ProgressPhotosNotice.BatchLimit
+                    else -> ProgressPhotosNotice.FailedOverLimit(failure)
                 }
                 if (resultNotice != null) notice.value = resultNotice
             } finally {

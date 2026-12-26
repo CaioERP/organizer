@@ -684,6 +684,8 @@ private fun ProgressPhotosNotice.format(resources: Resources): String = when (th
         }
     }
     ProgressPhotosNotice.BatchLimit -> resources.getString(R.string.progress_photos_batch_limit)
+    is ProgressPhotosNotice.FailedOverLimit ->
+        resources.getString(R.string.progress_photos_failed_over_limit, cause.format(resources).removeSuffix("."))
 }
 
 /** Foto de progresso aberta: data, zoom e menu para mudar data ou apagar. */

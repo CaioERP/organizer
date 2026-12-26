@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.training.exercises
 
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -23,6 +24,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+
+private const val TAG = "ExerciseEditorViewModel"
 
 const val MIN_LOAD_STEP_GRAMS = 500
 const val MAX_LOAD_STEP_GRAMS = 20_000
@@ -133,12 +136,19 @@ class ExerciseEditorViewModel(
     init {
         if (exerciseId != null) {
             viewModelScope.launch {
-                val existing = repo.get(exerciseId)
+                val (existing, hasHistory) = try {
+                    repo.get(exerciseId) to repo.hasHistory(exerciseId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.e(TAG, "Falha ao abrir o exercício", e)
+                    _state.update { it.copy(actionErrorRes = R.string.exercise_load_failed) }
+                    return@launch
+                }
                 if (existing == null) {
                     _state.update { it.copy(loaded = true, notFound = true) }
                     return@launch
                 }
-                val hasHistory = repo.hasHistory(exerciseId)
                 initial = Snapshot(
                     name = existing.name,
                     muscle = existing.muscle,
