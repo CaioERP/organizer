@@ -365,6 +365,20 @@ class WorkoutRunnerTest {
         assertEquals(TimerState.Idle, recreated(FakeRestTimerPlatform()).first.state.value)
     }
 
+    /** O descanso conta do toque em "Parar", não do prazo que a prancha tinha. */
+    @Test
+    fun failedStop_retriedLater_restsOnlyWhatIsLeft() = runBlocking {
+        val id = startSession(own("Prancha", ExerciseType.TIME, rest = 45))
+        val setId = set(id, 0, 0).id
+        val measured = failedStop(setId)
+        elapsed += 35_000
+
+        runner.stopTimedSet(setId, previous = measured)
+
+        assertEquals(12, set(id, 0, 0).values.seconds)
+        assertEquals(10, running().totalSeconds)
+    }
+
     /** O prazo venceu enquanto o "Parar" ainda gravava: o alarme esperou na fila e não troca o medido pelo alvo. */
     @Test
     fun failedStop_deadlineWaitingInLine_doesNotRecordTheTarget() = runBlocking {

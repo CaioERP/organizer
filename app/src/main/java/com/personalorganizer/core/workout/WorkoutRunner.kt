@@ -86,16 +86,15 @@ class WorkoutRunner(
                 timer.clear()
                 return@serial
             }
-            (run to done).also(onMeasured)
+            // A contagem que de fato houve: o descanso, a repetição e o disco partem do toque, não do prazo.
+            (run.copy(totalSeconds = done, endsAtElapsed = stoppedAt) to done).also(onMeasured)
         }
         try {
             record(target.first, target.second, allowClearedOnFailure = previous != null)
         } catch (t: Throwable) {
             if (timer.state.value.currentRun?.token == target.first.token) {
-                val (run, done) = target
-                clearedOnFailureToken = run.token
-                // Em disco fica o tempo medido, não o alvo.
-                timer.clearKeeping(run.copy(totalSeconds = done, endsAtElapsed = stoppedAt))
+                clearedOnFailureToken = target.first.token
+                timer.clearKeeping(target.first)
             }
             throw t
         }
