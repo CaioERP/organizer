@@ -1,8 +1,6 @@
 package com.personalorganizer.feature.brain.reminders
 
 import androidx.compose.runtime.saveable.rememberSaveable
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -40,7 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,6 +48,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
 import com.personalorganizer.domain.reminders.Repeat
+import com.personalorganizer.ui.common.DayPickerDialog
+import com.personalorganizer.ui.common.ExactTimePickerDialog
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -83,8 +83,9 @@ fun ReminderEditorScreen(
         },
     )
     val state by vm.state.collectAsState()
-    val context = LocalContext.current
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = Modifier.imePadding(),
@@ -127,7 +128,7 @@ fun ReminderEditorScreen(
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 12.dp)
-                        .height(50.dp),
+                        .heightIn(min = 56.dp),
                 ) {
                     Text(stringResource(R.string.reminder_save))
                 }
@@ -156,36 +157,18 @@ fun ReminderEditorScreen(
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Space.s),
-            ) {
+            val dateButton: @Composable (Modifier) -> Unit = { mod ->
                 OrganizerOutlinedButton(
-                    onClick = {
-                        DatePickerDialog(
-                            context,
-                            { _, y, m, d -> vm.setDate(LocalDate.of(y, m + 1, d)) },
-                            state.date.year,
-                            state.date.monthValue - 1,
-                            state.date.dayOfMonth,
-                        ).show()
-                    },
-                    modifier = Modifier.weight(1f),
+                    onClick = { showDatePicker = true },
+                    modifier = mod.heightIn(min = 48.dp),
                 ) {
                     Text(state.date.format(EDITOR_DATE_FMT))
                 }
+            }
+            val timeButton: @Composable (Modifier) -> Unit = { mod ->
                 OrganizerOutlinedButton(
-                    onClick = {
-                        val base = state.time ?: LocalTime.of(9, 0)
-                        TimePickerDialog(
-                            context,
-                            { _, h, min -> vm.setTime(LocalTime.of(h, min)) },
-                            base.hour,
-                            base.minute,
-                            true,
-                        ).show()
-                    },
-                    modifier = Modifier.weight(1f),
+                    onClick = { showTimePicker = true },
+                    modifier = mod.heightIn(min = 48.dp),
                 ) {
                     Text(
                         state.time?.format(EDITOR_TIME_FMT)
@@ -193,8 +176,28 @@ fun ReminderEditorScreen(
                     )
                 }
             }
+            if (LocalDensity.current.fontScale >= 1.3f) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(Space.s),
+                ) {
+                    dateButton(Modifier.fillMaxWidth())
+                    timeButton(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
+                ) {
+                    dateButton(Modifier.weight(1f))
+                    timeButton(Modifier.weight(1f))
+                }
+            }
             if (state.time != null) {
-                TextButton(onClick = { vm.setTime(null) }) {
+                TextButton(
+                    onClick = { vm.setTime(null) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(R.string.reminder_time_none))
                 }
             }
@@ -233,6 +236,21 @@ fun ReminderEditorScreen(
                 }
             }
         }
+    }
+
+    if (showDatePicker) {
+        DayPickerDialog(initial = state.date, onDismiss = { showDatePicker = false }, onConfirm = vm::setDate)
+    }
+    if (showTimePicker) {
+        ExactTimePickerDialog(
+            title = stringResource(R.string.reminder_time_title),
+            initial = state.time ?: LocalTime.of(9, 0),
+            onDismiss = { showTimePicker = false },
+            onConfirm = {
+                vm.setTime(it)
+                showTimePicker = false
+            },
+        )
     }
 
     if (showDeleteConfirm) {

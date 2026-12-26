@@ -4,7 +4,14 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
@@ -39,6 +46,20 @@
 
         <receiver
             android:name=".widget.RolloverReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".core.workout.RestTimerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Contagem do descanso e da prancha durante um treino em andamento" />
+        </service>
+
+        <receiver
+            android:name=".core.workout.RestAlarmReceiver"
             android:exported="false" />
 
         <activity
@@ -95,6 +116,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_capture_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.WorkoutWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_workout_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_workout_info" />
         </receiver>
 
         <receiver

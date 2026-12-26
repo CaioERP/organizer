@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,10 +30,12 @@ fun ListItemRow(
     title: String,
     modifier: Modifier = Modifier,
     supporting: String? = null,
+    supportingAnnotated: AnnotatedString? = null,
     onClick: (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val clickable = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val supportingText = supportingAnnotated ?: supporting?.takeIf { it.isNotBlank() }?.let(::AnnotatedString)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -51,9 +54,9 @@ fun ListItemRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!supporting.isNullOrBlank()) {
+            if (supportingText != null && supportingText.isNotBlank()) {
                 Text(
-                    text = supporting,
+                    text = supportingText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.organizerColors.soft,
                     maxLines = 2,

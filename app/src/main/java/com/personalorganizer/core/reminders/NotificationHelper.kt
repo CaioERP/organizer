@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.personalorganizer.MainActivity
 import com.personalorganizer.R
+import com.personalorganizer.core.workout.RestNotification
 import com.personalorganizer.data.db.ReminderEntity
 import com.personalorganizer.ui.nav.AppDeepLink
 
@@ -42,8 +43,19 @@ object NotificationHelper {
         ).apply {
             description = context.getString(R.string.notif_channel_brain_desc)
         }
+        // Sem som: quem avisa o fim é o RestAlertPlayer.
+        val workoutTimerChannel = NotificationChannel(
+            RestNotification.CHANNEL_ID,
+            context.getString(R.string.notif_channel_workout_timer_name),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = context.getString(R.string.notif_channel_workout_timer_desc)
+            setSound(null, null)
+            enableVibration(false)
+        }
         manager.createNotificationChannel(checkInChannel)
         manager.createNotificationChannel(brainChannel)
+        manager.createNotificationChannel(workoutTimerChannel)
     }
 
     /** True only when notifications on [channelId] can actually appear (permission, app switch and channel). */

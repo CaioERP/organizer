@@ -1,6 +1,9 @@
 package com.personalorganizer.core.lock
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -20,12 +23,22 @@ class LockAuthCoordinator(
 
         /** Confirmar a identidade antes de ligar o bloqueio (Ajustes). */
         Enable,
+
+        /** Destravar o app para abrir o diálogo de descarte do treino em andamento. */
+        DiscardWorkout,
     }
 
     private var launcher: ((Purpose) -> Unit)? = null
 
     /** O que o prompt aberto vai fazer ao terminar; null quando não há prompt pendente. */
     var pendingPurpose: Purpose? = null
+        private set
+
+    private val _pendingDiscardWorkout = MutableStateFlow(false)
+    val pendingDiscardWorkout: StateFlow<Boolean> = _pendingDiscardWorkout.asStateFlow()
+
+    /** O treino que a pessoa pediu para descartar; vale enquanto [pendingDiscardWorkout] estiver ligado. */
+    var discardSessionId: Long? = null
         private set
 
     val inFlight: Boolean get() = pendingPurpose != null
@@ -41,10 +54,11 @@ class LockAuthCoordinator(
     }
 
     /** Abre o prompt. false se já há um aberto ou se nenhuma Activity está pronta. */
-    fun request(purpose: Purpose): Boolean {
+    fun request(purpose: Purpose, sessionId: Long? = null): Boolean {
         if (pendingPurpose != null) return false
         val launch = launcher ?: return false
         pendingPurpose = purpose
+        if (purpose == Purpose.DiscardWorkout) discardSessionId = sessionId
         launch(purpose)
         return true
     }
@@ -55,10 +69,20 @@ class LockAuthCoordinator(
         when (purpose) {
             Purpose.Unlock -> appLock.unlock()
             Purpose.Enable -> appScope.launch { lockPreferences.setEnabled(true) }
+            Purpose.DiscardWorkout -> {
+                _pendingDiscardWorkout.value = true
+                appLock.unlock()
+            }
         }
     }
 
+    fun consumeDiscardWorkout() {
+        _pendingDiscardWorkout.value = false
+        discardSessionId = null
+    }
+
     fun onCancel() {
+        if (pendingPurpose == Purpose.DiscardWorkout) discardSessionId = null
         pendingPurpose = null
     }
 }

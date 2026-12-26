@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -78,6 +79,7 @@ import com.personalorganizer.feature.brain.openUrlExternally
 import com.personalorganizer.feature.brain.tasks.TaskEditorSheet
 import com.personalorganizer.feature.brain.watch.WatchEditorSheet
 import com.personalorganizer.feature.checkin.questions.MoodFace
+import com.personalorganizer.feature.training.ActiveWorkoutCard
 import com.personalorganizer.feature.update.UpdateAvailableBanner
 import com.personalorganizer.feature.update.UpdateSheet
 import com.personalorganizer.ui.common.SectionTitle
@@ -115,6 +117,8 @@ fun TodayScreen(
     onNewDate: () -> Unit = {},
     onOpenList: (Long) -> Unit = {},
     onOpenProgress: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenWorkoutSession: (Long) -> Unit = {},
 ) {
     val vm: TodayViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
@@ -134,6 +138,7 @@ fun TodayScreen(
                     debts = container.debts,
                     reminderScheduler = container.reminders,
                     dayOverview = container.dayOverview,
+                    sessions = container.sessions,
                     appScope = container.appScope,
                 ) as T
             }
@@ -183,6 +188,9 @@ fun TodayScreen(
         onMarkReminderDone = { id, due -> vm.markReminderDoneWithUndo(id, due, undoWindow()) },
         onUndoReminder = { vm.undoPending() },
         onOpenProgress = onOpenProgress,
+        onOpenSettings = onOpenSettings,
+        nowMillis = container.logicalDay::nowMillis,
+        onOpenWorkoutSession = onOpenWorkoutSession,
     )
 
     if (showQuickCapture) {
@@ -275,6 +283,9 @@ fun TodayContent(
     onSeeUpdateNotes: () -> Unit = {},
     onOpenProgress: () -> Unit = {},
     onUndoReminder: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    nowMillis: () -> Long = System::currentTimeMillis,
+    onOpenWorkoutSession: (Long) -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val undoAnnouncer = rememberUndoAnnouncer(snackbarHostState)
@@ -290,20 +301,34 @@ fun TodayContent(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 88.dp),
         ) {
-        Text(
-            text = formatLongDate(state.today),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = formatLongDate(state.today),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
-        ScreenTitle(
-            text = if (userName != null) {
-                stringResource(R.string.today_greeting, userName)
-            } else {
-                stringResource(R.string.today_title)
-            },
-            style = MaterialTheme.typography.displayMedium,
-        )
+                ScreenTitle(
+                    text = if (userName != null) {
+                        stringResource(R.string.today_greeting, userName)
+                    } else {
+                        stringResource(R.string.today_title)
+                    },
+                    style = MaterialTheme.typography.displayMedium,
+                )
+            }
+            // O ícone de 24 dp dentro do botão de 48 dp tem 12 dp de respiro; o offset alinha o desenho à margem de 20 dp.
+            OrganizerIconButton(
+                icon = OrganizerIcons.Settings,
+                contentDescription = stringResource(R.string.tab_settings),
+                onClick = onOpenSettings,
+                modifier = Modifier.offset(x = 12.dp),
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -311,6 +336,16 @@ fun TodayContent(
             UpdateAvailableBanner(
                 version = availableUpdateVersion,
                 onSeeNotes = onSeeUpdateNotes,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        state.activeWorkout?.let { active ->
+            ActiveWorkoutCard(
+                workout = active,
+                nowMillis = nowMillis,
+                filledButton = false,
+                onContinue = { onOpenWorkoutSession(active.id) },
             )
             Spacer(modifier = Modifier.height(12.dp))
         }

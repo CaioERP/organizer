@@ -2,10 +2,16 @@ package com.personalorganizer.data.backup
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.R
+import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.NoteEntity
 import com.personalorganizer.data.db.NotePhotoEntity
+import com.personalorganizer.data.db.createDatabaseAtVersion
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -15,10 +21,14 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FilterInputStream
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -122,7 +132,7 @@ class BackupServiceTest {
     fun stageRestoreRecognisesAnotherVersionByManifest() = runTest {
         val dbFile = env.buildValidDatabaseFile()
         val zip = env.zipOf(
-            "manifest.json" to env.manifestJson(dbVersion = 2),
+            "manifest.json" to env.manifestJson(dbVersion = BACKUP_DB_VERSION + 1),
             "organizer.db" to dbFile.readBytes(),
         )
         assertEquals(RestoreCheck.NewerVersion, env.service().stageRestore(ByteArrayInputStream(zip)))
@@ -132,9 +142,9 @@ class BackupServiceTest {
 
     @Test
     fun stageRestoreRecognisesNewerVersionByUserVersion() = runTest {
-        val dbFile = env.buildValidDatabaseFile(userVersion = 2)
+        val dbFile = env.buildValidDatabaseFile(userVersion = BACKUP_DB_VERSION + 1)
         val zip = env.zipOf(
-            "manifest.json" to env.manifestJson(dbVersion = 1),
+            "manifest.json" to env.manifestJson(),
             "organizer.db" to dbFile.readBytes(),
         )
         assertEquals(RestoreCheck.NewerVersion, env.service().stageRestore(ByteArrayInputStream(zip)))
@@ -283,6 +293,172 @@ class BackupServiceTest {
         assertFalse(env.stagingDir.exists())
     }
 
+    /**
+     * Confirma uma restauração e a aplica com o banco e todas as renomeações seguintes falhando: as pastas ficam
+     * trocadas e os arquivos do usuário só existem nos `.bak`.
+     */
+    private suspend fun halfApplyARestore(service: BackupService) {
+        env.seedData()
+        val out = ByteArrayOutputStream()
+        service.exportTo(out)
+        env.photosDir.deleteRecursively()
+        currentMedia.forEach { File(env.context.filesDir, it).apply { parentFile?.mkdirs() }.writeBytes(byteArrayOf(2)) }
+        assertIs<RestoreCheck.Ok>(service.stageRestore(ByteArrayInputStream(out.toByteArray())))
+        assertTrue(service.confirmStagedRestore())
+        env.closeDb()
+
+        var broken = false
+        PendingRestore.applyIfPresent(env.context.filesDir, env.dbFile, rename = { source, target ->
+            if (target == env.dbFile) broken = true
+            if (broken && target.name != "FAILED") throw java.io.IOException("rename")
+            replaceFile(source, target)
+        })
+        assertTrue(File(env.context.filesDir, "photos.bak/atual.jpg").exists())
+    }
+
+    private val currentMedia = listOf("photos/atual.jpg", "exercise_media/atual.mp4", "progress_photos/atual.jpg")
+
+    private fun assertCurrentMediaSurvivesARestart() {
+        PendingRestore.applyIfPresent(env.context.filesDir, env.dbFile)
+
+        assertFalse(env.stagingDir.exists())
+        currentMedia.forEach { assertTrue(File(env.context.filesDir, it).isFile, it) }
+        assertEquals(listOf("atual.jpg"), env.photosDir.list().orEmpty().toList())
+    }
+
+    @Test
+    fun aRefusedFileAfterAHalfAppliedRestoreKeepsTheCurrentMedia() = runTest {
+        val service = env.service()
+        halfApplyARestore(service)
+
+        assertEquals(RestoreCheck.NotABackup, service.stageRestore(ByteArrayInputStream("olá".toByteArray())))
+
+        assertCurrentMediaSurvivesARestart()
+    }
+
+    @Test
+    fun cancellingAfterAHalfAppliedRestoreKeepsTheCurrentMedia() = runTest {
+        val service = env.service()
+        halfApplyARestore(service)
+
+        service.discardStagedRestore()
+
+        assertCurrentMediaSurvivesARestart()
+    }
+
+    @Test
+    fun theSafetyCopyAfterAHalfAppliedRestoreHasTheCurrentMedia() = runTest {
+        halfApplyARestore(env.service())
+        env.openDb() // o app abriu com o banco antigo, e os arquivos dele ainda estão nos .bak
+        env.db.openHelper.writableDatabase.execSQL("UPDATE note_photos SET fileName = 'atual.jpg'")
+        env.addExercise("VIDEO", "atual.mp4")
+        env.addProgressPhoto("atual.jpg")
+
+        assertTrue(env.service().create())
+
+        val zip = File(env.internalBackups, internalNames().single())
+        ZipInputStream(zip.inputStream()).use { input ->
+            val media = generateSequence { input.nextEntry }
+                .filter { it.name in currentMedia }
+                .associate { it.name to input.readBytes().toList() }
+            assertEquals(currentMedia.associateWith { listOf<Byte>(2) }, media)
+        }
+    }
+
+    @Test
+    fun theSafetyCopyIsRefusedWhenThePendingRestoreCannotBeDiscarded() = runTest {
+        env.seedData()
+        // Um READY que não dá para apagar: uma pasta com um arquivo dentro.
+        env.writeFile(File(env.stagingDir, "READY"), "preso", 1)
+
+        assertFalse(env.service().create())
+
+        assertTrue(internalNames().isEmpty(), internalNames().toString())
+        assertTrue(env.folder.files.isEmpty())
+    }
+
+    /** Uma volta que continua sem poder terminar: a marca da pasta trocada não sai. */
+    private fun blockTheRollback() {
+        val mark = File(env.stagingDir, "PHOTOS_DONE")
+        mark.delete()
+        env.writeFile(mark, "preso", 1)
+    }
+
+    /** O app abriu com o banco antigo, e os arquivos que ele cita ainda estão nos `.bak`. */
+    private suspend fun openAfterAHalfAppliedRestore() {
+        halfApplyARestore(env.service())
+        env.openDb()
+        env.db.openHelper.writableDatabase.execSQL("UPDATE note_photos SET fileName = 'atual.jpg'")
+    }
+
+    @Test
+    fun exportFinishesAFailedRollbackBeforeCopying() = runTest {
+        openAfterAHalfAppliedRestore()
+
+        val out = ByteArrayOutputStream()
+        env.service().exportTo(out)
+
+        assertTrue("photos/atual.jpg" in zipNames(out.toByteArray()), zipNames(out.toByteArray()).toString())
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun exportAndTheWeeklyBackupRefuseAnIncompleteCopy() = runTest {
+        openAfterAHalfAppliedRestore()
+        blockTheRollback()
+        enableAuto()
+
+        val out = ByteArrayOutputStream()
+        assertFailsWith<java.io.IOException> { env.service().exportTo(out) }
+        assertEquals(0, out.size())
+        assertIs<AutoBackupResult.Failed>(env.service().runAutoBackupIfDue())
+        assertTrue(env.folder.files.isEmpty())
+        assertTrue(File(env.context.filesDir, "photos.bak/atual.jpg").exists())
+    }
+
+    /** Uma restauração só confirmada, ainda não aplicada, continua esperando o próximo início. */
+    @Test
+    fun exportKeepsARestoreThatIsStillPending() = runTest {
+        env.seedData()
+        val service = env.service()
+        val out = ByteArrayOutputStream()
+        service.exportTo(out)
+        assertIs<RestoreCheck.Ok>(service.stageRestore(ByteArrayInputStream(out.toByteArray())))
+        assertTrue(service.confirmStagedRestore())
+
+        service.exportTo(ByteArrayOutputStream())
+
+        assertTrue(File(env.stagingDir, "READY").exists())
+    }
+
+    @Test
+    fun stagingAndDiscardingDoNotOverlap() = kotlinx.coroutines.runBlocking {
+        env.seedData()
+        val service = env.service()
+        val out = ByteArrayOutputStream()
+        service.exportTo(out)
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val slow = object : FilterInputStream(ByteArrayInputStream(out.toByteArray())) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                reading.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                return super.read(b, off, len)
+            }
+        }
+        val staging = async(Dispatchers.IO) { service.stageRestore(slow) }
+        assertTrue(reading.await(10, TimeUnit.SECONDS))
+
+        val discarding = async(Dispatchers.IO) { service.discardStagedRestore() }
+        val discardedMidway = withTimeoutOrNull(500) { discarding.await() } != null
+        release.countDown()
+
+        assertFalse(discardedMidway, "o descarte não esperou a preparação")
+        assertIs<RestoreCheck.Ok>(staging.await())
+        discarding.await()
+        assertFalse(env.stagingDir.exists())
+    }
+
     @Test
     fun manifestDbVersionMatchesTheOpenDatabase() {
         assertEquals(BACKUP_DB_VERSION, env.db.openHelper.readableDatabase.version)
@@ -384,7 +560,7 @@ class BackupServiceTest {
         val hash = env.db.openHelper.readableDatabase
             .query("SELECT identity_hash FROM room_master_table WHERE id = 42")
             .use { it.moveToFirst(); it.getString(0) }
-        assertEquals(ROOM_IDENTITY_HASH, hash)
+        assertEquals(ROOM_IDENTITY_HASHES.getValue(BACKUP_DB_VERSION), hash)
     }
 
     @Test
@@ -502,5 +678,479 @@ class BackupServiceTest {
         val state = env.prefs.snapshot()
         assertEquals(last, state.lastAutoBackupAt)
         assertNotNull(state.lastAutoBackupError)
+    }
+
+    /** Banco da versão 1 como o app publicado o criaria, com um hábito, um registro e uma nota com foto. */
+    private fun version1Database(): File {
+        val file = File(env.context.cacheDir, "v1-${System.nanoTime()}.db")
+        createDatabaseAtVersion(file, 1) { db ->
+            db.execSQL(
+                "INSERT INTO categories VALUES (7, 'agua', 'Água antiga', '💧', 1, 'Quanto?', 'NUMBER', '{}', " +
+                    "'{\"t\":\"daily\"}', 0, 20000, '[]')",
+            )
+            db.execSQL("INSERT INTO entries VALUES (20001, 7, '3', 0, '{}', 1)")
+            db.execSQL("INSERT INTO notes VALUES (3, 20001, 'Ideia', 'Nota antiga', 1, 2)")
+            db.execSQL("INSERT INTO note_photos VALUES (4, 3, 'foto-v1.jpg', 10, 20, 0)")
+        }
+        return file
+    }
+
+    @Test
+    fun restoresAVersion1BackupEndToEnd() = runTest {
+        env.seedData() // dados atuais, na versão 2, que a restauração substitui
+        val photo = byteArrayOf(9, 9, 9)
+        // Manifest como a versão 0.10 gravava: sem as contagens de treino.
+        val manifest = """{"format":1,"appVersion":"0.10.0","dbVersion":1,"createdAt":"2026-12-01T10:00:00Z","photoCount":1}"""
+        val zip = env.zipOf(
+            "organizer.db" to version1Database().readBytes(),
+            "photos/foto-v1.jpg" to photo,
+            "manifest.json" to manifest.toByteArray(),
+        )
+        val service = env.service()
+
+        assertIs<RestoreCheck.Ok>(service.stageRestore(ByteArrayInputStream(zip)))
+        assertTrue(service.confirmStagedRestore())
+        env.closeDb()
+        PendingRestore.applyIfPresent(env.context.filesDir, env.dbFile)
+
+        val db = AppDatabase.build(env.context) // o mesmo construtor do app: migra de 1 para 2
+        try {
+            assertEquals(listOf("Água antiga"), db.categories().getAll().map { it.name })
+            assertEquals(listOf("3"), db.entries().getAll().map { it.valueJson })
+            assertEquals("Nota antiga", db.notes().get(3)?.body)
+            assertEquals(listOf("foto-v1.jpg"), db.notes().photosFor(3).map { it.fileName })
+            assertEquals(2, db.openHelper.readableDatabase.version)
+            db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM exercises").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0))
+            }
+        } finally {
+            db.close()
+        }
+        assertContentEquals(photo, File(env.photosDir, "foto-v1.jpg").readBytes())
+    }
+
+    private suspend fun stage(manifestVersion: Int, userVersion: Int, hashVersion: Int): RestoreCheck {
+        val db = env.buildValidDatabaseFile(
+            userVersion = userVersion,
+            identityHash = ROOM_IDENTITY_HASHES.getValue(hashVersion),
+        )
+        val zip = env.zipOf(
+            "manifest.json" to env.manifestJson(dbVersion = manifestVersion),
+            "organizer.db" to db.readBytes(),
+        )
+        return env.service().stageRestore(ByteArrayInputStream(zip))
+    }
+
+    @Test
+    fun acceptsAVersion1BackupAndCreatesTheThreeMediaFolders() = runTest {
+        assertIs<RestoreCheck.Ok>(stage(manifestVersion = 1, userVersion = 1, hashVersion = 1))
+        listOf("photos", "exercise_media", "progress_photos").forEach {
+            assertTrue(File(env.stagingDir, it).isDirectory, it)
+        }
+    }
+
+    @Test
+    fun rejectsAVersion1BackupWithTheVersion2Hash() = runTest {
+        assertEquals(RestoreCheck.Corrupted, stage(manifestVersion = 1, userVersion = 1, hashVersion = 2))
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun rejectsAVersion2BackupWithTheVersion1Hash() = runTest {
+        assertEquals(RestoreCheck.Corrupted, stage(manifestVersion = 2, userVersion = 2, hashVersion = 1))
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun rejectsAManifestThatDisagreesWithTheDatabaseVersion() = runTest {
+        assertEquals(RestoreCheck.Corrupted, stage(manifestVersion = 1, userVersion = 2, hashVersion = 2))
+        assertEquals(RestoreCheck.Corrupted, stage(manifestVersion = 1, userVersion = 2, hashVersion = 1))
+        assertEquals(RestoreCheck.Corrupted, stage(manifestVersion = 2, userVersion = 1, hashVersion = 1))
+        assertEquals(RestoreCheck.Corrupted, stage(manifestVersion = 2, userVersion = 1, hashVersion = 2))
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun recognisesVersion3AsNewerAndVersion0AsNotABackup() = runTest {
+        assertEquals(RestoreCheck.NewerVersion, stage(manifestVersion = 3, userVersion = 2, hashVersion = 2))
+        assertEquals(RestoreCheck.NotABackup, stage(manifestVersion = 0, userVersion = 1, hashVersion = 1))
+    }
+
+    private fun entryNames(zip: ByteArray): List<String> = buildList {
+        ZipInputStream(ByteArrayInputStream(zip)).use { input ->
+            generateSequence { input.nextEntry }.forEach { add(it.name) }
+        }
+    }
+
+    @Test
+    fun exportsOnlyMediaTheDatabaseMentions() = runTest {
+        env.writeFile(env.exerciseMediaDir, "foto.jpg", 1)
+        env.writeFile(env.exerciseMediaDir, "video.mp4", 2, 3)
+        env.writeFile(env.exerciseMediaDir, "link.jpg", 4)
+        env.writeFile(env.exerciseMediaDir, "orfao.mp4", 5)
+        env.writeFile(env.progressPhotosDir, "corpo.jpg", 6)
+        env.writeFile(env.progressPhotosDir, "orfa.jpg", 7)
+        env.writeFile(env.photosDir, "orfa.jpg", 8)
+        env.addExercise("PHOTO", "foto.jpg")
+        env.addExercise("VIDEO", "video.mp4")
+        env.addExercise("VIDEO", "video.mp4") // o mesmo arquivo em dois exercícios entra uma vez só
+        env.addExercise("LINK", "link.jpg")
+        env.addExercise("LINK", "https://exemplo.com.br/supino")
+        env.addExercise(null, null)
+        env.addExercise("PHOTO", "../datastore/secure.preferences_pb")
+        env.addProgressPhoto("corpo.jpg")
+
+        val out = ByteArrayOutputStream()
+        env.service().exportTo(out)
+
+        assertEquals(
+            listOf(
+                "organizer.db",
+                "exercise_media/foto.jpg",
+                "exercise_media/video.mp4",
+                "progress_photos/corpo.jpg",
+                "manifest.json",
+            ),
+            entryNames(out.toByteArray()),
+        )
+        assertIs<RestoreCheck.Ok>(env.service().stageRestore(ByteArrayInputStream(out.toByteArray())))
+        assertContentEquals(byteArrayOf(2, 3), File(env.stagingDir, "exercise_media/video.mp4").readBytes())
+        assertContentEquals(byteArrayOf(6), File(env.stagingDir, "progress_photos/corpo.jpg").readBytes())
+    }
+
+    private fun addVideo() {
+        env.writeFile(env.exerciseMediaDir, "video.mp4", 1)
+        env.addExercise("VIDEO", "video.mp4")
+    }
+
+    private fun backupNames(vararg days: Int): List<String> =
+        days.map { "organizer-backup-2026-12-0$it-0900.zip" }
+
+    private val justWritten = "organizer-backup-2026-12-23-2130.zip"
+
+    private fun internalNames(): Set<String> = env.internalBackups.list().orEmpty().toSet()
+
+    private suspend fun backupToFolderWith(old: List<String>): Set<String> {
+        env.prefs.setFolder("content://tree/backups")
+        env.folder.files.clear()
+        old.forEach { env.folder.files[it] = byteArrayOf(1) }
+        assertTrue(env.service().create())
+        return env.folder.files.keys.toSet()
+    }
+
+    private suspend fun backupInternallyWith(old: List<String>): Set<String> {
+        env.internalBackups.deleteRecursively()
+        old.forEach { env.writeFile(env.internalBackups, it, 1) }
+        assertTrue(env.service().create())
+        return internalNames()
+    }
+
+    @Test
+    fun keepsFiveCopiesAndThreeInternalWithoutVideos() = runTest {
+        val old = backupNames(1, 2, 3, 4, 5, 6)
+        env.writeFile(env.exerciseMediaDir, "foto.jpg", 1)
+        env.addExercise("PHOTO", "foto.jpg")
+        env.addExercise("VIDEO", "sumiu.mp4") // sem o arquivo, não há vídeo no backup
+
+        assertEquals(backupNames(1, 2).toSet() + justWritten, backupInternallyWith(backupNames(1, 2)))
+        assertEquals(backupNames(5, 6).toSet() + justWritten, backupInternallyWith(old))
+        assertEquals(backupNames(3, 4, 5, 6).toSet() + justWritten, backupToFolderWith(old))
+    }
+
+    @Test
+    fun keepsFewerCopiesWhenThereAreVideos() = runTest {
+        val old = backupNames(1, 2, 3, 4, 5, 6)
+        addVideo()
+
+        assertEquals(setOf(justWritten), backupInternallyWith(old))
+        assertEquals(setOf("organizer-backup-2026-12-06-0900.zip", justWritten), backupToFolderWith(old))
+    }
+
+    @Test
+    fun theWeeklyBackupAlsoKeepsTwoCopiesWhenThereAreVideos() = runTest {
+        addVideo()
+        enableAuto()
+        backupNames(1, 2, 3).forEach { env.folder.files[it] = byteArrayOf(1) }
+
+        assertIs<AutoBackupResult.Done>(env.service().runAutoBackupIfDue())
+
+        assertEquals(setOf("organizer-backup-2026-12-03-0900.zip", justWritten), env.folder.files.keys)
+    }
+
+    /** O relógio ou o fuso voltou: há cópias com nome "mais novo". A que acabou de ser gravada não pode sair. */
+    @Test
+    fun pruningNeverDeletesTheBackupJustWritten() = runTest {
+        val future = listOf("organizer-backup-2027-01-01-0900.zip", "organizer-backup-2027-01-02-0900.zip")
+        addVideo()
+
+        assertEquals(setOf(justWritten), backupInternallyWith(future))
+        assertEquals(setOf(future[1], justWritten), backupToFolderWith(future))
+    }
+
+    /** Um processo morto no meio da escrita deixa o `.tmp`, que pode ter quase 2 GB. */
+    @Test
+    fun theInternalCopyRemovesLeftoverTemporaryFilesBeforeWriting() = runTest {
+        env.internalBackups.mkdirs()
+        val leftover = File(env.internalBackups, "organizer-backup-2026-12-01-0900.zip.tmp").apply { writeBytes(byteArrayOf(1)) }
+        val older = File(env.internalBackups, "organizer-backup-2026-12-01-0900.zip").apply { writeBytes(byteArrayOf(2)) }
+
+        // A escrita nova falha: a sobra tem de sair antes dela, e as cópias prontas ficam.
+        assertFailsWith<BackupTooLargeException> { env.service(maxTotalBytes = 10).create() }
+
+        assertFalse(leftover.exists())
+        assertTrue(older.exists())
+    }
+
+    @Test
+    fun reportsATooLargeBackupInsteadOfWritingIt() = runTest {
+        env.seedData()
+        enableAuto()
+        val service = env.service(maxTotalBytes = 10)
+        val tooLarge = env.context.getString(R.string.backup_error_too_large)
+
+        assertEquals(AutoBackupResult.Failed(tooLarge), service.runAutoBackupIfDue())
+        assertTrue(env.folder.files.isEmpty())
+        assertEquals(tooLarge, env.prefs.snapshot().lastAutoBackupError)
+
+        val out = ByteArrayOutputStream()
+        assertFailsWith<BackupTooLargeException> { service.exportTo(out) }
+        assertEquals(0, out.size())
+
+        // A cópia de segurança também diz o motivo.
+        assertFailsWith<BackupTooLargeException> { service.create() }
+        assertTrue(env.folder.files.isEmpty())
+        assertTrue(internalNames().isEmpty(), internalNames().toString())
+    }
+
+    @Test
+    fun stageRestoreReportsNoSpaceAndRemovesStaging() = runTest {
+        env.seedData()
+        val out = ByteArrayOutputStream()
+        env.service().exportTo(out)
+        val bytes = out.toByteArray()
+        var readBytes = 0
+        val failing = object : FilterInputStream(ByteArrayInputStream(bytes)) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (readBytes > 64) {
+                    throw java.io.IOException(
+                        "falha ao extrair",
+                        android.system.ErrnoException("write", android.system.OsConstants.ENOSPC),
+                    )
+                }
+                val count = super.read(b, off, minOf(len, 128))
+                if (count > 0) readBytes += count
+                return count
+            }
+        }
+
+        val check = env.service().stageRestore(failing)
+
+        assertEquals(RestoreCheck.NoSpace, check)
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun stageRestoreReportsReadFailedForOtherIoErrorsAndRemovesStaging() = runTest {
+        env.seedData()
+        val out = ByteArrayOutputStream()
+        env.service().exportTo(out)
+        val bytes = out.toByteArray()
+        var readBytes = 0
+        val failing = object : FilterInputStream(ByteArrayInputStream(bytes)) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (readBytes > 64) throw java.io.IOException("erro genérico de leitura")
+                val count = super.read(b, off, minOf(len, 128))
+                if (count > 0) readBytes += count
+                return count
+            }
+        }
+
+        val check = env.service().stageRestore(failing)
+
+        assertEquals(RestoreCheck.ReadFailed, check)
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun stageRestoreKeepsCorruptedForTruncatedZipAndRemovesStaging() = runTest {
+        val db = env.buildValidDatabaseFile()
+        val zip = env.zipOf("manifest.json" to env.manifestJson(), "organizer.db" to db.readBytes())
+        val truncated = zip.copyOf(zip.size / 2)
+
+        assertEquals(RestoreCheck.Corrupted, env.service().stageRestore(ByteArrayInputStream(truncated)))
+        assertFalse(env.stagingDir.exists())
+    }
+
+    @Test
+    fun folderWriteMarksUriBeforeFirstByteAndClearsWhenDone() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        var urisAtFirstWrite: Set<String> = emptySet()
+        env.folder.onFirstWrite = { file ->
+            urisAtFirstWrite = kotlinx.coroutines.runBlocking { env.prefs.snapshot().inProgressDocUris }
+        }
+
+        assertTrue(env.service().create())
+
+        assertEquals(setOf(justWritten), urisAtFirstWrite)
+        assertTrue(env.prefs.snapshot().inProgressDocUris.isEmpty())
+    }
+
+    @Test
+    fun interruptedFolderWriteIsCleanedBeforeNextBackupAndDoesNotDisplaceGoodCopy() = runTest {
+        addVideo()
+        env.prefs.setFolder("content://tree/backups")
+        val older = "organizer-backup-2026-12-01-0900.zip"
+        val newer = "organizer-backup-2026-12-02-0900.zip"
+        val leftover = "organizer-backup-2026-12-20-0900.zip"
+        env.folder.files[older] = byteArrayOf(1)
+        env.folder.files[newer] = byteArrayOf(1)
+        env.folder.files[leftover] = byteArrayOf(0x50, 0x4B)
+        env.prefs.addInProgressDoc(leftover)
+
+        assertTrue(env.service().create())
+
+        assertEquals(setOf(newer, justWritten), env.folder.files.keys)
+        assertTrue(env.prefs.snapshot().inProgressDocUris.isEmpty())
+    }
+
+    @Test
+    fun undeletableLeftoverDoesNotCountAgainstKeptCopies() = runTest {
+        addVideo()
+        enableAuto()
+        val older = "organizer-backup-2026-12-01-0900.zip"
+        val newer = "organizer-backup-2026-12-02-0900.zip"
+        val leftover = "organizer-backup-2026-12-20-0900.zip"
+        env.folder.files[older] = byteArrayOf(1)
+        env.folder.files[newer] = byteArrayOf(1)
+        env.folder.files[leftover] = byteArrayOf(0x50, 0x4B)
+        env.folder.undeletableIds += leftover
+        env.prefs.addInProgressDoc(leftover)
+
+        assertIs<AutoBackupResult.Done>(env.service().runAutoBackupIfDue())
+
+        assertEquals(setOf(newer, leftover, justWritten), env.folder.files.keys)
+        assertEquals(setOf(leftover), env.prefs.snapshot().inProgressDocUris)
+    }
+
+    private fun completeBackup(): ByteArray = env.zipOf(
+        BackupArchive.DB_ENTRY to env.buildValidDatabaseFile().readBytes(),
+        BackupArchive.MANIFEST_ENTRY to env.manifestJson(),
+    )
+
+    private val marked = "organizer-backup-2026-12-20-0900.zip"
+
+    @Test
+    fun completeMarkedBackupIsKeptAndOnlyUnmarked() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        val content = completeBackup()
+        env.folder.files[marked] = content
+        env.prefs.addInProgressDoc(marked)
+
+        assertTrue(env.service().create())
+
+        assertContentEquals(content, env.folder.files[marked])
+        assertTrue(env.prefs.snapshot().inProgressDocUris.isEmpty())
+    }
+
+    @Test
+    fun truncatedMarkedBackupIsDeleted() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        val content = completeBackup()
+        env.folder.files[marked] = content.copyOf(content.size / 2)
+        env.prefs.addInProgressDoc(marked)
+
+        assertTrue(env.service().create())
+
+        assertEquals(setOf(justWritten), env.folder.files.keys)
+        assertTrue(env.prefs.snapshot().inProgressDocUris.isEmpty())
+    }
+
+    @Test
+    fun unreadableMarkedBackupIsKeptWithItsMark() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        env.folder.files[marked] = byteArrayOf(0x50, 0x4B)
+        env.folder.unreadableIds += marked
+        env.prefs.addInProgressDoc(marked)
+
+        assertTrue(env.service().create())
+
+        assertTrue(marked in env.folder.files)
+        assertEquals(setOf(marked), env.prefs.snapshot().inProgressDocUris)
+    }
+
+    @Test
+    fun failedWriteThatCannotBeDeletedKeepsItsMark() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        val id = "content://tree/backups/doc/42"
+        env.folder.customIds[justWritten] = id
+        env.folder.undeletableIds += id
+        env.folder.failOnWrite = true
+
+        assertTrue(env.service().create()) // caiu para a cópia interna
+
+        assertTrue(justWritten in env.folder.files)
+        assertEquals(setOf(id), env.prefs.snapshot().inProgressDocUris)
+    }
+
+    @Test
+    fun safListThrowsWhenTheFolderDoesNotAnswer() {
+        val saf = SafBackupFolder(env.context)
+
+        assertFailsWith<java.io.IOException> { saf.list("content://sem.provedor/tree/backups") }
+    }
+
+    @Test
+    fun foreignOrMissingInProgressUriIsClearedWithoutDeletingAndBackupSucceeds() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        env.folder.files["foto.zip"] = byteArrayOf(9)
+        env.prefs.addInProgressDoc("foto.zip")
+        env.prefs.addInProgressDoc("content://other-tree/organizer-backup-2026-12-01-0900.zip")
+
+        assertTrue(env.service().create())
+
+        assertTrue("foto.zip" in env.folder.files)
+        assertTrue(justWritten in env.folder.files)
+        assertTrue(env.prefs.snapshot().inProgressDocUris.isEmpty())
+    }
+
+    @Test
+    fun failingListWithInProgressMarkDoesNotBlockBackup() = runTest {
+        env.prefs.setFolder("content://tree/backups")
+        env.folder.failOnList = true
+        env.prefs.addInProgressDoc("organizer-backup-2026-12-20-0900.zip")
+
+        assertTrue(env.service().create())
+
+        assertTrue(justWritten in env.folder.files)
+        assertEquals(setOf("organizer-backup-2026-12-20-0900.zip"), env.prefs.snapshot().inProgressDocUris)
+    }
+
+    @Test
+    fun confirmStagedRestoreWaitsForStagingMutex() = kotlinx.coroutines.runBlocking {
+        env.seedData()
+        val service = env.service()
+        val out = ByteArrayOutputStream()
+        service.exportTo(out)
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val slow = object : FilterInputStream(ByteArrayInputStream(out.toByteArray())) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                reading.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                return super.read(b, off, len)
+            }
+        }
+        val staging = async(Dispatchers.IO) { service.stageRestore(slow) }
+        assertTrue(reading.await(10, TimeUnit.SECONDS))
+
+        val confirming = async(Dispatchers.IO) { service.confirmStagedRestore() }
+        val confirmedMidway = withTimeoutOrNull(500) { confirming.await() } != null
+        release.countDown()
+
+        assertFalse(confirmedMidway, "a confirmação não esperou a preparação")
+        assertIs<RestoreCheck.Ok>(staging.await())
+        assertTrue(confirming.await())
+        assertTrue(File(env.stagingDir, "READY").exists())
     }
 }

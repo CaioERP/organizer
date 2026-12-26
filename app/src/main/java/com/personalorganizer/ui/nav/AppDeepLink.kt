@@ -2,6 +2,7 @@ package com.personalorganizer.ui.nav
 
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import com.personalorganizer.MainActivity
 import java.time.LocalDate
 
@@ -12,6 +13,12 @@ sealed interface AppDeepLink {
     data object NewLink : AppDeepLink
     data object Today : AppDeepLink
 
+    /**
+     * O treino em andamento. Sem id: o app abre o que houver. [discard] e [sessionId] só nascem dentro do app: o pedido
+     * de descarte vale para aquele treino, e não para outro que tenha entrado em andamento enquanto a pessoa se autenticava.
+     */
+    data class Workout(val discard: Boolean = false, val sessionId: Long? = null) : AppDeepLink
+
     companion object {
         const val EXTRA_TYPE = "deeplink_type"
         const val EXTRA_EPOCH_DAY = "deeplink_epoch_day"
@@ -21,6 +28,9 @@ sealed interface AppDeepLink {
         const val TYPE_NEW_NOTE = "new_note"
         const val TYPE_NEW_LINK = "new_link"
         const val TYPE_TODAY = "today"
+        const val TYPE_WORKOUT = "workout"
+
+        private const val KEY_PENDING_LINK = "pending_deep_link"
 
         fun fromIntent(intent: Intent?): AppDeepLink? {
             if (intent == null) return null
@@ -31,20 +41,35 @@ sealed interface AppDeepLink {
                     return SaveLink(shared)
                 }
             }
-            return when (intent.getStringExtra(EXTRA_TYPE)) {
+            return fromExtras(intent.extras)
+        }
+
+        private fun fromExtras(extras: Bundle?): AppDeepLink? {
+            if (extras == null) return null
+            return when (extras.getString(EXTRA_TYPE)) {
                 TYPE_CHECKIN -> {
-                    val epoch = intent.getLongExtra(EXTRA_EPOCH_DAY, Long.MIN_VALUE)
+                    val epoch = extras.getLong(EXTRA_EPOCH_DAY, Long.MIN_VALUE)
                     if (epoch in LocalDate.MIN.toEpochDay()..LocalDate.MAX.toEpochDay()) CheckIn(epoch) else null
                 }
-                TYPE_SAVE_LINK -> {
-                    intent.getStringExtra(EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let(::SaveLink)
-                }
+                TYPE_SAVE_LINK -> extras.getString(EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let(::SaveLink)
                 TYPE_NEW_NOTE -> NewNote
                 TYPE_NEW_LINK -> NewLink
                 TYPE_TODAY -> Today
+                TYPE_WORKOUT -> Workout()
                 else -> null
             }
         }
+
+        fun writeToBundle(outState: Bundle, link: AppDeepLink?) {
+            if (link == null) {
+                outState.remove(KEY_PENDING_LINK)
+            } else {
+                outState.putBundle(KEY_PENDING_LINK, link.toBundle())
+            }
+        }
+
+        fun fromBundle(savedInstanceState: Bundle?): AppDeepLink? =
+            fromExtras(savedInstanceState?.getBundle(KEY_PENDING_LINK))
 
         /**
          * Deep link for a fresh launch only. A recreated activity (rotation, theme, process death)
@@ -68,22 +93,27 @@ sealed interface AppDeepLink {
             }
         }
 
+        private fun AppDeepLink.toBundle(): Bundle = Bundle().apply {
+            when (this@toBundle) {
+                is CheckIn -> {
+                    putString(EXTRA_TYPE, TYPE_CHECKIN)
+                    putLong(EXTRA_EPOCH_DAY, epochDay)
+                }
+                is SaveLink -> {
+                    putString(EXTRA_TYPE, TYPE_SAVE_LINK)
+                    putString(EXTRA_TEXT, text)
+                }
+                NewNote -> putString(EXTRA_TYPE, TYPE_NEW_NOTE)
+                NewLink -> putString(EXTRA_TYPE, TYPE_NEW_LINK)
+                Today -> putString(EXTRA_TYPE, TYPE_TODAY)
+                is Workout -> putString(EXTRA_TYPE, TYPE_WORKOUT)
+            }
+        }
+
         fun toIntent(context: Context, link: AppDeepLink): Intent {
             return Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                when (link) {
-                    is CheckIn -> {
-                        putExtra(EXTRA_TYPE, TYPE_CHECKIN)
-                        putExtra(EXTRA_EPOCH_DAY, link.epochDay)
-                    }
-                    is SaveLink -> {
-                        putExtra(EXTRA_TYPE, TYPE_SAVE_LINK)
-                        putExtra(EXTRA_TEXT, link.text)
-                    }
-                    NewNote -> putExtra(EXTRA_TYPE, TYPE_NEW_NOTE)
-                    NewLink -> putExtra(EXTRA_TYPE, TYPE_NEW_LINK)
-                    Today -> putExtra(EXTRA_TYPE, TYPE_TODAY)
-                }
+                putExtras(link.toBundle())
             }
         }
     }

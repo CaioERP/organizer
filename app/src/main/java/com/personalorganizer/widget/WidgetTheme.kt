@@ -116,13 +116,13 @@ private fun GlanceModifier.cornerRadius(radius: WidgetRadius): GlanceModifier =
 val WidgetInnerRadius = 8.dp
 
 @Composable
-fun widgetContainerModifier(): GlanceModifier =
+fun widgetContainerModifier(verticalPadding: Dp = 12.dp): GlanceModifier =
     GlanceModifier
         .fillMaxSize()
         .appWidgetBackground()
         .background(WidgetColors.current.surface)
         .cornerRadius(widgetCornerRadius(Build.VERSION.SDK_INT))
-        .padding(12.dp)
+        .padding(horizontal = 12.dp, vertical = verticalPadding)
 
 fun reconfigureIntent(context: Context, appWidgetId: Int): Intent =
     Intent(context, WidgetConfigActivity::class.java).apply {

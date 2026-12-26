@@ -12,6 +12,8 @@
         <include domain="sharedpref" path="." />
         <include domain="file" path="datastore/" />
         <include domain="file" path="photos/" />
+        <include domain="file" path="exercise_media/" />
+        <include domain="file" path="progress_photos/" />
         <exclude domain="file" path="datastore/secure.preferences_pb" />
         <exclude domain="file" path="datastore/backup.preferences_pb" />
     </device-transfer>

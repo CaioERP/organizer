@@ -25,8 +25,16 @@ import androidx.room.TypeConverters
         ListItemEntity::class,
         WatchItemEntity::class,
         DebtEntity::class,
+        ExerciseEntity::class,
+        WorkoutEntity::class,
+        WorkoutItemEntity::class,
+        WorkoutSessionEntity::class,
+        WorkoutSessionExerciseEntity::class,
+        WorkoutSetEntity::class,
+        BodyMeasurementEntity::class,
+        ProgressPhotoEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -44,6 +52,11 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun lists(): ListDao
     abstract fun watchItems(): WatchDao
     abstract fun debts(): DebtDao
+    abstract fun exercises(): ExerciseDao
+    abstract fun workouts(): WorkoutDao
+    abstract fun sessions(): SessionDao
+    abstract fun history(): HistoryDao
+    abstract fun body(): BodyDao
 
     companion object {
         fun build(context: Context): AppDatabase =
@@ -53,6 +66,7 @@ abstract class AppDatabase : RoomDatabase() {
                 "organizer.db",
             )
                 .setJournalMode(JournalMode.TRUNCATE)
+                .addMigrations(*ALL_MIGRATIONS)
                 .build()
     }
 }

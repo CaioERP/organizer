@@ -18,3 +18,7 @@ class YesNoWidgetReceiver : GlanceAppWidgetReceiver() {
 class QuickCaptureWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = QuickCaptureWidget()
 }
+
+class WorkoutWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = WorkoutWidget()
+}

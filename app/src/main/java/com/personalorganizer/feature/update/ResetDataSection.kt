@@ -41,6 +41,7 @@ fun ResetDataSection(container: AppContainer) {
                 text = stringResource(
                     when (it) {
                         ResetFailure.BACKUP -> R.string.reset_backup_failed
+                        ResetFailure.BACKUP_TOO_LARGE -> R.string.backup_error_too_large
                         ResetFailure.RESET -> R.string.reset_failed
                     },
                 ),

@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.data.backup.BackupArchive
+import com.personalorganizer.data.backup.PendingRestore
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.CategoryEntity
 import com.personalorganizer.data.db.DayEntity
@@ -27,6 +29,7 @@ import com.personalorganizer.data.db.TagEntity
 import com.personalorganizer.data.db.TaggedType
 import com.personalorganizer.data.db.TaskEntity
 import com.personalorganizer.data.db.WatchItemEntity
+import com.personalorganizer.data.media.MediaDirs
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.domain.model.AnswerType
@@ -36,9 +39,11 @@ import com.personalorganizer.domain.watch.WatchStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -67,7 +72,11 @@ class DataResetTest {
     private lateinit var db: AppDatabase
     private lateinit var dsScope: CoroutineScope
     private lateinit var settings: SettingsRepository
+    private lateinit var filesDir: File
+    private lateinit var databaseFile: File
     private lateinit var photosDir: File
+    private lateinit var exerciseMediaDir: File
+    private lateinit var progressPhotosDir: File
     private lateinit var reminders: FakeReminders
     private var widgetRefreshes = 0
     private lateinit var reset: DataReset
@@ -98,18 +107,26 @@ class DataResetTest {
                 produceFile = { File(tempFolder.newFolder(), "reset_test.preferences_pb") },
             ),
         )
-        photosDir = tempFolder.newFolder("photos")
+        filesDir = tempFolder.newFolder("files")
+        databaseFile = File(tempFolder.newFolder("databases"), "organizer.db")
+        photosDir = File(filesDir, MediaDirs.PHOTOS).apply { mkdirs() }
+        exerciseMediaDir = File(filesDir, MediaDirs.EXERCISE_MEDIA).apply { mkdirs() }
+        progressPhotosDir = File(filesDir, MediaDirs.PROGRESS_PHOTOS).apply { mkdirs() }
         reminders = FakeReminders()
         widgetRefreshes = 0
-        reset = DataReset(
-            db = db,
-            photoStoreDir = photosDir,
-            settings = settings,
-            logicalDay = LogicalDay(clock) { sp },
-            reminders = reminders,
-            refreshWidgets = { widgetRefreshes++ },
-        )
+        reset = newReset()
     }
+
+    private fun newReset(endWorkout: suspend () -> Unit = {}) = DataReset(
+        db = db,
+        filesDir = filesDir,
+        databaseFile = databaseFile,
+        settings = settings,
+        logicalDay = LogicalDay(clock) { sp },
+        reminders = reminders,
+        refreshWidgets = { widgetRefreshes++ },
+        endWorkout = endWorkout,
+    )
 
     @After
     fun tearDown() {
@@ -187,6 +204,83 @@ class DataResetTest {
 
         File(photosDir, "p1.jpg").writeBytes(byteArrayOf(1, 2, 3))
         File(photosDir, "p2.jpg").writeBytes(byteArrayOf(4))
+
+        populateWorkouts()
+    }
+
+    private fun sql(statement: String) = db.openHelper.writableDatabase.execSQL(statement)
+
+    /**
+     * Exercício próprio com foto, exercício pronto escondido usado num treino montado, um treino feito e um em
+     * andamento, medida e foto de progresso.
+     */
+    private fun populateWorkouts() {
+        insertExercise(id = 1, catalogKey = null, mediaKind = "PHOTO", mediaValue = "own.jpg", archivedAt = null)
+        insertExercise(id = 2, catalogKey = "supino", mediaKind = null, mediaValue = null, archivedAt = 5L)
+        sql("INSERT INTO workouts (id, name, sortOrder, createdAt) VALUES (1, 'A', 0, 1)")
+        insertItem(exerciseId = 1, position = 0)
+        insertItem(exerciseId = 2, position = 1)
+        insertSession(id = 1, endedAt = "2", exerciseId = 2)
+        insertSession(id = 2, endedAt = "NULL", exerciseId = 1)
+        sql("INSERT INTO body_measurements (epochDay, metric, value) VALUES (1, 'WEIGHT', 80000)")
+        sql("INSERT INTO progress_photos (epochDay, fileName, createdAt) VALUES (1, 'body.jpg', 1)")
+
+        File(exerciseMediaDir, "own.jpg").writeBytes(byteArrayOf(1))
+        File(exerciseMediaDir, "import_orphan.tmp").writeBytes(byteArrayOf(2))
+        File(progressPhotosDir, "body.jpg").writeBytes(byteArrayOf(3))
+    }
+
+    private fun insertExercise(
+        id: Long,
+        catalogKey: String?,
+        mediaKind: String?,
+        mediaValue: String?,
+        archivedAt: Long?,
+    ) {
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO exercises (id, catalogKey, name, muscle, type, equipment, loadStepGrams, note, " +
+                "defaultRestSeconds, mediaKind, mediaValue, archivedAt, createdAt) " +
+                "VALUES (?, ?, 'Ex', 'CHEST', 'LOAD_REPS', NULL, 2500, NULL, 90, ?, ?, ?, 1)",
+            arrayOf<Any?>(id, catalogKey, mediaKind, mediaValue, archivedAt),
+        )
+    }
+
+    private fun insertItem(exerciseId: Long, position: Int) = sql(
+        "INSERT INTO workout_items (workoutId, exerciseId, position, sets, warmupSets, restSeconds, supersetWithNext) " +
+            "VALUES (1, $exerciseId, $position, 3, 0, 90, 0)",
+    )
+
+    private fun insertSession(id: Long, endedAt: String, exerciseId: Long) {
+        sql(
+            "INSERT INTO workout_sessions (id, workoutId, name, epochDay, startedAt, endedAt, lastActivityAt) " +
+                "VALUES ($id, 1, 'A', 1, 1, $endedAt, 1)",
+        )
+        sql(
+            "INSERT INTO workout_session_exercises (id, sessionId, exerciseId, position, name, muscle, type, " +
+                "restSeconds, supersetWithNext) VALUES ($id, $id, $exerciseId, 0, 'Ex', 'CHEST', 'LOAD_REPS', 90, 0)",
+        )
+        sql("INSERT INTO workout_sets (sessionExerciseId, position, warmup) VALUES ($id, 0, 0)")
+    }
+
+    private fun names(dir: File): List<String> = dir.listFiles().orEmpty().map { it.name }.sorted()
+
+    private fun ids(table: String): List<Long> =
+        db.openHelper.readableDatabase.query("SELECT id FROM `$table` ORDER BY id").use { c ->
+            buildList { while (c.moveToNext()) add(c.getLong(0)) }
+        }
+
+    private fun assertNoForeignKeyViolations() {
+        db.openHelper.readableDatabase.query("PRAGMA foreign_key_check").use { assertEquals(0, it.count) }
+    }
+
+    /** Uma restauração confirmada, esperando o próximo início do processo. */
+    private fun stageConfirmedRestore(): File {
+        val staging = File(filesDir, PendingRestore.STAGING_DIR)
+        for (dir in MediaDirs.ALL) File(staging, dir).mkdirs()
+        File(staging, "${MediaDirs.PHOTOS}/old.jpg").writeBytes(byteArrayOf(9))
+        File(staging, BackupArchive.DB_ENTRY).writeBytes(byteArrayOf(9))
+        File(staging, PendingRestore.READY).writeBytes(ByteArray(0))
+        return staging
     }
 
     private fun tableNames(): List<String> {
@@ -211,12 +305,9 @@ class DataResetTest {
 
         reset.reset(ResetMode.RECORDS)
 
+        val kept = mapOf("categories" to 1L, "exercises" to 2L, "workouts" to 1L, "workout_items" to 2L)
         for (table in tableNames()) {
-            if (table == "categories") {
-                assertEquals(1L, rowCount(table), "categories deve ser mantida")
-            } else {
-                assertEquals(0L, rowCount(table), "$table deveria estar vazia")
-            }
+            assertEquals(kept[table] ?: 0L, rowCount(table), table)
         }
         assertEquals(emptyList(), photosDir.listFiles()?.toList().orEmpty())
         assertTrue(photosDir.isDirectory)
@@ -246,6 +337,142 @@ class DataResetTest {
         assertEquals(null, s.userName)
         assertEquals(com.personalorganizer.data.settings.ThemeMode.SYSTEM, s.theme)
         assertEquals(1_234L, s.lastUpdateCheckAt)
+    }
+
+    @Test
+    fun recordsKeepsExercisesAndWorkouts() = runBlocking<Unit> {
+        populate()
+
+        reset.reset(ResetMode.RECORDS)
+
+        assertEquals(listOf(1L, 2L), ids("exercises"))
+        assertEquals(listOf(1L), ids("workouts"))
+        assertEquals(2L, rowCount("workout_items"))
+        for (table in listOf(
+            "workout_sessions", "workout_session_exercises", "workout_sets", "body_measurements", "progress_photos",
+        )) {
+            assertEquals(0L, rowCount(table), "$table deveria estar vazia")
+        }
+        assertEquals(listOf("own.jpg"), names(exerciseMediaDir))
+        assertEquals(emptyList(), names(photosDir))
+        assertEquals(emptyList(), names(progressPhotosDir))
+        assertNoForeignKeyViolations()
+    }
+
+    @Test
+    fun recordsRemovesOwnArchivedExercises() = runBlocking<Unit> {
+        populate()
+        insertExercise(id = 3, catalogKey = null, mediaKind = "VIDEO", mediaValue = "gone.mp4", archivedAt = 7L)
+        insertItem(exerciseId = 3, position = 2)
+        insertSession(id = 3, endedAt = "3", exerciseId = 3)
+        File(exerciseMediaDir, "gone.mp4").writeBytes(byteArrayOf(1))
+
+        reset.reset(ResetMode.RECORDS)
+
+        assertEquals(listOf(1L, 2L), ids("exercises"))
+        assertEquals(2L, rowCount("workout_items"))
+        assertEquals(listOf("own.jpg"), names(exerciseMediaDir))
+        assertNoForeignKeyViolations()
+    }
+
+    @Test
+    fun everythingClearsWorkoutsAndAllMedia() = runBlocking<Unit> {
+        populate()
+
+        reset.reset(ResetMode.EVERYTHING)
+
+        for (table in listOf(
+            "exercises", "workouts", "workout_items", "workout_sessions", "workout_session_exercises",
+            "workout_sets", "body_measurements", "progress_photos",
+        )) {
+            assertEquals(0L, rowCount(table), "$table deveria estar vazia")
+        }
+        for (dir in listOf(photosDir, exerciseMediaDir, progressPhotosDir)) {
+            assertEquals(emptyList(), names(dir), dir.name)
+        }
+    }
+
+    @Test
+    fun endsTheWorkoutBeforeDeleting() = runBlocking<Unit> {
+        for (mode in ResetMode.entries) {
+            db.clearAllTables()
+            populate()
+            val sessionsAtCall = mutableListOf<Long>()
+
+            newReset(endWorkout = { sessionsAtCall += rowCount("workout_sessions") }).reset(mode)
+
+            assertEquals(listOf(2L), sessionsAtCall, "endWorkout em $mode")
+        }
+    }
+
+    @Test
+    fun aFailureEndingTheWorkout_doesNotStopTheReset() = runBlocking<Unit> {
+        populate()
+
+        newReset(endWorkout = { throw IllegalStateException("boom") }).reset(ResetMode.RECORDS)
+
+        assertEquals(0L, rowCount("workout_sessions"))
+        assertEquals(emptyList(), names(photosDir))
+    }
+
+    @Test
+    fun aTimeoutEndingTheWorkout_doesNotStopTheReset() = runBlocking<Unit> {
+        populate()
+
+        newReset(endWorkout = { withTimeout(1) { awaitCancellation() } }).reset(ResetMode.RECORDS)
+
+        assertEquals(0L, rowCount("workout_sessions"))
+        assertEquals(emptyList(), names(photosDir))
+    }
+
+    @Test
+    fun aStagedRestore_isDiscarded_soItDoesNotBringTheDataBack() = runBlocking<Unit> {
+        for (mode in ResetMode.entries) {
+            db.clearAllTables()
+            populate()
+            val staging = stageConfirmedRestore()
+
+            reset.reset(mode)
+            PendingRestore.applyIfPresent(filesDir, databaseFile)
+
+            assertFalse(staging.exists(), "staging em $mode")
+            assertFalse(databaseFile.exists(), "banco restaurado em $mode")
+            assertEquals(emptyList(), names(photosDir))
+            assertEquals(0L, rowCount("notes"))
+        }
+    }
+
+    /** O aviso diz que os dados atuais foram mantidos: depois de apagar tudo, não vale mais. */
+    @Test
+    fun aNoticeOfAFailedRestoreGoesAwayOnlyWhenEverythingIsErased() = runBlocking<Unit> {
+        for (mode in listOf(ResetMode.RECORDS, ResetMode.EVERYTHING)) {
+            val staging = stageConfirmedRestore()
+            // A que falhou e ainda não terminou de ser desfeita.
+            File(staging, PendingRestore.READY).renameTo(File(staging, "FAILED"))
+
+            reset.reset(mode)
+
+            assertEquals(mode == ResetMode.RECORDS, PendingRestore.hasFailureToReport(filesDir), "aviso em $mode")
+        }
+    }
+
+    @Test
+    fun whenTheStagedRestoreCannotBeDiscarded_nothingIsDeleted() = runBlocking<Unit> {
+        populate()
+        // Um READY que não dá para apagar faz o descarte lançar.
+        val ready = File(filesDir, "${PendingRestore.STAGING_DIR}/${PendingRestore.READY}")
+        File(ready, "x").apply { parentFile!!.mkdirs() }.writeBytes(byteArrayOf(1))
+        var ended = 0
+
+        val failure = runCatching { newReset(endWorkout = { ended++ }).reset(ResetMode.EVERYTHING) }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(1L, rowCount("notes"))
+        assertEquals(2L, rowCount("workout_sessions"))
+        assertEquals(listOf("p1.jpg", "p2.jpg"), names(photosDir))
+        assertEquals(emptyList(), reminders.cancelledBrainIds)
+        assertEquals(0, ended)
+        assertTrue(settings.settings.first().onboardingDone)
     }
 
     @Test

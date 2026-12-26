@@ -65,6 +65,7 @@ import com.personalorganizer.feature.brain.TagSelector
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.common.OrganizerIconButton
+import com.personalorganizer.ui.common.newCameraFile
 
 @Composable
 fun NoteEditorScreen(

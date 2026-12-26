@@ -90,6 +90,8 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             all {
+                // O padrão do Gradle (512 MB) não comporta a suíte inteira com Robolectric.
+                it.maxHeapSize = "2g"
                 if (!project.hasProperty("screenshots")) {
                     it.exclude("com/personalorganizer/screenshots/**")
                 }

@@ -6,7 +6,9 @@ import com.personalorganizer.data.backup.AutoBackupResult
 import com.personalorganizer.data.backup.BackupPrefs
 import com.personalorganizer.data.backup.BackupPreferences
 import com.personalorganizer.data.backup.BackupService
+import com.personalorganizer.data.backup.BackupTooLargeException
 import com.personalorganizer.data.backup.RestoreCheck
+import com.personalorganizer.data.backup.isNoSpaceError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +29,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
 
-enum class BackupMessage { ExportDone, ExportFailed, NotABackup, NewerVersion, Corrupted, ReadFailed, FolderFailed }
+enum class BackupMessage { ExportDone, ExportFailed, NotABackup, NewerVersion, Corrupted, NoSpace, ReadFailed, FolderFailed, TooLarge }
 
 /** Backup validado e preparado, esperando a confirmação do usuário para reabrir o app. */
 data class RestorePrompt(val createdAt: Instant)
@@ -41,6 +43,7 @@ data class BackupUiState(
     val prompt: RestorePrompt? = null,
     val busy: Boolean = false,
     val restartRequested: Boolean = false,
+    val restoreFailed: Boolean = false,
 )
 
 class BackupViewModel(
@@ -54,11 +57,14 @@ class BackupViewModel(
         val busy: Boolean = false,
         val restartRequested: Boolean = false,
         val internalBackupAt: Instant? = null,
+        val restoreFailed: Boolean = false,
     )
 
     private data class Folder(val prefs: BackupPrefs, val name: String?, val access: Boolean)
 
-    private val local = MutableStateFlow(Local(internalBackupAt = readInternalBackupDate()))
+    private val local = MutableStateFlow(
+        Local(internalBackupAt = readInternalBackupDate(), restoreFailed = service.hasFailedRestore()),
+    )
     private var restartConfirmed = false
 
     /** Cada incremento força reler o acesso à pasta: o usuário pode ter revogado a permissão fora do app. */
@@ -80,30 +86,31 @@ class BackupViewModel(
             prompt = l.prompt,
             busy = l.busy,
             restartRequested = l.restartRequested,
+            restoreFailed = l.restoreFailed,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BackupUiState())
 
     private fun readInternalBackupDate(): Instant? =
         service.latestInternalBackup()?.let { Instant.ofEpochMilli(it.lastModified()) }
 
-    /** Escreve o backup completo no fluxo que [open] devolve (um documento escolhido pelo usuário). */
+    /**
+     * Escreve o backup completo no fluxo que [open] devolve (um documento escolhido pelo usuário). [open] só é
+     * chamado no primeiro byte: uma exportação recusada não toca no arquivo escolhido.
+     */
     fun export(open: () -> OutputStream?) {
         viewModelScope.launch {
             local.update { it.copy(busy = true, message = null) }
-            val ok = try {
-                withContext(io) {
-                    val out = open() ?: throw IOException("sem destino")
-                    out.use { service.exportTo(it) }
-                }
-                true
+            val message = try {
+                withContext(io) { LazyOutputStream(open).use { service.exportTo(it) } }
+                BackupMessage.ExportDone
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: BackupTooLargeException) {
+                BackupMessage.TooLarge
             } catch (_: Throwable) {
-                false
+                BackupMessage.ExportFailed
             }
-            local.update {
-                it.copy(busy = false, message = if (ok) BackupMessage.ExportDone else BackupMessage.ExportFailed)
-            }
+            local.update { it.copy(busy = false, message = message) }
         }
     }
 
@@ -144,6 +151,8 @@ class BackupViewModel(
                 RestoreCheck.NotABackup -> it.copy(busy = false, message = BackupMessage.NotABackup)
                 RestoreCheck.NewerVersion -> it.copy(busy = false, message = BackupMessage.NewerVersion)
                 RestoreCheck.Corrupted -> it.copy(busy = false, message = BackupMessage.Corrupted)
+                RestoreCheck.NoSpace -> it.copy(busy = false, message = BackupMessage.NoSpace)
+                RestoreCheck.ReadFailed -> it.copy(busy = false, message = BackupMessage.ReadFailed)
                 null -> it.copy(busy = false, message = BackupMessage.ReadFailed)
             }
         }
@@ -154,13 +163,27 @@ class BackupViewModel(
         refreshTick.update { it + 1 }
         viewModelScope.launch {
             val at = withContext(io) { readInternalBackupDate() }
-            local.update { it.copy(internalBackupAt = at) }
+            val failed = withContext(io) { service.hasFailedRestore() }
+            local.update { it.copy(internalBackupAt = at, restoreFailed = failed) }
         }
     }
 
     fun confirmRestore() {
         viewModelScope.launch {
-            if (!service.confirmStagedRestore()) {
+            val confirmed = try {
+                service.confirmStagedRestore()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                local.update {
+                    it.copy(
+                        prompt = null,
+                        message = if (isNoSpaceError(e)) BackupMessage.NoSpace else BackupMessage.ReadFailed,
+                    )
+                }
+                return@launch
+            }
+            if (!confirmed) {
                 local.update { it.copy(prompt = null, message = BackupMessage.ReadFailed) }
             } else {
                 restartConfirmed = true
@@ -173,6 +196,17 @@ class BackupViewModel(
         if (local.value.prompt == null) return
         local.update { it.copy(prompt = null) }
         viewModelScope.launch { service.discardStagedRestore() }
+    }
+
+    /** A pessoa tocou em "Entendi" no aviso de restauração não concluída. */
+    fun dismissRestoreFailure() {
+        viewModelScope.launch {
+            val failed = withContext(io) {
+                service.acknowledgeFailedRestore()
+                service.hasFailedRestore()
+            }
+            local.update { it.copy(restoreFailed = failed) }
+        }
     }
 
     fun dismissMessage() = local.update { it.copy(message = null) }
@@ -206,5 +240,25 @@ class BackupViewModel(
         if (!restartConfirmed && local.value.prompt != null) {
             CoroutineScope(SupervisorJob() + io).launch { service.discardStagedRestore() }
         }
+    }
+}
+
+/** Só abre o destino na primeira escrita: abrir antes já o criaria vazio ou truncaria o conteúdo anterior. */
+private class LazyOutputStream(private val open: () -> OutputStream?) : OutputStream() {
+    private var target: OutputStream? = null
+
+    private fun target(): OutputStream =
+        target ?: (open() ?: throw IOException("sem destino")).also { target = it }
+
+    override fun write(b: Int) = target().write(b)
+
+    override fun write(b: ByteArray, off: Int, len: Int) = target().write(b, off, len)
+
+    override fun flush() {
+        target?.flush()
+    }
+
+    override fun close() {
+        target?.close()
     }
 }

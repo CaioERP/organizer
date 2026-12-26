@@ -18,6 +18,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.personalorganizer.data.settings.Settings
 import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.data.settings.WorkoutAlert
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsSelected
 import com.personalorganizer.ui.theme.OrganizerTheme
 import org.junit.Rule
 import org.junit.Test
@@ -34,6 +37,8 @@ class SettingsScreenTest {
         state: SettingsUiState,
         onBack: (() -> Unit)? = {},
         onSetUserName: (String) -> Unit = {},
+        onSetWorkoutAlert: (WorkoutAlert) -> Unit = {},
+        onSetWorkoutKeepScreenOn: (Boolean) -> Unit = {},
         advancedSection: (@androidx.compose.runtime.Composable () -> Unit)? = null,
     ) {
         composeRule.setContent {
@@ -47,6 +52,8 @@ class SettingsScreenTest {
                     onSetReminder = { _, _ -> },
                     onSetRescue = { _, _ -> },
                     onSetTheme = {},
+                    onSetWorkoutAlert = onSetWorkoutAlert,
+                    onSetWorkoutKeepScreenOn = onSetWorkoutKeepScreenOn,
                     onOpenNotificationSettings = {},
                     onOpenExactAlarmSettings = {},
                     advancedSection = advancedSection,
@@ -189,5 +196,26 @@ class SettingsScreenTest {
     fun screenTitleIsAHeading() {
         render(SettingsUiState(settings = Settings(onboardingDone = true)))
         composeRule.onNode(hasText("Ajustes") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
+    }
+
+    @Test
+    fun workoutSection_changesAlertAndKeepScreenOn() {
+        var alert: WorkoutAlert? = null
+        var keepOn: Boolean? = null
+        render(
+            SettingsUiState(settings = Settings(onboardingDone = true)),
+            onSetWorkoutAlert = { alert = it },
+            onSetWorkoutKeepScreenOn = { keepOn = it },
+        )
+        composeRule.onNodeWithText("Treino").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Aviso do descanso").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Os dois").performScrollTo().assertIsSelected()
+        composeRule.onNodeWithText("Som").performScrollTo().performClick()
+        composeRule.onNodeWithText("Só durante o treino").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Manter a tela ligada").performScrollTo()
+            .assert(isToggleable()).assertIsOff().performClick()
+        composeRule.waitForIdle()
+        kotlin.test.assertEquals(WorkoutAlert.SOUND, alert)
+        kotlin.test.assertEquals(true, keepOn)
     }
 }

@@ -142,7 +142,7 @@ class BottomBarLayoutTest {
     private fun assertNavigationLabelsFitAtFontScaleTwo() {
         fontScale = 2f
         composeRule.waitForIdle()
-        val scales = listOf("Hoje", "Dias", "Cérebro", "Progresso", "Ajustes").map { name ->
+        val scales = listOf("Hoje", "Dias", "Treino", "Cérebro", "Progresso").map { name ->
             // O TalkBack lê o nome inteiro, mesmo que o desenho precise cortar.
             val tab = composeRule.onNode(isTab and hasText(name)).getBoundsInRoot()
             val label = composeRule.onNode(hasText(name) and hasAnyAncestor(isTab), useUnmergedTree = true)

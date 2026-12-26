@@ -7,7 +7,11 @@ import com.personalorganizer.domain.model.Category
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.domain.model.GoalDirection
 import com.personalorganizer.domain.streak.Streak
+import com.personalorganizer.domain.workout.WorkoutSession
+import com.personalorganizer.domain.workout.WorkoutSummary
+import com.personalorganizer.domain.workout.suggestedWorkoutId
 import java.math.BigDecimal
+import java.time.LocalDate
 
 sealed interface CheckInWidgetModel {
     data object NeedsOnboarding : CheckInWidgetModel
@@ -52,6 +56,33 @@ sealed interface YesNoWidgetModel {
         val name: String,
         val checked: Boolean,
     ) : YesNoWidgetModel
+}
+
+sealed interface WorkoutWidgetModel {
+    data object NeedsOnboarding : WorkoutWidgetModel
+    data class Running(val name: String, val startedAt: Long) : WorkoutWidgetModel
+    data class Suggested(val name: String, val exerciseCount: Int, val lastDoneDay: LocalDate?) : WorkoutWidgetModel
+    data object Empty : WorkoutWidgetModel
+}
+
+fun workoutWidgetModel(
+    onboardingDone: Boolean,
+    running: WorkoutSession?,
+    summaries: List<WorkoutSummary>,
+): WorkoutWidgetModel {
+    if (!onboardingDone) return WorkoutWidgetModel.NeedsOnboarding
+    if (running != null && running.endedAt == null) {
+        return WorkoutWidgetModel.Running(name = running.name, startedAt = running.startedAt)
+    }
+    val ready = summaries.filter { it.exerciseCount > 0 }
+    val picked = ready.firstOrNull { it.suggested }
+        ?: ready.firstOrNull { it.id == suggestedWorkoutId(ready) }
+        ?: return WorkoutWidgetModel.Empty
+    return WorkoutWidgetModel.Suggested(
+        name = picked.name,
+        exerciseCount = picked.exerciseCount,
+        lastDoneDay = picked.lastDoneDay,
+    )
 }
 
 object WidgetModels {

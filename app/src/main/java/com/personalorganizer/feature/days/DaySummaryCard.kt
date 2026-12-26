@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
 import com.personalorganizer.feature.today.formatLongDate
 import com.personalorganizer.ui.common.ListItemRow
-import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.organizerColors
 import java.time.LocalDate
@@ -86,8 +85,8 @@ fun DaySummaryCard(
             }
             if (summary.items.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(Space.s))
-                summary.items.forEach { title ->
-                    ListItemRow(icon = OrganizerIcons.Note, title = title)
+                summary.items.forEach { item ->
+                    ListItemRow(icon = item.icon, title = item.title)
                 }
             }
             Spacer(modifier = Modifier.height(Space.xs))

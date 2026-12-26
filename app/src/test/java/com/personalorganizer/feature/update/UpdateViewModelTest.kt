@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.lifecycle.viewModelScope
+import com.personalorganizer.data.backup.BackupTooLargeException
 import com.personalorganizer.data.backup.SafetyBackup
 import com.personalorganizer.data.reset.DataResetter
 import com.personalorganizer.data.reset.ResetMode
@@ -149,6 +150,7 @@ class UpdateViewModelTest {
             failureMessage = "Não foi possível baixar a atualização. Tente de novo.",
             verificationFailureMessage = "A atualização baixada não é deste app ou não tem a mesma assinatura. Instalação cancelada.",
             backupFailureMessage = BACKUP_FAILURE,
+            backupTooLargeMessage = BACKUP_TOO_LARGE,
             safetyBackup = safetyBackup,
             dataReset = dataReset,
         ).also { createdVms.add(it) }
@@ -254,6 +256,22 @@ class UpdateViewModelTest {
         val failed = withTimeout(5_000) { vm.state.first { it is UpdateState.Failed } } as UpdateState.Failed
 
         assertEquals(BACKUP_FAILURE, failed.message)
+        assertEquals(emptyList(), events)
+    }
+
+    @Test
+    fun withReset_whenBackupIsTooLarge_showsTheReason(): Unit = runBlocking {
+        val events = mutableListOf<String>()
+        val (vm, _, _) = createSetup(
+            safetyBackup = SafetyBackup { throw BackupTooLargeException(10) },
+            dataReset = DataResetter { events += "reset" },
+            onInstall = { events += "install" },
+        )
+
+        vm.start(reset = ResetMode.RECORDS)
+        val failed = withTimeout(5_000) { vm.state.first { it is UpdateState.Failed } } as UpdateState.Failed
+
+        assertEquals(BACKUP_TOO_LARGE, failed.message)
         assertEquals(emptyList(), events)
     }
 
@@ -440,5 +458,6 @@ class UpdateViewModelTest {
 
     private companion object {
         const val BACKUP_FAILURE = "Não deu para fazer a cópia de segurança. Nada foi apagado."
+        const val BACKUP_TOO_LARGE = "O backup ficou grande demais."
     }
 }

@@ -21,15 +21,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,12 +46,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
 import com.personalorganizer.core.text.normalizeKey
+import com.personalorganizer.ui.common.DayPickerDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import com.personalorganizer.ui.theme.Space
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -230,35 +226,7 @@ fun DaySelectorRow(
     }
 
     if (showPicker) {
-        val initialMillis = remember(day) {
-            day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        }
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
-            onDismissRequest = { showPicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickerState.selectedDateMillis?.let { millis ->
-                            val picked = Instant.ofEpochMilli(millis)
-                                .atZone(ZoneOffset.UTC)
-                                .toLocalDate()
-                            onSelectDay(picked)
-                        }
-                        showPicker = false
-                    },
-                ) {
-                    Text(stringResource(R.string.brain_confirm_ok))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPicker = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
-        ) {
-            DatePicker(state = pickerState)
-        }
+        DayPickerDialog(initial = day, onDismiss = { showPicker = false }, onConfirm = onSelectDay)
     }
 }
 

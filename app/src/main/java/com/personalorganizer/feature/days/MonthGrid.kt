@@ -6,19 +6,23 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,15 +32,21 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.personalorganizer.R
@@ -142,12 +152,16 @@ internal fun calendarDayDescription(
     if (day?.hasMarkers == true) {
         parts += stringResource(R.string.days_cd_has_marker)
     }
+    if (day?.hasWorkout == true) {
+        parts += stringResource(R.string.days_cd_workout)
+    }
     val hasRecord = day != null && (
         day.moodLevel != null ||
             day.checkInDone ||
             day.allHabitsDone ||
             day.paused ||
-            day.hasMarkers
+            day.hasMarkers ||
+            day.hasWorkout
         )
     if (day?.isFuture != true && !hasRecord) {
         parts += stringResource(R.string.days_cd_no_record)
@@ -168,43 +182,50 @@ fun MonthGrid(
     val cells = monthCells(month)
     val weeks = cells.chunked(7)
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Space.xs),
-    ) {
-        Row(
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val cellSize = ((maxWidth - Space.xs * 6) / 7).coerceAtLeast(0.dp)
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            verticalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
-            CalendarWeekdayHeaders()
-        }
-
-        Spacer(modifier = Modifier.height(2.dp))
-
-        weeks.forEach { week ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
-                week.forEach { date ->
-                    if (date == null) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1f),
-                        )
-                    } else {
-                        val calDay = daysByDate[date]
-                        CalendarDayCell(
-                            date = date,
-                            calendarDay = calDay,
-                            isToday = date == today,
-                            isSelected = date == selected,
-                            onClick = { onDayClick(date) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1f),
-                        )
+                CalendarWeekdayHeaders()
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            weeks.forEach { week ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                ) {
+                    week.forEach { date ->
+                        if (date == null) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .heightIn(min = cellSize),
+                            )
+                        } else {
+                            val calDay = daysByDate[date]
+                            CalendarDayCell(
+                                date = date,
+                                calendarDay = calDay,
+                                isToday = date == today,
+                                isSelected = date == selected,
+                                onClick = { onDayClick(date) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .heightIn(min = cellSize),
+                            )
+                        }
                     }
                 }
             }
@@ -223,6 +244,9 @@ internal enum class DayBorderKind {
 
 /** Espessura da borda da pílula de hoje. */
 internal val TODAY_PILL_BORDER = 1.dp
+
+/** A largura da coluna do calendário é fixa (1/7 da tela); acima de 1,5x dois dígitos na pílula cortariam. */
+private const val DAY_NUMBER_MAX_FONT_SCALE = 1.5f
 
 /**
  * Borda da pílula de hoje (texto `paper` sobre fundo `ink`). No tema escuro, `ink` sobre `mood[3]`
@@ -272,6 +296,7 @@ private fun CalendarDayCell(
     val paused = calendarDay?.paused == true
     val allHabitsDone = calendarDay?.allHabitsDone == true
     val hasMarkers = calendarDay?.hasMarkers == true
+    val hasWorkout = calendarDay?.hasWorkout == true
     val isFuture = calendarDay?.isFuture == true
 
     val colors = MaterialTheme.organizerColors
@@ -308,6 +333,7 @@ private fun CalendarDayCell(
 
     Box(
         modifier = modifier
+            .testTag("day_cell_${date.dayOfMonth}")
             .clip(MaterialTheme.shapes.small)
             .clickable(
                 enabled = !isFuture || hasMarkers,
@@ -388,62 +414,113 @@ private fun CalendarDayCell(
             }
         }
 
-        Text(
-            text = date.dayOfMonth.toString(),
-            style = OrganizerTextStyles.numeric.copy(fontSize = 13.sp),
-            fontWeight = if (isToday) FontWeight.Bold else null,
-            color = if (isToday) colors.paper else textColor,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = Space.xs, top = 2.dp)
-                .clearAndSetSemantics {}
-                .then(
-                    if (isToday) {
-                        Modifier
-                            .clip(MaterialTheme.shapes.small)
-                            .background(colors.ink)
-                            .then(
-                                Modifier.border(
-                                    TODAY_PILL_BORDER,
-                                    todayPillBorderColor(colors),
-                                    MaterialTheme.shapes.small,
-                                ),
-                            )
-                            .padding(horizontal = Space.xs, vertical = 1.dp)
-                    } else {
-                        Modifier
-                    },
-                ),
-        )
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            val density = LocalDensity.current
+            val numberDensity = if (density.fontScale > DAY_NUMBER_MAX_FONT_SCALE) {
+                Density(density.density, DAY_NUMBER_MAX_FONT_SCALE)
+            } else {
+                density
+            }
+            CompositionLocalProvider(LocalDensity provides numberDensity) {
+                Text(
+                    text = date.dayOfMonth.toString(),
+                    style = OrganizerTextStyles.numeric.copy(fontSize = 13.sp),
+                    fontWeight = if (isToday) FontWeight.Bold else null,
+                    color = if (isToday) colors.paper else textColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .align(Alignment.Start)
+                        .padding(start = Space.xs, top = 2.dp, end = Space.xs)
+                        .clearAndSetSemantics { testTag = "day_number_${date.dayOfMonth}" }
+                        .then(
+                            if (isToday) {
+                                Modifier
+                                    .clip(MaterialTheme.shapes.small)
+                                    .background(colors.ink)
+                                    .then(
+                                        Modifier.border(
+                                            TODAY_PILL_BORDER,
+                                            todayPillBorderColor(colors),
+                                            MaterialTheme.shapes.small,
+                                        ),
+                                    )
+                                    .padding(horizontal = Space.xs, vertical = 1.dp)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                )
+            }
 
-        if (allHabitsDone || hasMarkers) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 4.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (hasMarkers) {
-                    Canvas(modifier = Modifier.size(6.dp)) {
-                        val halfW = size.width / 2f
-                        val halfH = size.height / 2f
-                        val diamond = Path().apply {
-                            moveTo(halfW, 0f)
-                            lineTo(size.width, halfH)
-                            lineTo(halfW, size.height)
-                            lineTo(0f, halfH)
-                            close()
+            if (allHabitsDone || hasMarkers || hasWorkout) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 4.dp)
+                        .testTag("day_indicators_${date.dayOfMonth}"),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (hasMarkers) {
+                        Canvas(modifier = Modifier.size(6.dp)) {
+                            val halfW = size.width / 2f
+                            val halfH = size.height / 2f
+                            val diamond = Path().apply {
+                                moveTo(halfW, 0f)
+                                lineTo(size.width, halfH)
+                                lineTo(halfW, size.height)
+                                lineTo(0f, halfH)
+                                close()
+                            }
+                            drawPath(diamond, color = indicatorColor)
                         }
-                        drawPath(diamond, color = indicatorColor)
                     }
-                }
-                if (allHabitsDone) {
-                    Canvas(modifier = Modifier.size(5.dp)) {
-                        drawCircle(color = indicatorColor)
+                    if (allHabitsDone) {
+                        Canvas(modifier = Modifier.size(5.dp)) {
+                            drawCircle(color = indicatorColor)
+                        }
+                    }
+                    if (hasWorkout) {
+                        Canvas(modifier = Modifier.size(width = 8.dp, height = 6.dp)) {
+                            drawMiniDumbbell(indicatorColor)
+                        }
                     }
                 }
             }
         }
     }
+}
+
+/** Haltere pequeno (barra horizontal com duas placas verticais), distinto do ponto e do losango pela forma. */
+internal fun DrawScope.drawMiniDumbbell(color: Color) {
+    val barStroke = size.height * 0.2f
+    val plateStroke = size.width * 0.18f
+    val plateInsetX = size.width * 0.18f
+    val plateInsetY = size.height * 0.12f
+    val centerY = size.height / 2f
+    drawLine(
+        color = color,
+        start = Offset(plateInsetX * 0.5f, centerY),
+        end = Offset(size.width - plateInsetX * 0.5f, centerY),
+        strokeWidth = barStroke,
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        color = color,
+        start = Offset(plateInsetX, plateInsetY),
+        end = Offset(plateInsetX, size.height - plateInsetY),
+        strokeWidth = plateStroke,
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        color = color,
+        start = Offset(size.width - plateInsetX, plateInsetY),
+        end = Offset(size.width - plateInsetX, size.height - plateInsetY),
+        strokeWidth = plateStroke,
+        cap = StrokeCap.Round,
+    )
 }

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.personalorganizer.data.repo.CalendarDay
 import com.personalorganizer.data.settings.ThemeMode
+import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.OrganizerTheme
 import org.junit.Rule
 import org.junit.Test
@@ -101,7 +102,13 @@ class DaysScreenTest {
                         days = buildMonthDays(month, today),
                         today = today,
                         selected = selected,
-                        summary = DaySummary(selected, moodLevel = 4, answered = 3, total = 5, items = listOf("Retro do projeto")),
+                        summary = DaySummary(
+                            selected,
+                            moodLevel = 4,
+                            answered = 3,
+                            total = 5,
+                            items = listOf(DaySummaryItem("Retro do projeto", OrganizerIcons.Note)),
+                        ),
                     ),
                     onPreviousMonth = {},
                     onNextMonth = {},
@@ -193,5 +200,23 @@ class DaysScreenTest {
             hasText("Dezembro 2026") and
                 SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
         ).assertExists()
+    }
+
+    @Test
+    fun legend_hasWorkoutInDaysOnly() {
+        val month = YearMonth.of(2026, 12)
+        val today = LocalDate.of(2026, 12, 19)
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                DaysContent(
+                    state = DaysUiState(month = month, days = buildMonthDays(month, today), today = today),
+                    onPreviousMonth = {},
+                    onNextMonth = {},
+                    onDayTap = {},
+                    onOpenSelected = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Treino feito").assertIsDisplayed()
     }
 }

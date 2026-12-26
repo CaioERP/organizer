@@ -20,7 +20,7 @@ No Windows, `./gradlew` funciona no Git Bash; no PowerShell use `.\gradlew.bat`.
 
 ## Regras do projeto
 - **Offline por princípio:** sem conta, servidor, analytics ou telemetria. Os únicos acessos à rede permitidos são a verificação de versões no GitHub Releases e a busca do título ao salvar um link. Não adicione outras dependências de rede.
-- O banco Room está na versão 1 e o schema é exportado em `app/schemas/`. Como o app já foi publicado, qualquer mudança de schema exige subir a versão, escrever uma `Migration` e um teste de migração. Nunca use `fallbackToDestructiveMigration`: os dados do usuário só existem no aparelho.
+- O banco Room está na versão 2 (migrações em `data/db/Migrations.kt`) e o schema é exportado em `app/schemas/`. Como o app já foi publicado, qualquer mudança de schema exige subir a versão, escrever uma `Migration` e um teste de migração. Nunca use `fallbackToDestructiveMigration`: os dados do usuário só existem no aparelho.
 - Release: tags `vX.Y.Z` disparam `.github/workflows/release.yml`. O passo a passo está em `docs/release.md`. Não crie tags nem releases sem confirmação do usuário.
 - Segredos: `release-keystore/` (keystore e credenciais), `*.jks` e `local.properties` nunca vão para o git e nunca aparecem em output ou no chat. Só use a keystore quando o usuário pedir uma operação de release ou de assinatura.
 - Planos e specs ficam em `docs/superpowers/plans/` e `docs/superpowers/specs/`.

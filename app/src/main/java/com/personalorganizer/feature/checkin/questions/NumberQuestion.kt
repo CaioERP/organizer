@@ -1,8 +1,5 @@
 package com.personalorganizer.feature.checkin.questions
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,15 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,9 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -53,7 +45,8 @@ import com.personalorganizer.feature.checkin.numberBase
 import com.personalorganizer.feature.checkin.numberStepFor
 import com.personalorganizer.feature.checkin.parseDecimalPtBr
 import com.personalorganizer.feature.checkin.stepNumber
-import com.personalorganizer.ui.common.OrganizerIconButton
+import com.personalorganizer.ui.common.NumberChip
+import com.personalorganizer.ui.common.StepButton
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.OrganizerTextStyles
 import com.personalorganizer.ui.theme.Space
@@ -238,48 +231,3 @@ fun NumberQuestion(
 
 private fun withUnit(value: Double, unit: String): String =
     if (unit.isBlank()) formatNumber(value) else "${formatNumber(value)} $unit"
-
-@Composable
-private fun StepButton(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-) {
-    OrganizerIconButton(
-        icon = icon,
-        contentDescription = description,
-        onClick = onClick,
-        size = 56.dp,
-        tint = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.border(
-            BorderStroke(1.5.dp, MaterialTheme.organizerColors.outline),
-            CircleShape,
-        ),
-    )
-}
-
-@Composable
-private fun NumberChip(label: String, filled: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.organizerColors
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = if (filled) colors.surfaceHigh else Color.Transparent,
-        border = if (filled) null else BorderStroke(1.dp, colors.outline),
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onClick),
-    ) {
-        Box(
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .padding(horizontal = Space.l),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.merge(OrganizerTextStyles.numeric),
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-        }
-    }
-}

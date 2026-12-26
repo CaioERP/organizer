@@ -135,6 +135,47 @@ object OrganizerIcons {
     val Clock by lazy {
         icon("Clock", "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 Z", "M12 7 V12 L15 14")
     }
+    val Dumbbell by lazy {
+        icon(
+            "Dumbbell",
+            "M2.5 12 H21.5",
+            "M6.5 7.5 V16.5",
+            "M17.5 7.5 V16.5",
+            "M4 9.5 V14.5",
+            "M20 9.5 V14.5",
+        )
+    }
+    val Swap by lazy {
+        icon(
+            "Swap",
+            "M7 4 V18",
+            "M3 8 L7 4 L11 8",
+            "M17 20 V6",
+            "M13 16 L17 20 L21 16",
+        )
+    }
+    val Play by lazy {
+        icon("Play", "M7 5 L19 12 L7 19 Z")
+    }
+    val Stopwatch by lazy {
+        icon(
+            "Stopwatch",
+            "M12 6 A7.5 7.5 0 1 0 12 21 A7.5 7.5 0 1 0 12 6 Z",
+            "M9.5 2.5 H14.5",
+            "M12 2.5 V6",
+            "M12 10 V13.5 L14.5 15",
+            "M17.5 7.5 L19.5 5.5",
+        )
+    }
+    val Measure by lazy {
+        icon(
+            "Measure",
+            "M4 9 H20 A1 1 0 0 1 21 10 V15 A1 1 0 0 1 20 16 H4 A1 1 0 0 1 3 15 V10 A1 1 0 0 1 4 9 Z",
+            "M7.5 9 V12",
+            "M12 9 V13",
+            "M16.5 9 V12",
+        )
+    }
 
     // Abas da barra inferior.
     val Today by lazy {
@@ -167,6 +208,8 @@ val OrganizerIcons.all: List<Pair<String, ImageVector>>
         "Days" to Days, "Brain" to Brain, "Progress" to Progress,
         "Star" to Star, "ExpandMore" to ExpandMore, "ChevronRight" to ChevronRight,
         "DragHandle" to DragHandle, "ArrowUp" to ArrowUp, "ArrowDown" to ArrowDown,
+        "Dumbbell" to Dumbbell, "Swap" to Swap, "Play" to Play,
+        "Stopwatch" to Stopwatch, "Measure" to Measure,
     )
 
 private const val STROKE_WIDTH = 1.75f

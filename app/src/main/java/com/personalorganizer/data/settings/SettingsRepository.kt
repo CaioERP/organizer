@@ -20,6 +20,9 @@ val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(na
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** Como avisar que o descanso acabou. */
+enum class WorkoutAlert { SOUND, VIBRATION, BOTH }
+
 data class Settings(
     val onboardingDone: Boolean = false,
     val firstDay: LocalDate? = null,
@@ -30,9 +33,16 @@ data class Settings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val lastUpdateCheckAt: Long? = null,
     val userName: String? = null,
+    val workoutAlert: WorkoutAlert = WorkoutAlert.BOTH,
+    val barGrams: Int = DEFAULT_BAR_GRAMS,
+    val workoutKeepScreenOn: Boolean = false,
+    val workoutNotificationAsked: Boolean = false,
+    val workoutNotificationBannerDismissed: Boolean = false,
 )
 
 const val USER_NAME_MAX_CHARS = 40
+const val DEFAULT_BAR_GRAMS = 20_000
+const val MAX_BAR_GRAMS = 50_000
 
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     private object Keys {
@@ -45,6 +55,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val THEME = stringPreferencesKey("theme")
         val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
         val USER_NAME = stringPreferencesKey("user_name")
+        val WORKOUT_ALERT = stringPreferencesKey("workout_alert")
+        val BAR_GRAMS = intPreferencesKey("bar_grams")
+        val WORKOUT_KEEP_SCREEN_ON = booleanPreferencesKey("workout_keep_screen_on")
+        val WORKOUT_NOTIFICATION_ASKED = booleanPreferencesKey("workout_notification_asked")
+        val WORKOUT_NOTIFICATION_BANNER_DISMISSED = booleanPreferencesKey("workout_notification_banner_dismissed")
     }
 
     val settings: Flow<Settings> = dataStore.data.map { prefs ->
@@ -62,6 +77,13 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             ?: ThemeMode.SYSTEM
         val lastUpdateCheckAt = prefs[Keys.LAST_UPDATE_CHECK_AT]
         val userName = prefs[Keys.USER_NAME]?.trim()?.takeIf { it.isNotEmpty() }
+        val workoutAlert = prefs[Keys.WORKOUT_ALERT]
+            ?.let { runCatching { WorkoutAlert.valueOf(it) }.getOrNull() }
+            ?: WorkoutAlert.BOTH
+        val barGrams = prefs[Keys.BAR_GRAMS] ?: DEFAULT_BAR_GRAMS
+        val workoutKeepScreenOn = prefs[Keys.WORKOUT_KEEP_SCREEN_ON] ?: false
+        val workoutNotificationAsked = prefs[Keys.WORKOUT_NOTIFICATION_ASKED] ?: false
+        val workoutNotificationBannerDismissed = prefs[Keys.WORKOUT_NOTIFICATION_BANNER_DISMISSED] ?: false
 
         Settings(
             onboardingDone = onboardingDone,
@@ -73,6 +95,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             theme = theme,
             lastUpdateCheckAt = lastUpdateCheckAt,
             userName = userName,
+            workoutAlert = workoutAlert,
+            barGrams = barGrams,
+            workoutKeepScreenOn = workoutKeepScreenOn,
+            workoutNotificationAsked = workoutNotificationAsked,
+            workoutNotificationBannerDismissed = workoutNotificationBannerDismissed,
         )
     }
 
@@ -102,6 +129,36 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setTheme(mode: ThemeMode) {
         dataStore.edit { prefs ->
             prefs[Keys.THEME] = mode.name
+        }
+    }
+
+    suspend fun setWorkoutAlert(alert: WorkoutAlert) {
+        dataStore.edit { prefs ->
+            prefs[Keys.WORKOUT_ALERT] = alert.name
+        }
+    }
+
+    suspend fun setBarGrams(grams: Int) {
+        dataStore.edit { prefs ->
+            prefs[Keys.BAR_GRAMS] = grams.coerceIn(0, MAX_BAR_GRAMS)
+        }
+    }
+
+    suspend fun setWorkoutKeepScreenOn(on: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.WORKOUT_KEEP_SCREEN_ON] = on
+        }
+    }
+
+    suspend fun markWorkoutNotificationAsked() {
+        dataStore.edit { prefs ->
+            prefs[Keys.WORKOUT_NOTIFICATION_ASKED] = true
+        }
+    }
+
+    suspend fun dismissWorkoutNotificationBanner() {
+        dataStore.edit { prefs ->
+            prefs[Keys.WORKOUT_NOTIFICATION_BANNER_DISMISSED] = true
         }
     }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.personalorganizer.data.db.ALL_MIGRATIONS
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.CategoryEntity
 import com.personalorganizer.data.db.EntryEntity
@@ -35,6 +36,11 @@ class FakeBackupFolder : BackupFolder {
     var access = true
     var failOnCreate = false
     var failOnList = false
+    var failOnWrite = false
+    var onFirstWrite: ((FolderFile) -> Unit)? = null
+    val undeletableIds = mutableSetOf<String>()
+    val unreadableIds = mutableSetOf<String>()
+    val customIds = mutableMapOf<String, String>()
     val files = linkedMapOf<String, ByteArray>()
 
     override fun hasAccess(treeUri: String): Boolean = access
@@ -42,21 +48,58 @@ class FakeBackupFolder : BackupFolder {
 
     override fun create(treeUri: String, fileName: String): FolderOutput {
         if (failOnCreate) throw java.io.IOException("sem espaço")
+        val file = FolderFile(fileName, customIds[fileName] ?: fileName)
+        var started = false
+        var failed = false
         val buffer = object : ByteArrayOutputStream() {
+            private fun beforeWrite() {
+                if (!started) {
+                    started = true
+                    onFirstWrite?.invoke(file)
+                }
+                if (failOnWrite) {
+                    failed = true
+                    files[fileName] = byteArrayOf(0x50, 0x4B) // ZIP parcial deixado para trás
+                    throw java.io.IOException("falha na escrita")
+                }
+            }
+
+            override fun write(b: Int) {
+                beforeWrite()
+                super.write(b)
+            }
+
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                beforeWrite()
+                super.write(b, off, len)
+            }
+
             override fun close() {
                 super.close()
-                files[fileName] = toByteArray()
+                if (!failed) files[fileName] = toByteArray()
             }
         }
-        return FolderOutput(FolderFile(fileName, fileName), buffer as OutputStream)
+        return FolderOutput(file, buffer as OutputStream)
     }
 
     override fun list(treeUri: String): List<FolderFile> {
         if (failOnList) throw java.io.IOException("pasta indisponível")
-        return files.keys.map { FolderFile(it, it) }
+        return files.keys.map { FolderFile(it, customIds[it] ?: it) }
     }
 
-    override fun delete(file: FolderFile): Boolean = files.remove(file.id) != null
+    override fun open(file: FolderFile): java.io.InputStream {
+        if (file.id in unreadableIds) throw java.io.IOException("provedor indisponível")
+        val name = files.keys.first { (customIds[it] ?: it) == file.id }
+        return files.getValue(name).inputStream()
+    }
+
+    override fun delete(file: FolderFile): Boolean {
+        if (file.id in undeletableIds) return false
+        val name = files.keys.firstOrNull { (customIds[it] ?: it) == file.id } ?: return false
+        files.remove(name)
+        customIds.remove(name)
+        return true
+    }
 }
 
 /** Ambiente de teste: banco Room em arquivo, DataStore `settings` em arquivo e a pasta de fotos. */
@@ -65,6 +108,8 @@ class BackupEnv(val context: Context, startAt: Instant = Instant.parse("2026-12-
     val folder = FakeBackupFolder()
     val dbFile: File = context.getDatabasePath("organizer.db")
     val photosDir = File(context.filesDir, "photos")
+    val exerciseMediaDir = File(context.filesDir, "exercise_media")
+    val progressPhotosDir = File(context.filesDir, "progress_photos")
     val settingsFile = File(context.filesDir, "datastore/settings.preferences_pb")
     val stagingDir = File(context.filesDir, "restore_pending")
     val internalBackups = File(context.filesDir, "backups")
@@ -92,6 +137,7 @@ class BackupEnv(val context: Context, startAt: Instant = Instant.parse("2026-12-
         dbFile.parentFile?.mkdirs()
         db = Room.databaseBuilder(context, AppDatabase::class.java, "organizer.db")
             .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+            .addMigrations(*ALL_MIGRATIONS)
             .allowMainThreadQueries()
             .build()
         db.openHelper.writableDatabase // abre o arquivo agora
@@ -119,7 +165,10 @@ class BackupEnv(val context: Context, startAt: Instant = Instant.parse("2026-12-
         runCatching { db.close() }
     }
 
-    fun service(appVersion: String = "0.9.1"): BackupService = BackupService(
+    fun service(
+        appVersion: String = "0.9.1",
+        maxTotalBytes: Long = BackupArchive.MAX_TOTAL_BYTES,
+    ): BackupService = BackupService(
         context = context,
         db = db,
         prefs = prefs,
@@ -127,7 +176,29 @@ class BackupEnv(val context: Context, startAt: Instant = Instant.parse("2026-12-
         clock = clock,
         zone = { ZoneId.of("UTC") },
         folder = folder,
+        maxTotalBytes = maxTotalBytes,
     )
+
+    /** Insere um exercício com a mídia dada; para PHOTO e VIDEO, [value] é um nome em `exercise_media/`. */
+    fun addExercise(kind: String?, value: String?) {
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO exercises (name, muscle, type, loadStepGrams, defaultRestSeconds, mediaKind, mediaValue, " +
+                "createdAt) VALUES ('Supino', 'CHEST', 'LOAD_REPS', 2500, 90, ?, ?, 1)",
+            arrayOf<Any?>(kind, value),
+        )
+    }
+
+    fun addProgressPhoto(fileName: String) {
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO progress_photos (epochDay, fileName, createdAt) VALUES (20000, ?, 1)",
+            arrayOf<Any?>(fileName),
+        )
+    }
+
+    fun writeFile(dir: File, name: String, vararg bytes: Byte): File {
+        dir.mkdirs()
+        return File(dir, name).apply { writeBytes(bytes) }
+    }
 
     suspend fun seedData(): Seeded {
         val categoryId = db.categories().insert(
@@ -171,9 +242,9 @@ class BackupEnv(val context: Context, startAt: Instant = Instant.parse("2026-12-
 
     /** Banco SQLite mínimo e válido (com a tabela do Room), para montar backups à mão. */
     fun buildValidDatabaseFile(
-        userVersion: Int = 1,
+        userVersion: Int = BACKUP_DB_VERSION,
         withRoomTable: Boolean = true,
-        identityHash: String? = ROOM_IDENTITY_HASH,
+        identityHash: String? = ROOM_IDENTITY_HASHES.getValue(BACKUP_DB_VERSION),
     ): File {
         val file = File(context.cacheDir, "handmade-${System.nanoTime()}.db")
         val handmade = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null)
@@ -204,7 +275,7 @@ class BackupEnv(val context: Context, startAt: Instant = Instant.parse("2026-12-
         return bytes.toByteArray()
     }
 
-    fun manifestJson(dbVersion: Int = 1, format: Int = 1, photoCount: Int = 0): ByteArray =
+    fun manifestJson(dbVersion: Int = BACKUP_DB_VERSION, format: Int = 1, photoCount: Int = 0): ByteArray =
         BackupArchive.encodeManifest(
             BackupManifest(
                 format = format,

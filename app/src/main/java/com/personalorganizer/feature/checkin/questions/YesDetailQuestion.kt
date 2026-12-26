@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.personalorganizer.R
+import com.personalorganizer.data.repo.numberChoicesWith
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
 import com.personalorganizer.ui.theme.contentColorOn
@@ -170,7 +171,7 @@ fun YesDetailQuestion(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    config.numberChoices.forEach { num ->
+                    numberChoicesWith(config.numberChoices, currentValue.number).forEach { num ->
                         val selected = currentValue.number == num
                         val unitSuffix = config.numberUnit?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""
                         DetailChip(

@@ -11,7 +11,7 @@ Aplicativo Android 100% offline que combina check-in diário de hábitos por cat
 - **Dia lógico e pausa**: permite responder ou corrigir hoje e os 3 dias anteriores e permite marcar um dia como pausa sem quebrar suas sequências.
 
 ### Dias e progresso
-- **Calendário mensal (Dias)**: células coloridas pelo humor do dia, ponto indicador quando todos os hábitos foram cumpridos, marcação tracejada para dias de pausa e marcadores discretos para lembretes e datas importantes.
+- **Calendário mensal (Dias)**: células coloridas pelo humor do dia, ponto indicador quando todos os hábitos foram cumpridos, marcação tracejada para dias de pausa, marcação de treinos feitos e marcadores discretos para lembretes e datas importantes.
 - **Página do dia**: reúne as respostas do check-in e tudo o que foi salvo, concluído ou quitado naquele dia.
 - **Progresso**: sequência atual e recorde de check-in, faixa de humor dos últimos 30 dias e histórico dos últimos 14 dias com sequência por hábito.
 
@@ -25,21 +25,28 @@ Aplicativo Android 100% offline que combina check-in diário de hábitos por cat
 - **Acertos**: controle simples de valores *Me devem* e *Eu devo*, com saldo líquido agrupado por pessoa e histórico de quitados.
 - **Busca unificada e captura rápida**: pesquise em todo o Cérebro e adicione qualquer item rapidamente pelo botão `+`.
 
+### Treino
+- **Montagem e modelos**: monte treinos com séries, repetições ou tempo, descanso, aquecimentos e bi-sets, ou comece a partir de modelos prontos.
+- **Exercícios**: catálogo pronto (com opção de esconder o que não usa) e criação de exercícios próprios com tipo, equipamento e anotação.
+- **Treino em andamento**: registre as séries com carga e repetições, tempo ou corrida, e acompanhe o descanso entre elas; o treino em andamento aparece na tela Hoje, oferece finalizá-lo no horário da última série se ficar parado por mais de 4 horas, marca automaticamente o hábito *Exercício* do check-in ao concluir e mostra duração, volume e recordes no resumo.
+- **Histórico e evolução**: consulte treinos concluídos, corrija séries ou horários, exporte tudo para CSV e acompanhe séries por músculo na semana, recordes e gráficos por exercício.
+- **Medidas e fotos do corpo**: registre peso e circunferências ao longo do tempo e guarde fotos de progresso privadas no aparelho, com comparação lado a lado.
+
 ### Lembretes e notificações
 - **Lembrete diário**: horário e dias da semana configuráveis para o check-in.
 - **Lembrete de resgate**: notificação extra se o check-in do dia estiver pendente e a sequência estiver em risco.
 - **Notificações do Cérebro**: alarmes no horário definido para lembretes com hora marcada e resumo diário para lembretes sem horário e datas importantes dentro do aviso prévio.
 
 ### Widgets
-- Widgets para a tela inicial com **Jetpack Glance**: resumo/atalho do check-in do dia, hábito Sim/Não, contador numérico com incrementos rápidos e captura rápida.
+- Widgets para a tela inicial com **Jetpack Glance**: resumo/atalho do check-in do dia, hábito Sim/Não, contador numérico com incrementos rápidos, captura rápida e widget de treino (que mostra o próximo treino sugerido, continua o treino em andamento ou abre a montagem quando não há treinos).
 
 ### Atualização automática pelo GitHub Releases
 - Verificação diária opcional de novas versões publicadas no GitHub Releases, com banner de atualização disponível e instalação direta do APK assinado com a mesma chave (com suporte opcional a token para repositórios privados).
 
 ### Backup
 - **Auto Backup do Android**: inclui banco de dados, preferências e DataStore (excluindo o arquivo de token seguro `datastore/secure.preferences_pb`).
-- **Transferência entre dispositivos**: inclui também as fotos das notas (`files/photos/`), enquanto o backup em nuvem mantém apenas os dados leves por causa do limite de 25 MB do Android.
-- **Backup e restauração pelo app** (Ajustes > Backup): exporta tudo (hábitos, notas, fotos e ajustes) para um ZIP, restaura de um ZIP depois de validar o arquivo, e pode salvar um backup automático por semana numa pasta que você escolhe. O token do GitHub nunca entra no backup.
+- **Transferência entre dispositivos**: inclui também as fotos das notas (`files/photos/`) e as fotos do corpo (`files/progress_photos/`), enquanto o backup em nuvem mantém apenas os dados leves por causa do limite de 25 MB do Android.
+- **Backup e restauração pelo app** (Ajustes > Backup): exporta tudo (hábitos, notas, treinos, medidas, fotos das notas e do corpo e ajustes) para um arquivo ZIP sem criptografia, restaura de um ZIP depois de validar o arquivo, e pode salvar um backup automático por semana numa pasta que você escolhe. O token do GitHub nunca entra no backup.
 
 ### Modo escuro
 - Suporte a tema **Claro**, **Escuro** ou **Seguir o sistema**.
@@ -61,6 +68,14 @@ Aplicativo Android 100% offline que combina check-in diário de hábitos por cat
 | Bloqueio do app | Tablet (menu lateral) |
 | :---: | :---: |
 | ![Tela de bloqueio](docs/screenshots/21-bloqueio.png) | ![Hoje em tablet](docs/screenshots/22-hoje-tablet.png) |
+
+| Treino (claro) | Treino (escuro) | Montar treino | Exercícios | Editor de exercício |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Treino](docs/screenshots/23-treino.png) | ![Treino escuro](docs/screenshots/24-treino-escuro.png) | ![Montar treino](docs/screenshots/26-montar-treino.png) | ![Exercícios](docs/screenshots/27-exercicios.png) | ![Editor de exercício](docs/screenshots/28-editor-exercicio.png) |
+
+| Treino em andamento | Escuro | Fonte grande | Descanso | Prancha | Anilhas | Resumo |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| ![Treino em andamento](docs/screenshots/30-treino-andamento.png) | ![Treino em andamento escuro](docs/screenshots/31-treino-andamento-escuro.png) | ![Treino em andamento com fonte grande](docs/screenshots/32-treino-andamento-fonte-grande.png) | ![Descanso](docs/screenshots/33-descanso.png) | ![Prancha](docs/screenshots/34-prancha.png) | ![Anilhas](docs/screenshots/35-anilhas.png) | ![Resumo do treino](docs/screenshots/36-resumo.png) |
 
 ## Instalação
 

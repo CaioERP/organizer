@@ -8,12 +8,15 @@ import java.io.File
 import kotlin.test.assertEquals
 
 class RoomSchemaHashTest {
-    /** A constante usada para validar backups tem de ser o `identityHash` do schema exportado da versão 1. */
+    /** Os hashes usados para validar backups têm de ser os `identityHash` dos schemas exportados. */
     @Test
-    fun identityHashConstantMatchesTheExportedSchema() {
-        val schema = File("schemas/com.personalorganizer.data.db.AppDatabase/$BACKUP_DB_VERSION.json")
-        val hash = Json.parseToJsonElement(schema.readText()).jsonObject
-            .getValue("database").jsonObject.getValue("identityHash").jsonPrimitive.content
-        assertEquals(hash, ROOM_IDENTITY_HASH)
+    fun everyKnownVersionMatchesItsExportedSchema() {
+        assertEquals((1..BACKUP_DB_VERSION).toSet(), ROOM_IDENTITY_HASHES.keys)
+        ROOM_IDENTITY_HASHES.forEach { (version, expected) ->
+            val schema = File("schemas/com.personalorganizer.data.db.AppDatabase/$version.json")
+            val hash = Json.parseToJsonElement(schema.readText()).jsonObject
+                .getValue("database").jsonObject.getValue("identityHash").jsonPrimitive.content
+            assertEquals(hash, expected, "versão $version")
+        }
     }
 }

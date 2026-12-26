@@ -5,10 +5,10 @@
     <!-- Bottom navigation -->
     <string name="tab_today">Hoje</string>
     <string name="tab_days">Dias</string>
+    <string name="tab_training">Treino</string>
     <string name="tab_brain">Cérebro</string>
     <string name="tab_progress">Progresso</string>
     <string name="tab_settings">Ajustes</string>
-    <string name="coming_soon">Em breve</string>
 
     <!-- Onboarding -->
     <string name="onboarding_welcome_title">Vamos montar seu dia</string>
@@ -31,11 +31,8 @@
     <string name="checkin_skip">Pular</string>
     <string name="action_back">Voltar</string>
     <string name="action_close">Fechar</string>
-    <string name="action_previous">Anterior</string>
-    <string name="action_next">Próximo</string>
     <string name="action_more">Mais opções</string>
     <string name="action_remove">Remover</string>
-    <string name="action_add">Adicionar</string>
     <string name="checkin_next">Próximo</string>
     <string name="checkin_complete">Concluir o dia</string>
     <string name="checkin_yes">Sim</string>
@@ -176,6 +173,13 @@
     <string name="settings_exact_alarm_action">Permitir</string>
     <string name="settings_notif_permission_missing">As notificações estão desligadas para este app.</string>
     <string name="settings_notif_permission_action">Abrir configurações</string>
+    <string name="settings_section_workout">Treino</string>
+    <string name="settings_workout_alert">Aviso do descanso</string>
+    <string name="settings_workout_alert_sound">Som</string>
+    <string name="settings_workout_alert_vibration">Vibração</string>
+    <string name="settings_workout_alert_both">Os dois</string>
+    <string name="settings_workout_keep_screen_on">Manter a tela ligada</string>
+    <string name="settings_workout_keep_screen_on_desc">Só durante o treino</string>
     <string name="settings_section_categories">Categorias</string>
     <string name="settings_manage_categories">Gerenciar categorias</string>
     <string name="settings_active_categories_count_one">1 ativa</string>
@@ -365,7 +369,12 @@
     <string name="reminder_title_placeholder">O que lembrar?</string>
     <string name="reminder_note_placeholder">Nota (opcional)</string>
     <string name="reminder_time_optional">Horário (opcional)</string>
+    <string name="reminder_time_title">Horário</string>
     <string name="reminder_time_none">Sem horário</string>
+    <string name="time_hour_label">Hora</string>
+    <string name="time_minute_label">Minuto</string>
+    <string name="time_hour_error">De 0 a 23</string>
+    <string name="time_minute_error">De 0 a 59</string>
     <string name="reminder_repeat_label">Repetição</string>
     <string name="reminder_repeat_once">Uma vez</string>
     <string name="reminder_repeat_daily">Todo dia</string>
@@ -388,6 +397,9 @@
     <string name="date_alert_7_days">7 dias antes</string>
     <string name="date_delete_confirm_title">Apagar data importante?</string>
     <string name="date_delete_confirm_body">A data será removida deste aparelho.</string>
+    <string name="date_save_failed">Não deu para salvar. Tente de novo.</string>
+    <string name="date_reschedule_failed">Data salva, mas não deu para atualizar os avisos. Tente de novo.</string>
+    <string name="date_delete_failed">Não deu para apagar. Tente de novo.</string>
 
     <!-- Brain: Lists -->
     <string name="lists_empty">Sem listas. Toque em + para criar a primeira.</string>
@@ -526,8 +538,8 @@
     <string name="reset_update_option_subtitle">Fase de testes: apaga os dados depois do download. Antes é feita uma cópia de segurança.</string>
     <string name="reset_dialog_title_update">Apagar dados e atualizar?</string>
     <string name="reset_dialog_title_settings">Apagar dados e recomeçar?</string>
-    <string name="reset_mode_records">Só os registros (mantém hábitos e ajustes)</string>
-    <string name="reset_mode_everything">Tudo (volta à configuração inicial)</string>
+    <string name="reset_mode_records">Só os registros, inclusive treinos feitos, medidas e fotos (mantém hábitos, exercícios, treinos montados e ajustes)</string>
+    <string name="reset_mode_everything">Tudo, inclusive treinos e exercícios (volta à configuração inicial)</string>
     <string name="reset_dialog_confirm_update">Apagar e atualizar</string>
     <string name="reset_dialog_confirm_settings">Apagar</string>
     <string name="reset_dialog_cancel">Cancelar</string>
@@ -550,9 +562,11 @@
     <!-- Plano 12: backup -->
     <string name="backup_error_folder_access">Sem acesso à pasta. Escolha de novo.</string>
     <string name="backup_error_write">Não deu para salvar o backup automático.</string>
+    <string name="backup_error_too_large">O backup ficou grande demais e não poderia ser restaurado. Apague fotos e tente de novo.</string>
+    <string name="backup_privacy_note">O arquivo não é criptografado e inclui suas fotos, até as de progresso do corpo. Guarde em um lugar só seu.</string>
     <string name="settings_section_backup">Backup</string>
     <string name="backup_export_now">Exportar agora</string>
-    <string name="backup_export_now_desc">Salva tudo num arquivo ZIP: hábitos, notas, fotos e ajustes.</string>
+    <string name="backup_export_now_desc">Salva tudo num arquivo ZIP: hábitos, notas, treinos, fotos e ajustes.</string>
     <string name="backup_export_done">Backup salvo</string>
     <string name="backup_export_failed">Não deu para salvar o backup</string>
     <string name="backup_restore_file">Restaurar de um arquivo</string>
@@ -564,7 +578,10 @@
     <string name="backup_restore_not_a_backup">Este arquivo não é um backup do Organizer</string>
     <string name="backup_restore_newer">Backup de uma versão mais nova. Atualize o app primeiro.</string>
     <string name="backup_restore_corrupted">O backup está corrompido</string>
+    <string name="backup_restore_no_space">Sem espaço no aparelho para preparar a restauração. O arquivo de backup continua bom. Libere espaço e tente de novo.</string>
     <string name="backup_restore_read_failed">Não deu para ler o arquivo</string>
+    <string name="backup_restore_failed">A última restauração não foi concluída. Seus dados atuais foram mantidos. Escolha o arquivo de novo para tentar outra vez.</string>
+    <string name="backup_restore_failed_ack">Entendi</string>
     <string name="backup_folder_failed">Não deu para usar esta pasta</string>
     <string name="backup_auto_weekly">Backup automático semanal</string>
     <string name="backup_auto_weekly_desc">Salva uma cópia por semana na pasta que você escolher.</string>
@@ -573,4 +590,429 @@
     <string name="backup_folder_change">Toque para trocar</string>
     <string name="backup_last_auto">Último backup: %1$s</string>
     <string name="backup_last_auto_never">Ainda não houve backup automático.</string>
+
+    <!-- Plano 16: treino (componentes compartilhados) -->
+    <string name="stepper_decrease">Diminuir %1$s</string>
+    <string name="stepper_increase">Aumentar %1$s</string>
+
+    <!-- Plano 16: exercícios -->
+    <string name="common_back">Voltar</string>
+    <string name="muscle_chest">Peito</string>
+    <string name="muscle_back">Costas</string>
+    <string name="muscle_shoulders">Ombros</string>
+    <string name="muscle_biceps">Bíceps</string>
+    <string name="muscle_triceps">Tríceps</string>
+    <string name="muscle_quads">Quadríceps</string>
+    <string name="muscle_hamstrings">Posterior</string>
+    <string name="muscle_glutes">Glúteos</string>
+    <string name="muscle_calves">Panturrilha</string>
+    <string name="muscle_abs">Abdômen</string>
+    <string name="muscle_cardio">Cardio</string>
+    <string name="exercise_type_load_reps">Carga e repetições</string>
+    <string name="exercise_type_bodyweight">Peso do corpo</string>
+    <string name="exercise_type_time">Tempo</string>
+    <string name="exercise_type_cardio">Cardio</string>
+    <string name="equipment_barbell">Barra</string>
+    <string name="equipment_dumbbell">Halter</string>
+    <string name="equipment_machine">Máquina ou polia</string>
+    <string name="equipment_other">Outro</string>
+
+    <string name="exercises_title">Exercícios</string>
+    <string name="exercises_picker_title">Adicionar exercícios</string>
+    <string name="exercises_search_placeholder">Buscar exercício</string>
+    <string name="exercises_search_cd">Buscar exercício</string>
+    <string name="exercises_search_clear_cd">Limpar busca</string>
+    <string name="exercises_filter_all">Todos</string>
+    <string name="exercises_empty">Nenhum exercício neste grupo</string>
+    <string name="exercises_search_empty">Nenhum exercício com esse nome</string>
+    <string name="exercises_create_named">Criar «%1$s»</string>
+    <string name="exercises_hidden_header">Escondidos (%1$d)</string>
+    <string name="exercises_add_none">Adicionar</string>
+    <plurals name="exercises_add_count">
+        <item quantity="one">Adicionar %d exercício</item>
+        <item quantity="other">Adicionar %d exercícios</item>
+    </plurals>
+
+    <string name="exercise_new_title">Novo exercício</string>
+    <string name="exercise_edit_title">Editar exercício</string>
+    <string name="exercise_name_label">Nome</string>
+    <string name="exercise_error_name_required">Dê um nome ao exercício</string>
+    <string name="exercise_muscle_label">Grupo muscular</string>
+    <string name="exercise_type_label">Tipo</string>
+    <string name="exercise_type_locked_hint">O tipo não muda porque este exercício já tem histórico</string>
+    <string name="exercise_equipment_label">Equipamento</string>
+    <string name="exercise_load_step_label">Passo de carga</string>
+    <string name="exercise_note_label">Anotação</string>
+    <string name="exercise_rest_label">Descanso padrão</string>
+    <string name="exercise_rest_none">Sem descanso</string>
+    <string name="exercise_save">Salvar</string>
+    <string name="exercise_hide">Esconder</string>
+    <string name="exercise_show_again">Mostrar de novo</string>
+    <string name="exercise_delete">Apagar</string>
+    <string name="exercise_delete_title">Apagar exercício?</string>
+    <string name="exercise_delete_body">Ele sai dos treinos montados.</string>
+    <string name="exercise_delete_history_kept">O histórico continua guardado.</string>
+    <string name="exercise_discard_title">Descartar alterações?</string>
+    <string name="exercise_discard_body">O que você mudou não foi salvo.</string>
+    <string name="exercise_discard_action">Descartar</string>
+    <string name="exercise_keep_editing">Continuar editando</string>
+
+    <!-- Plano 16: montagem de treino e modelos -->
+    <string name="workout_new_title">Novo treino</string>
+    <string name="workout_rename_title">Renomear treino</string>
+    <string name="workout_rename_cd">Renomear treino</string>
+    <string name="workout_name_label">Nome do treino</string>
+    <string name="workout_error_name_required">Dê um nome ao treino</string>
+    <string name="workout_create">Criar</string>
+    <string name="workout_save_name">Salvar</string>
+    <string name="workout_builder_empty">Adicione o primeiro exercício</string>
+    <string name="workout_add_exercises">Adicionar exercícios</string>
+    <string name="workout_superset_label">Bi-set</string>
+    <string name="workout_drag_handle_cd">Arrastar para reordenar</string>
+    <string name="workout_item_menu_cd">Mais opções para %1$s</string>
+    <string name="workout_edit_exercise">Editar exercício</string>
+    <string name="workout_join_next">Juntar com o próximo</string>
+    <string name="workout_split_superset">Separar</string>
+    <string name="workout_move_up">Mover para cima</string>
+    <string name="workout_move_down">Mover para baixo</string>
+    <string name="workout_remove_item">Tirar do treino</string>
+    <string name="workout_item_removed_message">Exercício tirado do treino</string>
+    <string name="workout_item_sets">Séries</string>
+    <string name="workout_item_warmup">Aquecimento</string>
+    <string name="workout_item_reps_min">Mínimo de repetições</string>
+    <string name="workout_item_reps_max">Máximo de repetições</string>
+    <string name="workout_item_min_above_max">O mínimo não pode passar do máximo</string>
+    <string name="workout_item_time">Tempo alvo</string>
+    <string name="workout_item_rest">Descanso</string>
+    <string name="workout_item_superset_rest_note">No bi-set, o descanso vem depois do segundo exercício</string>
+    <string name="workout_item_save">Salvar</string>
+    <string name="workout_templates_title">Modelos de treino</string>
+    <string name="workout_use_template">Usar este modelo</string>
+    <string name="workout_copy_suffix">" (cópia)"</string>
+    <string name="workout_summary_warmup">%1$d de aquecimento</string>
+    <plurals name="workout_summary_sets">
+        <item quantity="one">%1$d série de %2$s</item>
+        <item quantity="other">%1$d séries de %2$s</item>
+    </plurals>
+    <string name="workout_summary_reps_range">%1$d a %2$d</string>
+    <string name="workout_summary_rest">descanso %1$s</string>
+    <string name="workout_summary_no_rest">sem descanso</string>
+    <string name="workout_move_announcement">%1$s, posição %2$d de %3$d</string>
+
+    <!-- Plano 16: aba Treino -->
+    <string name="training_title">Treino</string>
+    <string name="training_empty_message">Monte seu primeiro treino ou comece por um modelo</string>
+    <string name="training_use_template">Usar um modelo</string>
+    <string name="training_build_from_scratch">Montar do zero</string>
+    <string name="training_build_workout">Montar treino</string>
+    <string name="training_suggested_badge">Sugerido</string>
+    <string name="training_suggested_spoken">sugerido</string>
+    <string name="training_menu_rename">Renomear</string>
+    <string name="training_menu_duplicate">Duplicar</string>
+    <string name="training_menu_delete">Apagar</string>
+    <string name="training_deleted_message">Treino apagado. O histórico continua guardado.</string>
+    <string name="training_meta_no_exercises">sem exercícios</string>
+    <plurals name="training_meta_exercises">
+        <item quantity="one">%1$d exercício</item>
+        <item quantity="other">%1$d exercícios</item>
+    </plurals>
+    <string name="training_meta_never_done">ainda não feito</string>
+    <string name="training_meta_done_today">último hoje</string>
+    <string name="training_meta_done_yesterday">último ontem</string>
+    <plurals name="training_meta_done_days_ago">
+        <item quantity="one">último há %1$d dia</item>
+        <item quantity="other">último há %1$d dias</item>
+    </plurals>
+    <string name="training_meta_join">%1$s, %2$s</string>
+
+    <!-- Plano 17: treino em andamento -->
+    <string name="notif_channel_workout_timer_name">Timer de descanso</string>
+    <string name="notif_channel_workout_timer_desc">Contagem do descanso e da prancha durante o treino</string>
+    <string name="rest_timer_rest">Descanso</string>
+    <string name="rest_timer_counting">Contagem</string>
+    <string name="rest_timer_add">+15 s</string>
+    <string name="rest_timer_skip">Pular</string>
+    <string name="rest_timer_stop">Parar</string>
+    <string name="rest_timer_next_set">Hora da próxima série</string>
+
+    <string name="line_chart_value_date">%1$s, %2$s</string>
+    <string name="rest_timer_close">Fechar</string>
+    <string name="rest_timer_started">Descanso de %1$s</string>
+    <string name="session_finish">Finalizar</string>
+    <string name="session_elapsed">%1$d min</string>
+    <string name="session_empty">Nenhum exercício ainda. Toque em Adicionar exercício.</string>
+    <string name="session_add_set">Adicionar série</string>
+    <string name="session_add_exercise">Adicionar exercício</string>
+    <string name="session_confirm">Confirmar série</string>
+    <string name="session_done_editing">Concluir edição</string>
+    <string name="session_set_of">Série %1$d de %2$d</string>
+    <string name="session_warmup_of">Aquecimento %1$d de %2$d</string>
+    <string name="session_warmup_short">Aquec. %1$d</string>
+    <string name="session_set_spoken">Série %1$d</string>
+    <string name="session_warmup_spoken">Aquecimento %1$d</string>
+    <string name="session_load">Carga</string>
+    <string name="session_load_spoken">carga</string>
+    <string name="session_reps">Reps</string>
+    <string name="session_reps_spoken">repetições</string>
+    <string name="session_kg">kg</string>
+    <string name="session_add_load">Adicionar carga</string>
+    <string name="session_error_load">Informe a carga</string>
+    <string name="session_error_reps">Informe as repetições</string>
+    <string name="session_error_time">Informe o tempo</string>
+    <string name="session_error_cardio">Informe o tempo ou a distância</string>
+    <string name="session_error_cardio_seconds">Os segundos vão de 0 a 59</string>
+    <string name="session_error_cardio_time">Confira o tempo informado</string>
+    <string name="session_error_distance_range">A distância vai até 1.000 km</string>
+    <string name="session_error_load_range">A carga vai até 1.000 kg</string>
+    <string name="session_time_label">Tempo</string>
+    <string name="session_time_spoken">tempo</string>
+    <string name="session_start_timed">Começar %1$s</string>
+    <string name="session_already_done">Já fiz</string>
+    <string name="timed_set_started">Contagem de %1$s</string>
+    <string name="timed_set_finished">Contagem concluída, %1$s</string>
+    <string name="session_cardio_minutes">Minutos</string>
+    <string name="session_cardio_seconds">Segundos</string>
+    <string name="session_cardio_distance">Distância (km)</string>
+    <string name="session_cardio_use_stopwatch">Usar cronômetro</string>
+    <string name="session_cardio_confirm">Confirmar</string>
+    <string name="session_cardio_stopwatch_cd">Cronômetro, %1$s</string>
+    <string name="session_save_failed">Não foi possível salvar</string>
+    <string name="session_retry">Tentar de novo</string>
+    <string name="session_record_badge">Recorde</string>
+    <string name="session_remove_set">Remover série</string>
+    <string name="session_edit">Editar</string>
+    <string name="session_menu_swap">Trocar exercício</string>
+    <string name="session_menu_note">Anotação</string>
+    <string name="session_menu_plates">Anilhas</string>
+    <string name="session_menu_add_warmup">Adicionar aquecimento</string>
+    <string name="session_menu_remove">Tirar de hoje</string>
+    <string name="session_remove_exercise_title">Tirar exercício de hoje?</string>
+    <string name="session_remove_exercise_body">As séries confirmadas deste exercício serão apagadas.</string>
+    <string name="session_remove_exercise_confirm">Tirar</string>
+    <string name="session_load_suggestion">Você chegou ao topo da faixa. Subir para %1$s?</string>
+    <string name="session_apply_suggestion">Aplicar</string>
+    <string name="session_set_removed">Série removida</string>
+    <string name="session_note_title">Anotação</string>
+    <string name="session_note_save">Salvar</string>
+    <string name="plates_title">Anilhas</string>
+    <string name="plates_each_side">Cada lado: %1$s</string>
+    <string name="plates_only_bar">Só a barra</string>
+    <string name="plates_nearest">O mais próximo é %1$s</string>
+    <string name="plates_missing_load">Informe a carga da série para ver as anilhas</string>
+    <string name="plates_bar_label">Barra</string>
+    <string name="plates_close">Fechar</string>
+    <string name="exercises_swap_title">Trocar exercício</string>
+    <string name="exercises_swap_hint">Vale só para hoje</string>
+    <string name="exercises_swap_current">atual</string>
+
+    <!-- Treino: medidas do corpo -->
+    <string name="body_title">Medidas</string>
+    <string name="body_empty">Registre a primeira medida para acompanhar a mudança</string>
+    <string name="body_register">Registrar medidas</string>
+    <string name="body_weight">Peso</string>
+    <string name="body_waist">Cintura</string>
+    <string name="body_arm">Braço</string>
+    <string name="body_chest">Peito</string>
+    <string name="body_thigh">Coxa</string>
+    <string name="body_unit_kg">kg</string>
+    <string name="body_unit_cm">cm</string>
+    <string name="body_label_with_unit">%1$s (%2$s)</string>
+    <string name="body_value_date">%1$s, %2$s</string>
+    <string name="body_date">Data</string>
+    <string name="body_day_with_year">%1$s de %2$d</string>
+    <string name="body_hint_last">Último: %1$s</string>
+    <string name="body_error_weight">Confira o valor: de 20 a 400 kg</string>
+    <string name="body_error_length">Confira o valor: de 10 a 300 cm</string>
+    <string name="body_save">Salvar</string>
+    <string name="body_discard_title">Descartar as medidas?</string>
+    <string name="body_discard_body">O que você digitou não foi salvo.</string>
+    <string name="body_row_menu_cd">Mais opções para %1$s</string>
+    <string name="body_delete">Apagar</string>
+    <string name="body_deleted_message">Medida apagada</string>
+    <string name="body_single_hint">Registre outra medida para ver a mudança</string>
+    <string name="body_chart_description">%1$s. De %2$s em %3$s a %4$s em %5$s, %6$s. Último, %4$s em %7$s.</string>
+    <string name="body_chart_description_single">%1$s. 1 medida: %2$s em %3$s. %4$s.</string>
+    <plurals name="body_measure_count">
+        <item quantity="one">%d medida</item>
+        <item quantity="other">%d medidas</item>
+    </plurals>
+
+    <!-- Treino: fotos de progresso -->
+    <string name="progress_photos_title">Fotos de progresso</string>
+    <plurals name="progress_photos_count">
+        <item quantity="one">%d foto</item>
+        <item quantity="other">%d fotos</item>
+    </plurals>
+    <string name="progress_photos_summary">%1$s, última em %2$s</string>
+    <string name="progress_photos_empty">Tire uma foto de vez em quando, na mesma luz e posição, para comparar depois.</string>
+    <string name="progress_photos_add">Adicionar fotos</string>
+    <string name="progress_photos_camera">Câmera</string>
+    <string name="progress_photos_gallery">Galeria</string>
+    <string name="progress_photos_compare">Comparar</string>
+    <string name="progress_photos_selection_count">%1$d de 2</string>
+    <string name="progress_photos_cell_cd">Foto de %1$s, %2$d de %3$d</string>
+    <string name="progress_photos_cell_missing_cd">%1$s, %2$s</string>
+    <string name="progress_photos_day_year">%1$d de %2$s de %3$d</string>
+    <string name="progress_photos_day">%1$d de %2$s</string>
+    <string name="progress_photos_storage_footer">%1$d MB de 1 GB usados por fotos do treino</string>
+    <plurals name="progress_photos_add_failed">
+        <item quantity="one">%d foto não pôde ser adicionada</item>
+        <item quantity="other">%d fotos não puderam ser adicionadas</item>
+    </plurals>
+    <string name="progress_photos_quota_exceeded">As fotos do treino chegaram a 1 GB. Apague algumas para adicionar outras.</string>
+    <string name="progress_photos_no_space">O celular está sem espaço</string>
+    <string name="progress_photos_quota_batch">%1$s %2$s</string>
+    <string name="progress_photos_no_space_batch">%1$s. %2$s</string>
+    <string name="progress_photos_camera_absent">Nenhum app de câmera encontrado</string>
+    <string name="progress_photo_move_day">Mudar data</string>
+    <string name="progress_photo_delete">Apagar</string>
+    <string name="progress_photo_deleted_message">Foto apagada</string>
+    <string name="progress_photo_missing">Esta foto não está neste aparelho</string>
+    <string name="progress_photo_compare_cd">Foto de %1$s</string>
+    <string name="photo_viewer_image_cd">Foto da nota</string>
+
+    <!-- Plano 18: histórico e correção de treinos -->
+    <string name="history_title">Histórico</string>
+    <string name="history_empty">Os treinos que você finalizar aparecem aqui.</string>
+    <string name="history_month_year">%1$s de %2$d</string>
+    <string name="history_deleted_message">Treino apagado</string>
+    <string name="history_edit">Editar</string>
+    <string name="history_delete">Apagar</string>
+    <string name="history_time_range">%1$s às %2$s</string>
+    <string name="history_duration_label">Duração</string>
+    <string name="history_volume_label">Volume</string>
+    <string name="history_duration_minutes">%1$d min</string>
+    <string name="history_duration_hours">%1$d h</string>
+    <string name="history_duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="history_edit_title">Editar treino</string>
+    <string name="history_date_label">Data</string>
+    <string name="history_start_time">Início</string>
+    <string name="history_end_time">Fim</string>
+    <string name="history_ends_next_day">termina no dia seguinte</string>
+    <string name="history_error_future_day">A data não pode ser no futuro</string>
+    <string name="history_error_future_start">O horário ainda não chegou</string>
+    <string name="history_error_no_sets">Deixe pelo menos uma série</string>
+    <string name="history_remove_exercise">Remover exercício</string>
+    <string name="history_save">Salvar</string>
+    <string name="history_discard_title">Descartar as mudanças?</string>
+    <string name="history_discard_body">O que você mudou não foi salvo.</string>
+    <string name="history_discard_action">Descartar</string>
+    <string name="history_keep_editing">Continuar editando</string>
+    <string name="history_session_gone">Este treino não existe mais</string>
+    <string name="history_row_supporting">%1$s, %2$s, %3$s</string>
+    <string-array name="history_weekdays_short">
+        <item>seg.</item>
+        <item>ter.</item>
+        <item>qua.</item>
+        <item>qui.</item>
+        <item>sex.</item>
+        <item>sáb.</item>
+        <item>dom.</item>
+    </string-array>
+    <string name="history_load_failed">Não foi possível abrir este treino.</string>
+    <string name="history_add_failed">Não foi possível adicionar o exercício</string>
+    <string name="history_remove_set_cd">Remover %1$s, %2$s</string>
+    <string name="history_field_spoken">%1$s de %2$s, %3$s</string>
+    <!-- Plano 17 Task 7: começar, finalizar, resumo e retomar -->
+    <string name="training_start">Começar</string>
+    <string name="training_start_cd">Começar %1$s</string>
+    <string name="training_ad_hoc">Treino avulso</string>
+    <string name="training_active_label">Treino em andamento</string>
+    <string name="training_active_meta">%1$s, %2$s</string>
+    <string name="training_continue">Continuar</string>
+    <string name="training_already_running_title">Já existe um treino em andamento</string>
+    <string name="training_already_running_body">Finalize ou descarte o treino atual antes de começar outro.</string>
+    <string name="training_continue_current">Continuar o atual</string>
+
+    <plurals name="finish_pending_sets_title">
+        <item quantity="one">%d série sem confirmar</item>
+        <item quantity="other">%d séries sem confirmar</item>
+    </plurals>
+    <string name="finish_without_pending">Finalizar sem elas</string>
+    <string name="finish_confirm_all">Confirmar todas</string>
+    <string name="finish_nothing_confirmed_title">Nada foi confirmado. Descartar este treino?</string>
+    <string name="finish_discard_title">Descartar este treino?</string>
+    <string name="finish_discard_body">O que você registrou hoje será apagado.</string>
+    <string name="finish_discard_confirm">Descartar</string>
+
+    <string name="stale_workout_title">Este treino está parado desde as %1$s</string>
+    <string name="stale_workout_title_one">Este treino está parado desde a %1$s</string>
+    <string name="stale_finish_at_time">Finalizar com esse horário</string>
+    <string name="stale_continue">Continuar</string>
+
+    <string name="summary_title">Treino concluído</string>
+    <string name="summary_duration_label">Duração</string>
+    <string name="summary_volume_label">Volume</string>
+    <string name="summary_records_title">Recordes</string>
+    <plurals name="summary_skipped_sets">
+        <item quantity="one">%d série ficou de fora por falta de carga</item>
+        <item quantity="other">%d séries ficaram de fora por falta de carga</item>
+    </plurals>
+    <string name="summary_done">Concluir</string>
+
+    <string name="session_notif_denied_message">O alarme toca, mas sem o tempo na notificação</string>
+
+    <!-- Plano 18: evolução por exercício e semana por músculo -->
+    <string name="evolution_title">Evolução</string>
+    <string name="evolution_week_muscles_header">Séries por músculo nesta semana</string>
+    <string name="evolution_week_empty">Nenhuma série nesta semana ainda</string>
+    <plurals name="evolution_muscle_sets_cd">
+        <item quantity="one">%1$s, %2$d série</item>
+        <item quantity="other">%1$s, %2$d séries</item>
+    </plurals>
+    <string name="evolution_exercises_header">Exercícios</string>
+    <string name="evolution_exercises_empty">Os exercícios que você fizer aparecem aqui.</string>
+    <string name="evolution_last_done">última vez %1$s</string>
+    <string name="evolution_row_supporting">Recorde %1$s, %2$s</string>
+    <string name="evolution_exercise_empty">Os números aparecem depois do primeiro treino com este exercício.</string>
+    <string name="evolution_record_distance_label">Maior distância</string>
+    <string name="evolution_record_time_label">Maior tempo</string>
+    <string name="evolution_estimated_max_title">Força máxima estimada</string>
+    <string name="evolution_estimated_max_subtitle">estimativa pela fórmula de Epley</string>
+    <string name="evolution_single_point_hint">Faça mais um treino para ver a evolução</string>
+    <string name="evolution_chart_title_load">Maior carga por treino (kg)</string>
+    <string name="evolution_chart_title_extra_load">Maior carga extra por treino (kg)</string>
+    <string name="evolution_chart_title_reps">Mais repetições por treino</string>
+    <string name="evolution_chart_title_time">Maior tempo por treino</string>
+    <string name="evolution_chart_title_distance">Maior distância por treino (km)</string>
+    <string name="evolution_sessions_header">Treinos</string>
+    <string name="evolution_open_session_cd">Abrir treino de %1$s</string>
+    <string name="exercise_menu_evolution">Ver evolução</string>
+    <string name="exercise_menu_edit">Editar</string>
+    <string name="exercise_row_menu_cd">Mais opções para %1$s</string>
+
+    <!-- Plano 20: treinos em Dias -->
+    <string name="days_legend_workout">Treino feito</string>
+    <string name="days_cd_workout">treino feito</string>
+    <string name="day_section_workouts">Treinos</string>
+    <string name="day_section_workout_supporting">%1$s, %2$s</string>
+
+    <!-- Plano 20: widget começar treino -->
+    <string name="widget_workout_name">Começar treino</string>
+    <string name="widget_workout_desc">Abre o próximo treino ou continua o que está em andamento</string>
+    <string name="widget_workout_running_short">Treino em andamento</string>
+    <string name="widget_workout_running_full">Treino em andamento, desde %1$s</string>
+    <string name="widget_workout_next_short">Próximo treino</string>
+    <string name="widget_workout_next_full">Próximo treino, %1$s</string>
+    <string name="widget_workout_continue">Continuar</string>
+    <string name="widget_workout_start">Começar</string>
+    <string name="widget_workout_empty_title">Treino</string>
+    <string name="widget_workout_empty_subtitle">Monte seu treino</string>
+    <string name="widget_workout_empty_short">Sem treinos</string>
+    <string name="widget_workout_open">Abrir</string>
+    <string name="widget_workout_preview_subtitle">Próximo treino, último há 3 dias</string>
+    <string name="widget_workout_preview_title">Treino A: peito e tríceps</string>
+
+    <!-- Plano 18, Task 5: exportar histórico para planilha -->
+    <string name="history_export">Exportar para planilha</string>
+    <string name="history_export_done">Histórico exportado</string>
+    <string name="history_export_failed">Não foi possível exportar</string>
+    <string name="history_delete_confirm_title">Apagar treino?</string>
+    <string name="history_delete_confirm_body">Ele sai do histórico e da evolução. Não dá para desfazer.</string>
+
+    <!-- Plano 17 Task 8: treino com o app bloqueado -->
+    <string name="lock_action_return_workout">Voltar ao treino</string>
+
+    <!-- Revisão final, onda 1: falhas de exclusão -->
+    <string name="history_delete_failed">Não foi possível apagar</string>
 </resources>

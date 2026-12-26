@@ -57,18 +57,17 @@ class BackupRulesTest {
     }
 
     @Test
-    fun excludesPhotosFromCloudBackup() {
+    fun excludesMediaFromCloudBackupButTransfersIt() {
         val full = parseRules(R.xml.backup_rules, "full-backup-content")
         val cloud = parseRules(R.xml.data_extraction_rules, "cloud-backup")
         val transfer = parseRules(R.xml.data_extraction_rules, "device-transfer")
 
-        for (rules in listOf(full, cloud)) {
-            assertTrue(rules.none { it.action == "include" && it.domain == "file" && it.path.startsWith("photos") })
-            assertTrue(rules.none { it.action == "exclude" && it.domain == "file" && it.path.startsWith("photos") })
+        for (dir in listOf("photos", "exercise_media", "progress_photos")) {
+            for (rules in listOf(full, cloud)) {
+                assertTrue(rules.none { it.domain == "file" && it.path.startsWith(dir) }, dir)
+            }
+            assertTrue(BackupRule("include", "file", "$dir/") in transfer, dir)
         }
-
-        val photosInclude = BackupRule("include", "file", "photos/")
-        assertTrue(photosInclude in transfer)
     }
 
     @Test
@@ -94,9 +93,41 @@ class BackupRulesTest {
         val cloud = parseRules(R.xml.data_extraction_rules, "cloud-backup")
         val transfer = parseRules(R.xml.data_extraction_rules, "device-transfer")
 
+        val common = setOf(
+            BackupRule("include", "database", "."),
+            BackupRule("include", "sharedpref", "."),
+            BackupRule("include", "file", "datastore/"),
+            BackupRule("exclude", "file", "datastore/secure.preferences_pb"),
+            BackupRule("exclude", "file", "datastore/backup.preferences_pb"),
+        )
+        val media = setOf(
+            BackupRule("include", "file", "photos/"),
+            BackupRule("include", "file", "exercise_media/"),
+            BackupRule("include", "file", "progress_photos/"),
+        )
         assertEquals(full, cloud)
-        val photosInclude = BackupRule("include", "file", "photos/")
-        assertEquals(full.toSet() + photosInclude, transfer.toSet())
+        assertEquals(common, cloud.toSet())
+        assertEquals(common + media, transfer.toSet())
+    }
+
+    /** O vídeo de um exercício pode abrir fora do app; as fotos de progresso nunca saem dele. */
+    @Test
+    fun fileProviderNeverSharesProgressPhotos() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val parser = context.resources.getXml(R.xml.file_paths)
+        val shared = mutableListOf<Pair<String, String>>()
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            if (event == XmlPullParser.START_TAG && parser.name != "paths") {
+                shared += parser.name to parser.getAttributeValue(null, "path").orEmpty()
+            }
+            event = parser.next()
+        }
+
+        assertEquals(
+            setOf("cache-path" to "camera/", "files-path" to "photos/", "files-path" to "exercise_media/"),
+            shared.toSet(),
+        )
     }
 
     @Test

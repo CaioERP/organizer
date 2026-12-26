@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.DayEntity
+import com.personalorganizer.data.db.WorkoutSessionEntity
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.CategoryConfig
@@ -46,6 +47,7 @@ class DayOverviewRepositoryTest {
     private lateinit var logicalDay: LogicalDay
     private lateinit var categories: CategoryRepository
     private val markerSources = mutableListOf<DayMarkerSource>()
+    private lateinit var history: HistoryRepository
     private lateinit var overview: DayOverviewRepository
 
     @Before
@@ -61,8 +63,15 @@ class DayOverviewRepositoryTest {
         }
         logicalDay = LogicalDay(clock) { sp }
         categories = CategoryRepository(db, logicalDay)
+        history = HistoryRepository(db, logicalDay)
         markerSources.clear()
-        overview = DayOverviewRepository(db, logicalDay, categories) { markerSources }
+        overview = DayOverviewRepository(
+            db = db,
+            logicalDay = logicalDay,
+            categories = categories,
+            markerSources = { markerSources },
+            workoutSources = { listOf(DayMarkerSource(history::observeDaysWithWorkout)) },
+        )
     }
 
     @After
@@ -309,5 +318,83 @@ class DayOverviewRepositoryTest {
         assertFalse(calDay.paused)
         assertFalse(calDay.allHabitsDone)
         assertTrue(calDay.hasMarkers)
+    }
+
+    private suspend fun insertSession(
+        day: LocalDate,
+        startedAt: LocalDateTime = day.atTime(18, 0),
+        endedAt: LocalDateTime? = startedAt.plusMinutes(50),
+    ): Long = db.sessions().insertSession(
+        WorkoutSessionEntity(
+            workoutId = null,
+            name = "Treino A",
+            epochDay = day.toEpochDay(),
+            startedAt = startedAt.atZone(sp).toInstant().toEpochMilli(),
+            endedAt = endedAt?.atZone(sp)?.toInstant()?.toEpochMilli(),
+            lastActivityAt = startedAt.atZone(sp).toInstant().toEpochMilli(),
+        ),
+    )
+
+    @Test
+    fun month_marksWorkoutDays() = runTest {
+        val dec10 = LocalDate.of(2026, 12, 10)
+        val dec15 = LocalDate.of(2026, 12, 15)
+        insertSession(dec10)
+        insertSession(dec15)
+
+        val days = overview.observeMonth(YearMonth.of(2026, 12)).first()
+        for (d in days) {
+            assertEquals(d.date == dec10 || d.date == dec15, d.hasWorkout, "Unexpected hasWorkout for ${d.date}")
+        }
+    }
+
+    @Test
+    fun month_runningWorkout_isNotMarked() = runTest {
+        val dec19 = LocalDate.of(2026, 12, 19)
+        insertSession(dec19, endedAt = null)
+
+        val calDay = overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == dec19 }
+        assertFalse(calDay.hasWorkout)
+    }
+
+    @Test
+    fun workoutDoesNotSetHasMarkers() = runTest {
+        val dec12 = LocalDate.of(2026, 12, 12)
+        insertSession(dec12)
+
+        val calDay = overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == dec12 }
+        assertTrue(calDay.hasWorkout)
+        assertFalse(calDay.hasMarkers)
+    }
+
+    @Test
+    fun workoutAt2am_marksLogicalDay() = runTest {
+        // 02:00 de 15/12 pertence ao dia lógico 14/12.
+        val logical = logicalDay.dayOf(LocalDateTime.of(2026, 12, 15, 2, 0).atZone(sp).toInstant())
+        insertSession(logical, startedAt = LocalDateTime.of(2026, 12, 15, 2, 0))
+
+        val days = overview.observeMonth(YearMonth.of(2026, 12)).first()
+        assertTrue(days.first { it.date == LocalDate.of(2026, 12, 14) }.hasWorkout)
+        assertFalse(days.first { it.date == LocalDate.of(2026, 12, 15) }.hasWorkout)
+    }
+
+    @Test
+    fun deletedWorkout_unmarks() = runTest {
+        val dec14 = LocalDate.of(2026, 12, 14)
+        val id = insertSession(dec14)
+        assertTrue(overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == dec14 }.hasWorkout)
+
+        history.delete(id)
+        assertFalse(overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == dec14 }.hasWorkout)
+    }
+
+    @Test
+    fun futureDay_suppressesWorkout() = runTest {
+        val dec25 = LocalDate.of(2026, 12, 25)
+        insertSession(dec25)
+
+        val calDay = overview.observeMonth(YearMonth.of(2026, 12)).first().first { it.date == dec25 }
+        assertTrue(calDay.isFuture)
+        assertFalse(calDay.hasWorkout)
     }
 }

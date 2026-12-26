@@ -681,7 +681,32 @@ class TodayScreenTest {
         }
         composeRule.onNodeWithText("Olá, Ana").assertIsDisplayed()
         composeRule.onNodeWithText("Hoje").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Ajustes").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Ajustes").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsIcon_callsOnOpenSettings() {
+        var opened = false
+        val state = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+        )
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = state,
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                    userName = "Ana",
+                    onOpenSettings = { opened = true },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Ajustes").performClick()
+        assertTrue(opened)
     }
 
     @Test
@@ -775,5 +800,46 @@ class TodayScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Versão 9.9.9 disponível").assertExists()
         composeRule.onAllNodesWithText("Novidades da versão 9.9.9").assertCountEquals(0)
+    }
+
+    @Test
+    fun today_cardOnlyWhenActive() {
+        val base = TodayUiState(
+            today = today,
+            day = DayState(today, listOf(sampleCategory()), emptyMap(), completed = false, paused = false),
+            missedDays = emptyList(),
+            streaks = emptyStreaks(),
+        )
+        var openedSession: Long? = null
+        val activeState = androidx.compose.runtime.mutableStateOf<com.personalorganizer.feature.training.ActiveWorkoutSummary?>(null)
+        composeRule.setContent {
+            OrganizerTheme(ThemeMode.LIGHT) {
+                TodayContent(
+                    state = base.copy(activeWorkout = activeState.value),
+                    onOpenCheckIn = {},
+                    onOpenCategories = {},
+                    onSetPaused = {},
+                    onOpenWorkoutSession = { openedSession = it },
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("Treino em andamento").assertCountEquals(0)
+
+        activeState.value = com.personalorganizer.feature.training.ActiveWorkoutSummary(
+            id = 77L,
+            name = "Treino A",
+            startedAt = 1_000L,
+            lastActivityAt = 1_000L,
+            lastConfirmedAt = null,
+        )
+        composeRule.onNodeWithText("Treino em andamento").assertIsDisplayed()
+        composeRule.onNodeWithText("Treino A", substring = true).assertIsDisplayed()
+        val cardBounds = composeRule.onNodeWithText("Treino em andamento").getUnclippedBoundsInRoot()
+        val checkInBounds = composeRule.onNodeWithTag("pending_checkin_card").getUnclippedBoundsInRoot()
+        assertTrue("Active workout card must be above check-in card", cardBounds.bottom <= checkInBounds.top)
+
+        composeRule.onNodeWithText("Continuar").performClick()
+        kotlin.test.assertEquals(77L, openedSession)
     }
 }

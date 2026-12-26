@@ -1,6 +1,5 @@
 package com.personalorganizer.feature.brain.debts
 
-import android.app.DatePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -10,12 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -45,6 +46,7 @@ import com.personalorganizer.domain.debts.DebtDirection
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.personalorganizer.ui.common.DayPickerDialog
 import com.personalorganizer.ui.common.OrganizerOutlinedButton
 import com.personalorganizer.ui.theme.Space
 
@@ -86,17 +88,19 @@ fun DebtEditorSheet(
         mutableStateOf(editingDebt?.let { LocalDate.ofEpochDay(it.epochDay) } ?: today)
     }
     var showDeleteConfirm by rememberSaveable(key) { mutableStateOf(false) }
-    val context = LocalContext.current
+    var showDatePicker by rememberSaveable(key) { mutableStateOf(false) }
 
     val parsedCents = parseMoneyPtBr(amountText)?.takeIf { it > 0L }
     val canSave = person.isNotBlank() && parsedCents != null
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -181,15 +185,8 @@ fun DebtEditorSheet(
             )
 
             OrganizerOutlinedButton(
-                onClick = {
-                    DatePickerDialog(
-                        context,
-                        { _, y, m, d -> day = LocalDate.of(y, m + 1, d) },
-                        day.year,
-                        day.monthValue - 1,
-                        day.dayOfMonth,
-                    ).show()
-                },
+                onClick = { showDatePicker = true },
+                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(day.format(DEBT_DATE_FMT))
             }
@@ -210,12 +207,16 @@ fun DebtEditorSheet(
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
+                    .heightIn(min = 56.dp),
             ) {
                 Text(stringResource(R.string.reminder_save))
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
+    }
+
+    if (showDatePicker) {
+        DayPickerDialog(initial = day, onDismiss = { showDatePicker = false }, onConfirm = { day = it })
     }
 
     if (showDeleteConfirm && editingDebt != null) {

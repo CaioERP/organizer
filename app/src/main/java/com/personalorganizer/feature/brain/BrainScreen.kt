@@ -2,30 +2,23 @@ package com.personalorganizer.feature.brain
 
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.runtime.LaunchedEffect
+import com.personalorganizer.ui.common.FilterPill
 import com.personalorganizer.ui.common.ScreenTitle
+import com.personalorganizer.ui.common.SearchField
 import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.common.SegmentedControl
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.ripple
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +27,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,12 +49,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -104,7 +93,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.icons.OrganizerIcons
-import com.personalorganizer.ui.common.OrganizerIconButton
 
 @Composable
 fun BrainScreen(
@@ -433,12 +421,14 @@ fun BrainContent(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            BrainSearchField(
+            SearchField(
                 modifier = Modifier.padding(horizontal = Space.screen),
                 query = state.query,
                 onQueryChange = onQueryChange,
+                placeholder = stringResource(R.string.brain_search_placeholder),
                 contentDescription = stringResource(R.string.brain_search_cd),
                 clearContentDescription = clearSearchCd,
+                iconTestTag = "brain_search_icon",
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -722,125 +712,6 @@ private fun LinkStatusSubfilter(
             label = { it.label },
             onSelect = onSelect,
         )
-    }
-}
-
-/** Campo de busca de no mínimo 48 dp: ícone de lupa à esquerda, fundo `surface` e raio `shapes.medium`. */
-@Composable
-private fun BrainSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    contentDescription: String,
-    clearContentDescription: String,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.organizerColors
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .background(colors.surface)
-            .border(1.dp, colors.outline, MaterialTheme.shapes.medium),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = OrganizerIcons.Search,
-            contentDescription = null,
-            tint = colors.soft,
-            modifier = Modifier
-                .padding(horizontal = Space.m)
-                .size(24.dp)
-                .testTag("brain_search_icon"),
-        )
-        BasicTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink),
-            cursorBrush = SolidColor(colors.ink),
-            modifier = Modifier
-                .weight(1f)
-                .semantics { this.contentDescription = contentDescription },
-            decorationBox = { inner ->
-                Box(
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.brain_search_placeholder),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = colors.soft,
-                        )
-                    }
-                    inner()
-                }
-            },
-        )
-        if (query.isNotEmpty()) {
-            OrganizerIconButton(
-                icon = OrganizerIcons.Close,
-                contentDescription = clearContentDescription,
-                onClick = { onQueryChange("") },
-            )
-        }
-    }
-}
-
-/** Chip em pílula, com 48 dp de área de toque. */
-@Composable
-private fun FilterPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    role: Role = Role.RadioButton,
-    stateDescription: String? = null,
-    trailing: @Composable (() -> Unit)? = null,
-) {
-    val colors = MaterialTheme.organizerColors
-    // A indicação de toque vai no Row recortado (a pílula), não na caixa retangular de 48 dp:
-    // desenhada na caixa, ela aparecia como um retângulo cinza atrás do chip.
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .selectable(
-                selected = selected,
-                interactionSource = interactionSource,
-                indication = null,
-                role = role,
-                onClick = onClick,
-            )
-            .then(
-                if (stateDescription != null) {
-                    Modifier.semantics { this.stateDescription = stateDescription }
-                } else {
-                    Modifier
-                },
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            modifier = Modifier
-                .clip(MaterialTheme.shapes.large)
-                .background(if (selected) colors.action else Color.Transparent)
-                .border(1.5.dp, if (selected) colors.action else colors.outline, MaterialTheme.shapes.large)
-                .indication(interactionSource, ripple())
-                .padding(horizontal = Space.m, vertical = Space.s),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                ),
-                color = if (selected) colors.onAction else colors.ink,
-            )
-            trailing?.invoke()
-        }
     }
 }
 

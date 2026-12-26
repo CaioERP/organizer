@@ -1,5 +1,6 @@
 package com.personalorganizer.feature.update
 
+import com.personalorganizer.data.backup.BackupTooLargeException
 import com.personalorganizer.data.backup.SafetyBackup
 import com.personalorganizer.data.reset.DataResetter
 import com.personalorganizer.data.reset.ResetMode
@@ -11,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class ResetFailure { BACKUP, RESET }
+enum class ResetFailure { BACKUP, BACKUP_TOO_LARGE, RESET }
 
 data class ResetUiState(
     val running: Boolean = false,
@@ -58,6 +59,8 @@ class ResetController(
             safetyBackup.create()
         } catch (e: CancellationException) {
             throw e
+        } catch (_: BackupTooLargeException) {
+            return ResetFailure.BACKUP_TOO_LARGE
         } catch (_: Throwable) {
             false
         }

@@ -8,18 +8,26 @@ import com.personalorganizer.core.ProcessRestarter
 import com.personalorganizer.core.lock.AppLockController
 import com.personalorganizer.core.lock.LockAuthCoordinator
 import com.personalorganizer.core.lock.LockPreferences
+import com.personalorganizer.core.lock.WorkoutPass
 import com.personalorganizer.core.reminders.BrainReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
+import com.personalorganizer.core.workout.AndroidRestTimerPlatform
+import com.personalorganizer.core.workout.RestAlertPlayer
+import com.personalorganizer.core.workout.RestTimer
+import com.personalorganizer.core.workout.RestTimerStore
+import com.personalorganizer.core.workout.WorkoutRunner
 import com.personalorganizer.data.backup.SafetyBackup
 import com.personalorganizer.data.backup.BackupPreferences
 import com.personalorganizer.data.backup.BackupService
 import com.personalorganizer.data.backup.backupDataStore
 import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.media.WorkoutMediaStore
 import com.personalorganizer.data.net.HttpLinkTitleFetcher
 import com.personalorganizer.data.net.LinkTitleFetcher
 import com.personalorganizer.data.photos.PhotoStore
+import com.personalorganizer.data.repo.BodyRepository
 import com.personalorganizer.data.repo.BrainReminderRepository
 import com.personalorganizer.data.repo.BrainSearch
 import com.personalorganizer.data.repo.BrainSearchSource
@@ -28,15 +36,20 @@ import com.personalorganizer.data.repo.CheckInRepository
 import com.personalorganizer.data.repo.DebtRepository
 import com.personalorganizer.data.repo.DayMarkerSource
 import com.personalorganizer.data.repo.DayOverviewRepository
+import com.personalorganizer.data.repo.ExerciseRepository
+import com.personalorganizer.data.repo.HistoryRepository
 import com.personalorganizer.data.repo.LinkRepository
 import com.personalorganizer.data.repo.ListRepository
 import com.personalorganizer.data.repo.NoteRepository
 import com.personalorganizer.data.repo.OnThisDayCounter
 import com.personalorganizer.data.repo.OnThisDayRepository
+import com.personalorganizer.data.repo.SessionRepository
 import com.personalorganizer.data.repo.StreakRepository
 import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.repo.TaskRepository
 import com.personalorganizer.data.repo.WatchRepository
+import com.personalorganizer.data.repo.WorkoutCheckIn
+import com.personalorganizer.data.repo.WorkoutRepository
 import com.personalorganizer.data.repo.brainBSearchSources
 import com.personalorganizer.data.repo.brainOnThisDayCounter
 import com.personalorganizer.data.repo.brainReminderMarkerSource
@@ -58,6 +71,7 @@ import kotlinx.coroutines.flow.first
 import java.io.File
 import java.time.Clock
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicInteger
 
 open class AppContainer(
     context: Context,
@@ -82,10 +96,54 @@ open class AppContainer(
     val lists: ListRepository = ListRepository(db, logicalDay)
     val watchItems: WatchRepository = WatchRepository(db, tags, logicalDay)
     val debts: DebtRepository = DebtRepository(db, logicalDay)
+    open val workoutMedia: WorkoutMediaStore by lazy { WorkoutMediaStore(appContext.filesDir, appContext.cacheDir) }
+    open val body: BodyRepository by lazy { BodyRepository(db, workoutMedia, clock) }
+    val exercises: ExerciseRepository by lazy { ExerciseRepository(db, clock, media = workoutMedia) }
+    val workouts: WorkoutRepository by lazy { WorkoutRepository(db, clock, exercises) }
+    val sessions: SessionRepository by lazy { SessionRepository(db, logicalDay, exercises) }
+    val workoutPass: WorkoutPass by lazy {
+        WorkoutPass(
+            sessions = sessions,
+            nowMillis = logicalDay::nowMillis,
+            elapsedRealtime = SystemClock::elapsedRealtime,
+            scope = appScope,
+        )
+    }
+    val history: HistoryRepository = HistoryRepository(db, logicalDay)
+    val restAlertPlayer: RestAlertPlayer by lazy {
+        RestAlertPlayer(appContext, { settings.settings.first().workoutAlert }, appScope)
+    }
+    /** Telas do app à vista; um serviço de contagem que nasce sem nenhuma não pode contar com o som. */
+    val visibleScreens = AtomicInteger()
+    val restTimer: RestTimer by lazy {
+        RestTimer(
+            store = RestTimerStore(appContext.noBackupFilesDir),
+            platform = AndroidRestTimerPlatform(appContext, restAlertPlayer),
+            elapsedRealtime = SystemClock::elapsedRealtime,
+            bootCount = {
+                android.provider.Settings.Global.getInt(
+                    appContext.contentResolver,
+                    android.provider.Settings.Global.BOOT_COUNT,
+                    0,
+                )
+            },
+            onScreen = { visibleScreens.get() > 0 },
+        )
+    }
+    val workoutRunner: WorkoutRunner by lazy { WorkoutRunner(sessions, restTimer, appScope, WorkoutCheckIn(db, checkIns, categories)) }
     val dayMarkerSources: MutableList<DayMarkerSource> = mutableListOf(
         brainReminderMarkerSource(brainReminders),
     )
-    val dayOverview: DayOverviewRepository = DayOverviewRepository(db, logicalDay, categories) { dayMarkerSources }
+    val workoutDaySources: MutableList<DayMarkerSource> = mutableListOf(
+        DayMarkerSource(history::observeDaysWithWorkout),
+    )
+    val dayOverview: DayOverviewRepository = DayOverviewRepository(
+        db = db,
+        logicalDay = logicalDay,
+        categories = categories,
+        markerSources = { dayMarkerSources },
+        workoutSources = { workoutDaySources },
+    )
     val onThisDayCounters: MutableList<OnThisDayCounter> = mutableListOf(
         brainOnThisDayCounter(db),
     )
@@ -137,11 +195,13 @@ open class AppContainer(
     val dataReset: DataReset by lazy {
         DataReset(
             db = db,
-            photoStoreDir = File(appContext.filesDir, "photos"),
+            filesDir = appContext.filesDir,
+            databaseFile = appContext.getDatabasePath("organizer.db"),
             settings = settings,
             logicalDay = logicalDay,
             reminders = reminders,
             refreshWidgets = { WidgetUpdater.updateAll(appContext) },
+            endWorkout = { restTimer.clear() },
         )
     }
     /** "Apagar dados e recomeçar" de Ajustes: roda no [appScope], então sobrevive à rotação e à saída da tela. */

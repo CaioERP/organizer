@@ -2,6 +2,7 @@ package com.personalorganizer.ui.nav
 
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,5 +96,43 @@ class AppDeepLinkTest {
         assertEquals(AppDeepLink.Today, AppDeepLink.fromIntent(todayIntent))
         AppDeepLink.strip(todayIntent)
         assertNull(AppDeepLink.fromIntent(todayIntent))
+    }
+
+    @Test
+    fun workoutAction_hasNoId() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+
+        val intent = AppDeepLink.toIntent(ctx, AppDeepLink.Workout())
+
+        assertEquals(setOf(AppDeepLink.EXTRA_TYPE), intent.extras!!.keySet())
+        assertEquals(AppDeepLink.Workout(), AppDeepLink.fromIntent(intent))
+        // O descarte só nasce dentro do app: um intent de fora não o pede, com extra nenhum.
+        intent.putExtra("discard", true).putExtra("deeplink_discard", true).putExtra("sessionId", 1L)
+        assertEquals(AppDeepLink.Workout(discard = false), AppDeepLink.fromIntent(intent))
+        AppDeepLink.strip(intent)
+        assertNull(AppDeepLink.fromIntent(intent))
+    }
+
+    @Test
+    fun bundleRoundTrip_preservesPendingLinks_andNullClears() {
+        val links = listOf(
+            AppDeepLink.CheckIn(20441L),
+            AppDeepLink.SaveLink("https://example.com/pendente"),
+            AppDeepLink.NewNote,
+            AppDeepLink.NewLink,
+            AppDeepLink.Today,
+            AppDeepLink.Workout(),
+        )
+        for (link in links) {
+            val state = Bundle()
+            AppDeepLink.writeToBundle(state, link)
+            assertEquals(link, AppDeepLink.fromBundle(state))
+        }
+
+        val cleared = Bundle()
+        AppDeepLink.writeToBundle(cleared, AppDeepLink.SaveLink("https://example.com"))
+        AppDeepLink.writeToBundle(cleared, null)
+        assertNull(AppDeepLink.fromBundle(cleared))
+        assertNull(AppDeepLink.fromBundle(null))
     }
 }

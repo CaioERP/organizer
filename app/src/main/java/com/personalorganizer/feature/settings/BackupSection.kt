@@ -36,9 +36,11 @@ import com.personalorganizer.R
 import com.personalorganizer.core.ProcessRestarter
 import com.personalorganizer.data.backup.backupFileName
 import com.personalorganizer.ui.common.ListItemRow
+import com.personalorganizer.ui.common.openForExport as openDocumentForExport
 import com.personalorganizer.ui.icons.OrganizerIcons
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.theme.organizerColors
+import java.io.OutputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -66,7 +68,7 @@ fun BackupSection(container: AppContainer) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refresh() }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        if (uri != null) vm.export { appContext.contentResolver.openOutputStream(uri, "w") }
+        if (uri != null) vm.export { openForExport { mode -> appContext.contentResolver.openOutputStream(uri, mode) } }
     }
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.stageRestore { appContext.contentResolver.openInputStream(uri) }
@@ -107,8 +109,16 @@ fun BackupSection(container: AppContainer) {
         },
         onConfirmRestore = vm::confirmRestore,
         onCancelRestore = vm::cancelRestore,
+        onDismissRestoreFailure = vm::dismissRestoreFailure,
     )
 }
+
+/**
+ * Abre o destino da exportação truncando: com "w" alguns provedores deixam o fim do arquivo anterior, e o ZIP
+ * sai inválido. Quem não aceita "wt" é aberto com "w".
+ */
+internal fun openForExport(open: (mode: String) -> OutputStream?): OutputStream? =
+    openDocumentForExport(open)
 
 @Composable
 fun BackupSectionContent(
@@ -121,9 +131,27 @@ fun BackupSectionContent(
     onPickFolder: () -> Unit,
     onConfirmRestore: () -> Unit,
     onCancelRestore: () -> Unit,
+    onDismissRestoreFailure: () -> Unit,
 ) {
     val colors = MaterialTheme.organizerColors
     Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.backup_privacy_note),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.soft,
+            modifier = Modifier.padding(vertical = Space.s),
+        )
+        if (state.restoreFailed) {
+            Text(
+                text = stringResource(R.string.backup_restore_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.alert,
+                modifier = Modifier.padding(vertical = Space.s),
+            )
+            TextButton(onClick = onDismissRestoreFailure) {
+                Text(stringResource(R.string.backup_restore_failed_ack))
+            }
+        }
         ListItemRow(
             icon = OrganizerIcons.ArrowUp,
             title = stringResource(R.string.backup_export_now),
@@ -217,8 +245,10 @@ private fun BackupMessage.textRes(): Int = when (this) {
     BackupMessage.NotABackup -> R.string.backup_restore_not_a_backup
     BackupMessage.NewerVersion -> R.string.backup_restore_newer
     BackupMessage.Corrupted -> R.string.backup_restore_corrupted
+    BackupMessage.NoSpace -> R.string.backup_restore_no_space
     BackupMessage.ReadFailed -> R.string.backup_restore_read_failed
     BackupMessage.FolderFailed -> R.string.backup_folder_failed
+    BackupMessage.TooLarge -> R.string.backup_error_too_large
 }
 
 private fun formatAt(at: Instant, zone: ZoneId, format: DateTimeFormatter): String =
