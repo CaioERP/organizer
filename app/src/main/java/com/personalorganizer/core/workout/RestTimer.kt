@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlin.random.Random
 
 /** Um fim vencido há mais que isto já não interessa. */
-private const val STALE_MS = 30 * 60_000L
+internal const val ENDED_STALE_MS = 30 * 60_000L
 
 /** [REST] é o descanso entre séries; [SET], a contagem de uma série por tempo (prancha). */
 enum class TimerKind { REST, SET }
@@ -166,7 +166,7 @@ class RestTimer(
 
     private fun restore(): TimerState {
         val saved = store.read()
-        if (saved == null || saved.run.bootCount != bootCount() || lateMs(saved.run) > STALE_MS) {
+        if (saved == null || saved.run.bootCount != bootCount() || lateMs(saved.run) > ENDED_STALE_MS) {
             store.clear()
             return TimerState.Idle
         }

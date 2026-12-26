@@ -445,7 +445,7 @@ fun SessionScreen(
                 if (onDiscardRequest != null) {
                     onDiscardRequest()
                 } else {
-                    vm.discardSession()
+                    vm.discardSession(fromStale = true)
                 }
             },
             onRetry = {
@@ -574,12 +574,17 @@ private fun Exercises(
     val listState = rememberLazyListState()
     val editor = remember { BringIntoViewRequester() }
     val openSetId = state.openSetId
+    var lastScrolledSetId by rememberSaveable(session.id) { mutableStateOf<Long?>(null) }
     var removeConfirmExerciseId by rememberSaveable { mutableStateOf<Long?>(null) }
 
-    // Só rola quando a série aberta está fora da tela. O pedido de foco também reinicia: "Finalizar" com um valor
-    // inválido numa série que já estava aberta, mas fora da tela, tem de levar até ela.
+    // Só rola quando a série aberta muda ou há pedido de foco: voltar da escolha mantém a rolagem do usuário.
     LaunchedEffect(openSetId, state.focus?.setId) {
-        val index = session.exercises.indexOfFirst { exercise -> exercise.sets.any { it.id == openSetId } }
+        val focusSetId = state.focus?.setId
+        if (openSetId == null && focusSetId == null) return@LaunchedEffect
+        if (focusSetId == null && openSetId == lastScrolledSetId) return@LaunchedEffect
+        if (focusSetId != null) lastScrolledSetId = null
+        val targetSetId = focusSetId ?: openSetId
+        val index = session.exercises.indexOfFirst { exercise -> exercise.sets.any { it.id == targetSetId } }
         if (index < 0) return@LaunchedEffect
         val listIndex = if (showNotificationDeniedBanner) index + 1 else index
         withFrameNanos {}
@@ -588,6 +593,7 @@ private fun Exercises(
         }
         withFrameNanos {}
         editor.bringIntoView()
+        lastScrolledSetId = openSetId
     }
 
     LazyColumn(
@@ -1087,7 +1093,9 @@ private fun TimedSetAnnouncer(timer: RestTimer, sessionId: Long, session: Workou
 @Composable
 private fun rememberElapsedMinutes(startedAt: Long?, nowMillis: () -> Long): Int {
     val owner = LocalLifecycleOwner.current
-    var minutes by remember { mutableIntStateOf(0) }
+    var minutes by remember(startedAt) {
+        mutableIntStateOf(if (startedAt != null) workoutMinutes(startedAt, nowMillis()) else 0)
+    }
     LaunchedEffect(startedAt, owner) {
         if (startedAt == null) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {

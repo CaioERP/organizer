@@ -346,6 +346,27 @@ class RestTimerServiceTest {
         assertStoppedWithoutCrash(lock)
     }
 
+    @Test
+    fun databaseErrorOnStop_cancelsBackupAlarmSoTargetIsNotRecorded() {
+        val session = startPlank()
+        deliver(assertNotNull(shadowOf(app).nextStartedService))
+        val lock = assertNotNull(ShadowPowerManager.getLatestWakeLock())
+        val backupIntent = shadowOf(alarms.scheduledAlarms.single().operation).savedIntent
+        breakSetWrites()
+        idleFor(10)
+
+        foreground().tap("Parar")
+
+        assertStoppedWithoutCrash(lock)
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER disco_cheio")
+        SystemClock.sleep(30_000)
+        app.sendBroadcast(backupIntent)
+        idle()
+        val set = runBlocking { container.sessions.observeSession(session).first()!!.exercises[0].sets[0] }
+        assertNull(set.confirmedAt)
+    }
+
     /** A tela do app é que diz se a contagem nasceu à vista. */
     @Test
     fun countdownFromTheAppScreen_keepsTheSoundPreference() {

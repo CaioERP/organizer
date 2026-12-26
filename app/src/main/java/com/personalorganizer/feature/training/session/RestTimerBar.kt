@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.personalorganizer.R
+import com.personalorganizer.core.workout.ENDED_STALE_MS
 import com.personalorganizer.core.workout.RestTimer
 import com.personalorganizer.core.workout.TimerKind
 import com.personalorganizer.core.workout.TimerRun
@@ -60,6 +61,16 @@ fun RestTimerBar(
     val state by timer.state.collectAsState()
     val run = state.currentRun?.takeIf { it.sessionId == sessionId && it.kind == TimerKind.REST }
     val ended = run != null && state is TimerState.Ended
+    val owner = LocalLifecycleOwner.current
+
+    LaunchedEffect(run, ended, owner) {
+        if (!ended) return@LaunchedEffect
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val left = (ENDED_STALE_MS - timer.overdueMs(run)).coerceAtLeast(0L)
+            if (left > 0) delay(left)
+            if (timer.state.value.currentRun?.token == run.token) timer.clear()
+        }
+    }
 
     // Só o começo de cada contagem: "+15 s" não anuncia de novo.
     val startSeconds = remember(run?.token) { run?.totalSeconds }

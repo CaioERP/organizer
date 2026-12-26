@@ -31,6 +31,8 @@ sealed interface AppDeepLink {
         const val TYPE_WORKOUT = "workout"
 
         private const val KEY_PENDING_LINK = "pending_deep_link"
+        private const val KEY_WORKOUT_DISCARD = "pending_workout_discard"
+        private const val KEY_WORKOUT_SESSION_ID = "pending_workout_session_id"
 
         fun fromIntent(intent: Intent?): AppDeepLink? {
             if (intent == null) return null
@@ -41,10 +43,10 @@ sealed interface AppDeepLink {
                     return SaveLink(shared)
                 }
             }
-            return fromExtras(intent.extras)
+            return fromExtras(intent.extras, allowDiscard = false)
         }
 
-        private fun fromExtras(extras: Bundle?): AppDeepLink? {
+        private fun fromExtras(extras: Bundle?, allowDiscard: Boolean): AppDeepLink? {
             if (extras == null) return null
             return when (extras.getString(EXTRA_TYPE)) {
                 TYPE_CHECKIN -> {
@@ -55,7 +57,15 @@ sealed interface AppDeepLink {
                 TYPE_NEW_NOTE -> NewNote
                 TYPE_NEW_LINK -> NewLink
                 TYPE_TODAY -> Today
-                TYPE_WORKOUT -> Workout()
+                TYPE_WORKOUT -> {
+                    val discard = allowDiscard && extras.getBoolean(KEY_WORKOUT_DISCARD, false)
+                    val sessionId = if (allowDiscard && extras.containsKey(KEY_WORKOUT_SESSION_ID)) {
+                        extras.getLong(KEY_WORKOUT_SESSION_ID)
+                    } else {
+                        null
+                    }
+                    Workout(discard = discard, sessionId = sessionId)
+                }
                 else -> null
             }
         }
@@ -64,12 +74,12 @@ sealed interface AppDeepLink {
             if (link == null) {
                 outState.remove(KEY_PENDING_LINK)
             } else {
-                outState.putBundle(KEY_PENDING_LINK, link.toBundle())
+                outState.putBundle(KEY_PENDING_LINK, link.toBundle(allowDiscard = true))
             }
         }
 
         fun fromBundle(savedInstanceState: Bundle?): AppDeepLink? =
-            fromExtras(savedInstanceState?.getBundle(KEY_PENDING_LINK))
+            fromExtras(savedInstanceState?.getBundle(KEY_PENDING_LINK), allowDiscard = true)
 
         /**
          * Deep link for a fresh launch only. A recreated activity (rotation, theme, process death)
@@ -93,7 +103,7 @@ sealed interface AppDeepLink {
             }
         }
 
-        private fun AppDeepLink.toBundle(): Bundle = Bundle().apply {
+        private fun AppDeepLink.toBundle(allowDiscard: Boolean): Bundle = Bundle().apply {
             when (this@toBundle) {
                 is CheckIn -> {
                     putString(EXTRA_TYPE, TYPE_CHECKIN)
@@ -106,14 +116,18 @@ sealed interface AppDeepLink {
                 NewNote -> putString(EXTRA_TYPE, TYPE_NEW_NOTE)
                 NewLink -> putString(EXTRA_TYPE, TYPE_NEW_LINK)
                 Today -> putString(EXTRA_TYPE, TYPE_TODAY)
-                is Workout -> putString(EXTRA_TYPE, TYPE_WORKOUT)
+                is Workout -> {
+                    putString(EXTRA_TYPE, TYPE_WORKOUT)
+                    if (allowDiscard && discard) putBoolean(KEY_WORKOUT_DISCARD, true)
+                    if (allowDiscard && sessionId != null) putLong(KEY_WORKOUT_SESSION_ID, sessionId)
+                }
             }
         }
 
         fun toIntent(context: Context, link: AppDeepLink): Intent {
             return Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtras(link.toBundle())
+                putExtras(link.toBundle(allowDiscard = false))
             }
         }
     }

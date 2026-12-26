@@ -22,6 +22,7 @@ class WorkoutRunner(
     private val workoutCheckIn: WorkoutCheckIn,
 ) {
     private val mutex = Mutex()
+    private var clearedOnFailureToken: Long? = null
     val timerState: StateFlow<TimerState> get() = timer.state
 
     suspend fun start(workoutId: Long?): StartResult = serial {
@@ -53,19 +54,40 @@ class WorkoutRunner(
     suspend fun startTimedSet(setId: Long) = serial {
         val set = sessions.openSetState(setId)?.takeUnless { it.confirmed } ?: return@serial
         val seconds = set.values.seconds ?: set.targetSeconds ?: return@serial
+        clearedOnFailureToken = null
         timer.start(TimerKind.SET, set.sessionId, setId, seconds)
     }
 
-    /** Grava o tempo cumprido até agora; menos de 1 s não grava nada. */
     /** O relógio do cronômetro, para marcar o instante de um toque que pode ser gravado mais tarde. */
     fun timerNow(): Long = timer.now()
 
-    suspend fun stopTimedSet(setId: Long, at: Long? = null) = serial {
-        val run = timer.state.value.currentRun
-        if (run == null || run.kind != TimerKind.SET || run.setId != setId) return@serial
-        val left = ((timer.remainingMs(run, at ?: timer.now()) + 999) / 1_000).toInt()
-        val done = run.totalSeconds - left
-        if (done >= 1) record(run, done) else timer.clear()
+    /** Grava o tempo cumprido até agora; menos de 1 s não grava nada. */
+    suspend fun stopTimedSet(
+        setId: Long,
+        at: Long? = null,
+        previous: Pair<TimerRun, Int>? = null,
+        onMeasured: (Pair<TimerRun, Int>) -> Unit = {},
+    ) = serial {
+        val target = previous ?: run {
+            val run = timer.state.value.currentRun
+            if (run == null || run.kind != TimerKind.SET || run.setId != setId) return@serial
+            val left = ((timer.remainingMs(run, at ?: timer.now()) + 999) / 1_000).toInt()
+            val done = run.totalSeconds - left
+            if (done < 1) {
+                timer.clear()
+                return@serial
+            }
+            (run to done).also(onMeasured)
+        }
+        try {
+            record(target.first, target.second, allowClearedOnFailure = previous != null)
+        } catch (t: Throwable) {
+            if (timer.state.value.currentRun?.token == target.first.token) {
+                clearedOnFailureToken = target.first.token
+                timer.clear()
+            }
+            throw t
+        }
     }
 
     /** Grava o alvo e inicia o descanso. */
@@ -151,15 +173,17 @@ class WorkoutRunner(
      * Grava o tempo na série, confirma e começa o descanso. Uma série removida ou já confirmada fica como está, e
      * um timer que já é de outra coisa não é tocado.
      */
-    private suspend fun record(run: TimerRun, seconds: Int) {
+    private suspend fun record(run: TimerRun, seconds: Int, allowClearedOnFailure: Boolean = false) {
         val set = sessions.openSetState(run.setId)?.takeUnless { it.confirmed }
-        val current = timer.state.value.currentRun?.token == run.token
+        val current = timer.state.value.currentRun?.token == run.token ||
+            (allowClearedOnFailure && timer.state.value == TimerState.Idle && clearedOnFailureToken == run.token)
         var rest: Int? = null
         if (set != null) {
             sessions.updateValues(run.setId, set.values.copy(seconds = seconds))
             rest = (sessions.confirm(run.setId) as? ConfirmResult.Confirmed)?.restSeconds
         }
         if (!current) return
+        clearedOnFailureToken = null
         if (rest == null) {
             timer.clear()
             return

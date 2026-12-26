@@ -275,17 +275,18 @@ class LockedWorkoutHostTest {
         // Numa tela baixa o botão do fim da lista começa fora de vista.
         composeRule.onAllNodesWithText("Adicionar exercício").assertCountEquals(0)
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Adicionar exercício"))
+        val before = composeRule.onNode(hasScrollToNodeAction())
+            .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
         composeRule.onNodeWithText("Adicionar exercício").performClick()
         waitForScreen("Adicionar exercícios")
 
         composeRule.onNodeWithContentDescription("Voltar").performClick()
         waitForScreen("Finalizar")
 
-        // Sem guardar o estado a lista termina em ~79 px (só o foco da série aberta a move); guardado, passa de 200.
-        // O ponto exato varia porque os cartões ainda crescem no primeiro quadro.
         composeRule.onNode(hasScrollToNodeAction()).assert(
-            SemanticsMatcher("lista rolada") {
-                it.config[SemanticsProperties.VerticalScrollAxisRange].value() > 150f
+            SemanticsMatcher("lista rolada de volta ao mesmo ponto ($before)") {
+                val after = it.config[SemanticsProperties.VerticalScrollAxisRange].value()
+                kotlin.math.abs(after - before) < 10f
             },
         )
     }
@@ -571,5 +572,80 @@ class LockedWorkoutHostTest {
 
         val names = runBlocking { container.sessions.observeSession(id).first()!!.exercises.map { it.name } }
         assertEquals(listOf("Supino inclinado host"), names)
+    }
+
+    @Test
+    fun unlockDuringRotation_doesNotLeaveFinishingSessionIdStuck() {
+        val id = startWorkout()
+        runBlocking {
+            val sets = container.sessions.observeSession(id).first()!!.exercises[0].sets
+            sets.forEach { container.sessions.confirm(it.id) }
+        }
+        awaitSessionPass()
+        container.appLock.onEnabledLoaded(true)
+        assertTrue(container.appLock.locked.value)
+
+        composeRule.setContent {
+            val pass by container.workoutPass.pass.collectAsState()
+            val locked by container.appLock.locked.collectAsState()
+            OrganizerTheme(ThemeMode.LIGHT) {
+                if (locked && (pass is WorkoutPass.Pass.Session || pass is WorkoutPass.Pass.Summary)) {
+                    LockedWorkoutHost(
+                        pass = pass,
+                        container = container,
+                        onLeave = { container.workoutPass.leave() },
+                        onDiscard = {},
+                    )
+                }
+            }
+        }
+        waitForScreen("Supino")
+
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val txJob = container.appScope.launch(Dispatchers.IO) {
+            container.db.withTransaction {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        runBlocking { entered.await() }
+
+        composeRule.onAllNodesWithText("Finalizar").let { nodes ->
+            nodes[nodes.fetchSemanticsNodes().size - 1].performClick()
+        }
+        composeRule.waitForIdle()
+        assertEquals(WorkoutPass.Pass.Session(id), container.workoutPass.pass.value)
+
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val callbacks = object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityDestroyed(activity: android.app.Activity) {
+                if (activity === composeRule.activity && activity.isChangingConfigurations) {
+                    container.appLock.unlock()
+                }
+            }
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+            override fun onActivityStarted(a: android.app.Activity) {}
+            override fun onActivityResumed(a: android.app.Activity) {}
+            override fun onActivityPaused(a: android.app.Activity) {}
+            override fun onActivityStopped(a: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+        }
+        app.registerActivityLifecycleCallbacks(callbacks)
+        try {
+            composeRule.activityRule.scenario.recreate()
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(callbacks)
+        }
+        composeRule.waitForIdle()
+
+        release.complete(Unit)
+        runBlocking { txJob.join() }
+        runBlocking {
+            withTimeout(5_000) { container.sessions.observeSession(id).first { it?.endedAt != null } }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(WorkoutPass.Pass.None, container.workoutPass.pass.value)
     }
 }

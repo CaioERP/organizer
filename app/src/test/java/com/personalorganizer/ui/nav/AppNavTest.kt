@@ -929,6 +929,7 @@ class AppNavTest {
         }
         composeRule.waitUntilIdle { consumed }
         composeRule.waitForText("Supino reto")
+        composeRule.onNodeWithText("Nada foi confirmado. Descartar este treino?").assertDoesNotExist()
         composeRule.onNodeWithText("Descartar este treino?").assertDoesNotExist()
     }
 
