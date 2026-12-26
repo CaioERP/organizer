@@ -1,6 +1,7 @@
 package com.personalorganizer.feature.brain.reminders
 
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personalorganizer.R
@@ -12,8 +13,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.time.YearMonth
 
 data class ImportantDateEditorUiState(
@@ -46,17 +52,35 @@ data class ImportantDateEditorUiState(
         get() = !saving && title.isNotBlank() && month != null && day != null && yearValid
 }
 
-/** Estado e gravação da tela de data importante; sobrevive à recriação da tela (rotação). */
+/**
+ * Estado e gravação da tela de data importante; sobrevive à recriação da tela (rotação). O que foi digitado e o id já
+ * gravado vão também para [savedStateHandle], para resistir ao encerramento do processo.
+ */
 class ImportantDateEditorViewModel(
     initialId: Long?,
     private val repo: BrainReminderRepository,
     private val scheduler: ReminderScheduling,
     logicalDay: LogicalDay,
     private val appScope: CoroutineScope,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
+    /** "Salvando" fica de fora: a gravação que o ligou não existe mais depois que o processo morre. */
+    @Serializable
+    private data class PersistedDraft(
+        val currentId: Long?,
+        val title: String,
+        val dayText: String,
+        val monthText: String,
+        val yearText: String,
+        val note: String,
+        val alerts: Set<Int>,
+    )
+
+    private val draftKey = "important_date_draft_${initialId ?: "new"}"
     private val today = logicalDay.today()
+    private val restored = restoreDraft()
     private val _state = MutableStateFlow(
-        ImportantDateEditorUiState(
+        restored?.toUiState() ?: ImportantDateEditorUiState(
             currentId = initialId,
             dayText = today.dayOfMonth.toString(),
             monthText = today.monthValue.toString(),
@@ -65,8 +89,8 @@ class ImportantDateEditorViewModel(
     val state: StateFlow<ImportantDateEditorUiState> = _state.asStateFlow()
 
     init {
-        if (initialId != null) {
-            viewModelScope.launch {
+        viewModelScope.launch {
+            if (initialId != null && restored == null) {
                 val existing = repo.getDate(initialId) ?: return@launch
                 _state.update {
                     it.copy(
@@ -79,8 +103,23 @@ class ImportantDateEditorViewModel(
                     )
                 }
             }
+            // Só depois da leitura: antes dela, o rascunho seria um formulário vazio por cima da data.
+            _state.map { it.toDraft() }.distinctUntilChanged().collect {
+                savedStateHandle[draftKey] = Json.encodeToString(it)
+            }
         }
     }
+
+    private fun restoreDraft(): PersistedDraft? {
+        val raw = savedStateHandle.get<String>(draftKey) ?: return null
+        return runCatching { Json.decodeFromString<PersistedDraft>(raw) }.getOrNull()
+    }
+
+    private fun PersistedDraft.toUiState() =
+        ImportantDateEditorUiState(currentId, title, dayText, monthText, yearText, note, alerts)
+
+    private fun ImportantDateEditorUiState.toDraft() =
+        PersistedDraft(currentId, title, dayText, monthText, yearText, note, alerts)
 
     fun setTitle(value: String) = _state.update { it.copy(title = value) }
 

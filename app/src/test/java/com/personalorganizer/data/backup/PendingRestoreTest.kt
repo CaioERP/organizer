@@ -679,6 +679,8 @@ class PendingRestoreTest {
         assertFalse(File(staging, PendingRestore.READY).exists())
         assertTrue(PendingRestore.hasFailureToReport(filesDir))
 
+        // Como se o processo tivesse morrido entre criar FAILED e apagar READY: FAILED vence.
+        assertTrue(File(staging, PendingRestore.READY).createNewFile())
         PendingRestore.applyIfPresent(filesDir, dbFile)
         assertOldDataIsBack()
     }

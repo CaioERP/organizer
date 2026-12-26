@@ -48,6 +48,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalorganizer.AppContainer
 import com.personalorganizer.R
@@ -64,13 +66,14 @@ fun ImportantDateEditorScreen(
         key = "important_date_editor_${id ?: "new"}",
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
                 ImportantDateEditorViewModel(
                     initialId = id,
                     repo = container.brainReminders,
                     scheduler = container.reminders,
                     logicalDay = container.logicalDay,
                     appScope = container.appScope,
+                    savedStateHandle = extras.createSavedStateHandle(),
                 ) as T
         },
     )
