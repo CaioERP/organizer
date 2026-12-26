@@ -22,6 +22,7 @@ class WorkoutMediaSweepOnStartTest {
         app.container.db.body().insertPhoto(ProgressPhotoEntity(epochDay = 0, fileName = cited.name, createdAt = 0))
         listOf(cited, orphan).forEach { it.parentFile!!.mkdirs(); it.writeText("x") }
 
+        app.killProcess()
         app.onCreate()
 
         val deadline = System.currentTimeMillis() + 5_000
