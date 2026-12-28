@@ -21,6 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.test.assertEquals
@@ -122,6 +123,33 @@ class ReminderChangesTest {
         assertEquals(1, shown())
         assertEquals(1, app.reminders.reschedules)
         assertEquals(emptyList(), app.reminders.cancelled)
+    }
+
+    @Test
+    fun save_withOnlyTheNoteChanged_keepsAnOverdueOccurrence() = runBlocking {
+        val id = create()
+        post(id)
+        app.clock.now = app.clock.now.plus(Duration.ofDays(2))
+        changes.save(id, "Water", "x", Repeat.DAILY, anchor, LocalTime.of(9, 0))
+        assertEquals("x", repo.getReminder(id)!!.note)
+        assertEquals(due, nextDue(id))
+        assertEquals(1, shown())
+    }
+
+    @Test
+    fun save_withOnlyTheNoteChanged_keepsAnOverdueOneTimeReminderPending() = runBlocking {
+        val id = repo.saveReminder(null, "Water", null, Repeat.ONCE, anchor, null)
+        app.clock.now = app.clock.now.plus(Duration.ofDays(1))
+        changes.save(id, "Water", "x", Repeat.ONCE, anchor, null)
+        assertEquals(due, nextDue(id))
+    }
+
+    @Test
+    fun save_withOnlyTheNoteChanged_doesNotBringBackAResolvedOccurrence() = runBlocking {
+        val id = create()
+        changes.done(id, due)
+        changes.save(id, "Water", "x", Repeat.DAILY, anchor, LocalTime.of(9, 0))
+        assertEquals(anchor.plusDays(1).toEpochDay(), nextDue(id))
     }
 
     @Test

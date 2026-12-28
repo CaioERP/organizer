@@ -27,7 +27,7 @@ estado da tela e as regras do treino. As regras atuais de substituição e repet
 ### 2. Mudança de lembrete (plano 22)
 `ReminderChanges` é o único lugar que conclui, pula, apaga ou salva um lembrete. Concluir, pular e apagar cancelam o
 alarme, gravam, tiram a notificação e reagendam; salvar grava e reagenda. Nada disso pode ser cancelado no meio. Reagenda mesmo se a gravação falhar, para o alarme não
-sumir. Editar só tira a notificação quando o próximo vencimento ou o horário mudou. Apagar os dados do app também tira
+sumir. Editar só tira a notificação quando o próximo vencimento ou o horário mudou, e o vencimento só é recalculado se data, repetição ou horário mudarem. Apagar os dados do app também tira
 as notificações de lembrete.
 
 ### 3. Captura rápida (plano 22)
