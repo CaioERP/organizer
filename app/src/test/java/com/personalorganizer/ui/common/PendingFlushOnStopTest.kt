@@ -247,7 +247,7 @@ class PendingFlushOnStopTest {
 
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         composeRule.waitUntil(timeoutMillis = 3_000) { logs().isNotEmpty() }
-        Thread.sleep(300)
+        composeRule.waitUntil(timeoutMillis = 3_000) { shownNotifications() == 0 }
 
         assertEquals(0, shownNotifications())
     }
@@ -263,7 +263,7 @@ class PendingFlushOnStopTest {
         composeRule.waitUntil(timeoutMillis = 3_000) {
             runBlocking { container.brainReminders.getReminder(id) } == null
         }
-        Thread.sleep(300)
+        composeRule.waitUntil(timeoutMillis = 3_000) { shownNotifications() == 0 }
 
         assertEquals(0, shownNotifications())
     }
