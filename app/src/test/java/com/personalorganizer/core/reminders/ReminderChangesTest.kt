@@ -5,10 +5,12 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.data.db.ReminderAction
 import com.personalorganizer.domain.reminders.Repeat
 import com.personalorganizer.testing.TestContainerRule
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
@@ -80,6 +82,8 @@ class ReminderChangesTest {
         post(id)
         changes.skip(id, due)
         assertEquals(0, shown())
+        assertEquals(listOf(id), app.reminders.cancelled)
+        assertEquals(ReminderAction.SKIPPED, repo.observeLogsOn(anchor).first().single().first.action)
         assertEquals(1, app.reminders.reschedules)
     }
 
@@ -90,6 +94,8 @@ class ReminderChangesTest {
         changes.delete(id)
         assertEquals(0, shown())
         assertNull(repo.getReminder(id))
+        assertEquals(listOf(id), app.reminders.cancelled)
+        assertEquals(1, app.reminders.reschedules)
     }
 
     @Test

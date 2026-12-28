@@ -19,32 +19,11 @@ class ReminderChanges(
     private val scheduling: ReminderScheduling,
     private val clearNotification: (Long) -> Unit,
 ) {
-    suspend fun done(id: Long, dueEpochDay: Long?) {
-        change {
-            scheduling.cancelBrainReminder(id)
-            repo.markDone(id, dueEpochDay)
-            clearNotification(id)
-            id
-        }
-    }
+    suspend fun done(id: Long, dueEpochDay: Long?) = resolve(id) { repo.markDone(id, dueEpochDay) }
 
-    suspend fun skip(id: Long, dueEpochDay: Long?) {
-        change {
-            scheduling.cancelBrainReminder(id)
-            repo.skip(id, dueEpochDay)
-            clearNotification(id)
-            id
-        }
-    }
+    suspend fun skip(id: Long, dueEpochDay: Long?) = resolve(id) { repo.skip(id, dueEpochDay) }
 
-    suspend fun delete(id: Long) {
-        change {
-            scheduling.cancelBrainReminder(id)
-            repo.deleteReminder(id)
-            clearNotification(id)
-            id
-        }
-    }
+    suspend fun delete(id: Long) = resolve(id) { repo.deleteReminder(id) }
 
     /** A notificação só sai se o próximo vencimento ou o horário mudaram. */
     suspend fun save(
@@ -74,6 +53,16 @@ class ReminderChanges(
                 scheduling.cancelBrainReminder(it.id)
                 clearNotification(it.id)
             }
+        }
+    }
+
+    /** Encerra a ocorrência do lembrete [id]: cancela o alarme, grava com [write] e tira a notificação. */
+    private suspend fun resolve(id: Long, write: suspend () -> Unit) {
+        change {
+            scheduling.cancelBrainReminder(id)
+            write()
+            clearNotification(id)
+            id
         }
     }
 
