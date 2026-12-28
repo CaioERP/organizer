@@ -496,13 +496,14 @@ class BrainScreenTest {
         composeRule.onNodeWithText("Comprar pão").performClick()
         composeRule.onNodeWithText("Editar tarefa").assertExists()
 
-        // A nota aparece em "Tudo", a aba de um ViewModel novo, e marca o fim da carga.
+        // A folha carrega pelo CaptureViewModel e não mostra nada quando o item não existe. A nota, que
+        // aparece em "Tudo" pelo BrainViewModel novo, serve só de indício de que o banco já respondeu.
         runBlocking { container.notes.save(null, LocalDate.now(), null, "Carga concluída", emptyList()) }
         // A tarefa some enquanto o processo estava morto.
         runBlocking { container.tasks.delete(id) }
         restoration.emulateSavedInstanceStateRestore()
 
-        // Antes da carga a folha nem é composta: conferir a ausência dela aqui passaria sempre.
+        // Antes da carga a folha nem é composta: conferir a ausência dela sem esperar passaria sempre.
         composeRule.waitForText("Carga concluída")
         composeRule.onNodeWithText("Editar tarefa").assertDoesNotExist()
         composeRule.onNodeWithText("Nova tarefa").assertDoesNotExist()
@@ -511,7 +512,6 @@ class BrainScreenTest {
     private fun manyNotesState(filter: BrainFilter = BrainFilter.ALL) = BrainUiState(
         today = today,
         filter = filter,
-        loaded = true,
         feed = listOf(
             today to (0 until 40).map { i ->
                 BrainItem.NoteItem(Note(i + 1L, today, "Nota $i", "corpo $i", emptyList(), emptyList(), 100L - i))

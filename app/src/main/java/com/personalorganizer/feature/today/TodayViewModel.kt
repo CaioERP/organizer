@@ -2,7 +2,7 @@ package com.personalorganizer.feature.today
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.personalorganizer.core.reminders.ReminderScheduling
+import com.personalorganizer.core.reminders.ReminderChanges
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.ReminderAction
 import com.personalorganizer.data.repo.BrainReminderRepository
@@ -12,7 +12,6 @@ import com.personalorganizer.data.repo.DayState
 import com.personalorganizer.data.repo.DebtRepository
 import com.personalorganizer.data.repo.DueReminder
 import com.personalorganizer.data.repo.LinkRepository
-import com.personalorganizer.data.repo.ListRepository
 import com.personalorganizer.data.repo.NoteRepository
 import com.personalorganizer.data.repo.OnThisDay
 import com.personalorganizer.data.repo.OnThisDayRepository
@@ -25,14 +24,12 @@ import com.personalorganizer.data.repo.UpcomingDate
 import com.personalorganizer.data.repo.WatchRepository
 import com.personalorganizer.feature.training.ActiveWorkoutSummary
 import com.personalorganizer.feature.training.toActiveWorkoutSummary
-import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.domain.insights.WeekDayData
 import com.personalorganizer.domain.insights.WeekSummary
 import com.personalorganizer.domain.insights.summarizeWeek
 import com.personalorganizer.domain.streak.DayMark
 import com.personalorganizer.domain.streak.Streak
 import com.personalorganizer.domain.streak.StreakUnit
-import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.feature.brain.BrainItem
 import com.personalorganizer.feature.brain.reminderKey
 import com.personalorganizer.ui.common.PendingActionQueue
@@ -41,7 +38,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,7 +50,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -85,10 +80,9 @@ class TodayViewModel(
     private val links: LinkRepository? = null,
     private val tasks: TaskRepository? = null,
     private val brainReminders: BrainReminderRepository? = null,
-    private val lists: ListRepository? = null,
     private val watchItems: WatchRepository? = null,
     private val debts: DebtRepository? = null,
-    private val reminderScheduler: ReminderScheduling? = null,
+    private val reminderChanges: ReminderChanges? = null,
     private val dayOverview: DayOverviewRepository? = null,
     private val sessions: SessionRepository? = null,
     // Escopo do app: a gravação pendente não pode morrer junto com a tela.
@@ -234,29 +228,10 @@ class TodayViewModel(
         }
     }
 
-    fun saveTask(
-        id: Long?,
-        title: String,
-        note: String?,
-        important: Boolean,
-        tags: List<String>,
-    ) {
-        val repo = tasks ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                repo.save(id, title, note, important, tags)
-            }
-        }
-    }
-
     /** Marca como feito depois do prazo do Desfazer: o lembrete some na hora e [undoPending] o traz de volta. */
     fun markReminderDoneWithUndo(id: Long, expectedDueEpochDay: Long, windowMs: Long = UNDO_WINDOW_MS) {
-        val repo = brainReminders ?: return
-        pendingActions.submit(reminderKey(id), windowMs) {
-            reminderScheduler?.cancelBrainReminder(id)
-            repo.markDone(id, expectedDueEpochDay)
-            reminderScheduler?.rescheduleAll()
-        }
+        val changes = reminderChanges ?: return
+        pendingActions.submit(reminderKey(id), windowMs) { changes.done(id, expectedDueEpochDay) }
     }
 
     /** Desfaz a última conclusão, se ainda estiver pendente. */
@@ -274,40 +249,5 @@ class TodayViewModel(
         // O viewModelScope já foi cancelado aqui; sair da tela antes do prazo não pode perder a ação.
         flushPending()
         super.onCleared()
-    }
-
-    fun createList(name: String, emoji: String?, pinned: Boolean, onCreated: (Long) -> Unit) {
-        val repo = lists ?: return
-        viewModelScope.launch {
-            val id = withContext(NonCancellable) {
-                repo.saveList(null, name, emoji, null, pinned)
-            }
-            onCreated(id)
-        }
-    }
-
-    fun saveWatchItem(id: Long?, title: String, kind: WatchKind, note: String?, tags: List<String>) {
-        val repo = watchItems ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                repo.save(id, title, kind, note, tags)
-            }
-        }
-    }
-
-    fun saveDebt(
-        id: Long?,
-        direction: DebtDirection,
-        person: String,
-        amountCents: Long,
-        description: String?,
-        day: LocalDate,
-    ) {
-        val repo = debts ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                repo.save(id, direction, person, amountCents, description, day)
-            }
-        }
     }
 }

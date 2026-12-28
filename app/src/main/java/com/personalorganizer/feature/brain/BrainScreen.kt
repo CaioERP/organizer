@@ -1,6 +1,5 @@
 package com.personalorganizer.feature.brain
 
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.heading
@@ -65,18 +64,16 @@ import com.personalorganizer.data.db.WatchItemEntity
 import com.personalorganizer.data.repo.LIST_SEARCH_DAY
 import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.TaskItem
+import com.personalorganizer.feature.brain.capture.CaptureSheets
+import com.personalorganizer.feature.brain.capture.rememberCaptureState
 import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.domain.watch.WatchStatus
-import com.personalorganizer.feature.brain.debts.DebtEditorSheet
 import com.personalorganizer.feature.brain.debts.debtsItems
 import com.personalorganizer.feature.brain.debts.rememberDebtSettler
-import com.personalorganizer.feature.brain.lists.ListEditorDialog
 import com.personalorganizer.feature.brain.lists.listsItems
 import com.personalorganizer.feature.brain.reminders.remindersItems
 import com.personalorganizer.feature.brain.reminders.RemindersSubTab
-import com.personalorganizer.feature.brain.tasks.TaskEditorSheet
 import com.personalorganizer.feature.brain.tasks.tasksItems
-import com.personalorganizer.feature.brain.watch.WatchEditorSheet
 import com.personalorganizer.feature.brain.watch.WatchRatingDialog
 import com.personalorganizer.feature.brain.watch.watchItems
 import com.personalorganizer.feature.today.formatLongDate
@@ -87,9 +84,6 @@ import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.ui.common.EmptyState
 import com.personalorganizer.ui.common.rememberUndoAnnouncer
 import com.personalorganizer.ui.common.rememberUndoWindow
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 import com.personalorganizer.ui.theme.Space
 import com.personalorganizer.ui.icons.OrganizerIcons
@@ -115,14 +109,13 @@ fun BrainScreen(
                     notes = container.notes,
                     links = container.links,
                     tasks = container.tasks,
-                    tags = container.tags,
                     search = container.brainSearch,
                     logicalDay = container.logicalDay,
                     brainReminders = container.brainReminders,
                     lists = container.lists,
                     watchItems = container.watchItems,
                     debts = container.debts,
-                    reminderScheduler = container.reminders,
+                    reminderChanges = container.reminderChanges,
                     appScope = container.appScope,
                 ) as T
             }
@@ -140,49 +133,7 @@ fun BrainScreen(
     }
     val undoWindow = rememberUndoWindow()
     val state by vm.state.collectAsState()
-    val scope = rememberCoroutineScope()
-    // Folhas e diálogos sobrevivem à rotação. Itens em edição são guardados pelo id e relidos do estado
-    // atual, para a folha refletir o banco e fechar sozinha se o item deixar de existir.
-    var showQuickCapture by rememberSaveable { mutableStateOf(false) }
-    var showTaskSheet by rememberSaveable { mutableStateOf(false) }
-    var editingTaskId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var showListDialog by rememberSaveable { mutableStateOf(false) }
-    // A leitura das tags é assíncrona: a resposta tardia de um item não pode trocar a folha de outro.
-    var watchJob by remember { mutableStateOf<Job?>(null) }
-    var showWatchSheet by rememberSaveable { mutableStateOf(false) }
-    var editingWatchId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var editingWatchTags by rememberSaveable(
-        stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
-    ) { mutableStateOf<List<String>>(emptyList()) }
-    var showDebtSheet by rememberSaveable { mutableStateOf(false) }
-    var editingDebtId by rememberSaveable { mutableStateOf<Long?>(null) }
-
-    val editingTask = editingTaskId?.let { id ->
-        (state.pendingTasks + state.completedTasks).firstOrNull { it.id == id }
-    }
-    val editingWatch = editingWatchId?.let { id -> state.watchItems.firstOrNull { it.id == id } }
-    val editingDebt = editingDebtId?.let { id ->
-        (state.openDebts + state.paidDebts).firstOrNull { it.id == id }
-    }
-    // Item apagado enquanto a folha estava aberta (ou id restaurado que não existe mais): fecha a folha.
-    LaunchedEffect(state.loaded, showTaskSheet, editingTaskId, editingTask) {
-        if (state.loaded && showTaskSheet && editingTaskId != null && editingTask == null) {
-            showTaskSheet = false
-            editingTaskId = null
-        }
-    }
-    LaunchedEffect(state.loaded, showWatchSheet, editingWatchId, editingWatch) {
-        if (state.loaded && showWatchSheet && editingWatchId != null && editingWatch == null) {
-            showWatchSheet = false
-            editingWatchId = null
-        }
-    }
-    LaunchedEffect(state.loaded, showDebtSheet, editingDebtId, editingDebt) {
-        if (state.loaded && showDebtSheet && editingDebtId != null && editingDebt == null) {
-            showDebtSheet = false
-            editingDebtId = null
-        }
-    }
+    val capture = rememberCaptureState()
 
     BrainContent(
         state = state,
@@ -197,10 +148,7 @@ fun BrainScreen(
         onEditLink = onEditLink,
         onToggleLinkStatus = vm::toggleLinkStatus,
         onToggleTaskComplete = vm::toggleTaskComplete,
-        onEditTask = { task ->
-            editingTaskId = task.id
-            showTaskSheet = true
-        },
+        onEditTask = { task -> capture.editTask(task.id) },
         onMarkReminderDone = vm::markReminderDone,
         onSkipReminder = vm::skipReminder,
         onEditReminder = onEditReminder,
@@ -208,14 +156,7 @@ fun BrainScreen(
         onOpenList = onOpenList,
         onChangeWatchStatus = { item, st -> vm.setWatchStatus(item.id, st) },
         onRateWatch = vm::setWatchRating,
-        onEditWatch = { item ->
-            watchJob?.cancel()
-            watchJob = scope.launch {
-                editingWatchTags = container.watchItems.tagsFor(item.id)
-                editingWatchId = item.id
-                showWatchSheet = true
-            }
-        },
+        onEditWatch = { item -> capture.editWatch(item.id) },
         swipe = SwipeActions(
             completeTask = { id -> vm.completeTaskWithUndo(id, undoWindow()) },
             deleteTask = { id -> vm.deleteTaskWithUndo(id, undoWindow()) },
@@ -229,114 +170,19 @@ fun BrainScreen(
         onReopenDebt = vm::reopenDebt,
         onSettleDebts = vm::settleDebts,
         onReopenDebts = vm::reopenDebts,
-        onEditDebt = { debt ->
-            editingDebtId = debt.id
-            showDebtSheet = true
-        },
-        onQuickAdd = { showQuickCapture = true },
+        onEditDebt = { debt -> capture.editDebt(debt.id) },
+        onQuickAdd = capture::openMenu,
     )
 
-    if (showQuickCapture) {
-        QuickCaptureSheet(
-            onDismiss = { showQuickCapture = false },
-            onNewNote = onNewNote,
-            onNewLink = onNewLink,
-            onNewTask = {
-                editingTaskId = null
-                showTaskSheet = true
-            },
-            onNewReminder = onNewReminder,
-            onNewDate = onNewDate,
-            onNewList = { showListDialog = true },
-            onNewWatch = {
-                watchJob?.cancel()
-                editingWatchId = null
-                editingWatchTags = emptyList()
-                showWatchSheet = true
-            },
-            onNewDebt = {
-                editingDebtId = null
-                showDebtSheet = true
-            },
-        )
-    }
-
-    // Sem item para editar e ainda carregando: não abre uma folha vazia no lugar da edição.
-    if (showTaskSheet && (editingTaskId == null || editingTask != null)) {
-        TaskEditorSheet(
-            editingTask = editingTask,
-            availableTags = state.availableTags,
-            onDismiss = {
-                showTaskSheet = false
-                editingTaskId = null
-            },
-            onSave = { id, title, note, important, tags ->
-                vm.saveTask(id, title, note, important, tags)
-                showTaskSheet = false
-                editingTaskId = null
-            },
-            onDelete = { id ->
-                vm.deleteTask(id)
-                showTaskSheet = false
-                editingTaskId = null
-            },
-        )
-    }
-
-    if (showListDialog) {
-        ListEditorDialog(
-            initial = null,
-            onDismiss = { showListDialog = false },
-            onSave = { name, emoji, pinned ->
-                showListDialog = false
-                vm.createList(name, emoji, pinned, onOpenList)
-            },
-        )
-    }
-
-    if (showWatchSheet && (editingWatchId == null || editingWatch != null)) {
-        WatchEditorSheet(
-            editingItem = editingWatch,
-            initialTags = editingWatchTags,
-            availableTags = state.availableTags,
-            onDismiss = {
-                showWatchSheet = false
-                editingWatchId = null
-            },
-            onSave = { id, title, kind, note, tags ->
-                vm.saveWatchItem(id, title, kind, note, tags)
-                showWatchSheet = false
-                editingWatchId = null
-            },
-            onDelete = { id ->
-                vm.deleteWatchItem(id)
-                showWatchSheet = false
-                editingWatchId = null
-            },
-        )
-    }
-
-    if (showDebtSheet && (editingDebtId == null || editingDebt != null)) {
-        DebtEditorSheet(
-            editingDebt = editingDebt,
-            knownPeople = (state.openDebts + state.paidDebts).map { it.person },
-            today = state.today,
-            onDismiss = {
-                showDebtSheet = false
-                editingDebtId = null
-            },
-            onSave = { id, direction, person, cents, desc, day ->
-                vm.saveDebt(id, direction, person, cents, desc, day)
-                showDebtSheet = false
-                editingDebtId = null
-            },
-            onDelete = { id ->
-                vm.deleteDebt(id)
-                showDebtSheet = false
-                editingDebtId = null
-            },
-        )
-    }
+    CaptureSheets(
+        state = capture,
+        container = container,
+        onNewNote = onNewNote,
+        onNewLink = onNewLink,
+        onNewReminder = onNewReminder,
+        onNewDate = onNewDate,
+        onOpenList = onOpenList,
+    )
 }
 
 @Composable

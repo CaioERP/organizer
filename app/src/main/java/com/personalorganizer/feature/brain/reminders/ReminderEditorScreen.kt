@@ -77,7 +77,7 @@ fun ReminderEditorScreen(
                     reminderId = id,
                     initialEpochDay = epochDay,
                     repo = container.brainReminders,
-                    scheduler = container.reminders,
+                    changes = container.reminderChanges,
                     logicalDay = container.logicalDay,
                 ) as T
         },

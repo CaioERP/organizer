@@ -1,9 +1,14 @@
 package com.personalorganizer.data.reset
 
+import android.Manifest
+import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.core.reminders.NotificationHelper
+import com.personalorganizer.core.reminders.ReminderChanges
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.backup.BackupArchive
@@ -30,6 +35,7 @@ import com.personalorganizer.data.db.TaggedType
 import com.personalorganizer.data.db.TaskEntity
 import com.personalorganizer.data.db.WatchItemEntity
 import com.personalorganizer.data.media.MediaDirs
+import com.personalorganizer.data.repo.BrainReminderRepository
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.domain.model.AnswerType
@@ -51,6 +57,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.time.Clock
 import java.time.LocalDate
@@ -124,6 +131,9 @@ class DataResetTest {
         settings = settings,
         logicalDay = LogicalDay(clock) { sp },
         reminders = reminders,
+        reminderChanges = ReminderChanges(BrainReminderRepository(db, LogicalDay(clock) { sp }), reminders) {
+            NotificationHelper.cancelBrainTimedNotification(ApplicationProvider.getApplicationContext(), it)
+        },
         refreshWidgets = { widgetRefreshes++ },
         endWorkout = endWorkout,
     )
@@ -132,6 +142,29 @@ class DataResetTest {
     fun tearDown() {
         db.close()
         dsScope.cancel()
+    }
+
+    private fun assertResetClearsPostedReminderNotifications(mode: ResetMode) = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val manager = shadowOf(context.getSystemService(NotificationManager::class.java))
+        populate()
+        NotificationHelper.showBrainTimedReminder(context, db.brainReminders().getAll().single())
+        assertEquals(1, manager.allNotifications.size)
+
+        reset.reset(mode)
+
+        assertEquals(0, manager.allNotifications.size)
+    }
+
+    @Test
+    fun reset_records_clearsPostedReminderNotifications() {
+        assertResetClearsPostedReminderNotifications(ResetMode.RECORDS)
+    }
+
+    @Test
+    fun reset_everything_clearsPostedReminderNotifications() {
+        assertResetClearsPostedReminderNotifications(ResetMode.EVERYTHING)
     }
 
     /** Preenche todas as tabelas do app, as fotos e os ajustes. */

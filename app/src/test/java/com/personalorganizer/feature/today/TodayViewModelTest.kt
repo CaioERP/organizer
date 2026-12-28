@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.core.reminders.ReminderChanges
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.DayEntity
@@ -21,13 +22,12 @@ import com.personalorganizer.data.repo.OnThisDayCount
 import com.personalorganizer.data.repo.OnThisDayCounter
 import com.personalorganizer.data.repo.OnThisDayRepository
 import com.personalorganizer.data.repo.StreakRepository
-import com.personalorganizer.data.repo.TaskRepository
-import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.repo.brainOnThisDayCounter
 import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.appJson
 import com.personalorganizer.domain.reminders.Repeat
+import com.personalorganizer.testing.RecordingReminders
 import com.personalorganizer.ui.common.UNDO_WINDOW_MS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -201,26 +201,6 @@ class TodayViewModelTest {
         assertEquals("1 nota · 2 itens", formatExtraCounts(refreshed.onThisDay!!.extraCounts))
     }
 
-    @Test
-    fun saveTask_persistsTaskViaViewModel() = runBlocking {
-        val tagsRepo = TagRepository(db)
-        val tasksRepo = TaskRepository(db, tagsRepo, logicalDay)
-        val vm = TodayViewModel(logicalDay, checkIns, streaks, tasks = tasksRepo).also { createdVms.add(it) }
-
-        vm.saveTask(null, "Comprar café", "Moído", important = true, tags = listOf("casa"))
-
-        withTimeout(5_000) {
-            while (tasksRepo.getAll().isEmpty()) {
-                kotlinx.coroutines.delay(10)
-            }
-        }
-        val saved = tasksRepo.getAll().single()
-        assertEquals("Comprar café", saved.title)
-        assertEquals("Moído", saved.note)
-        assertTrue(saved.important)
-        assertEquals(listOf("casa"), saved.tags)
-    }
-
     private fun logicalDayAt(day: LocalDate): LogicalDay {
         val clock = Clock.fixed(day.atTime(12, 0).atZone(sp).toInstant(), sp)
         return LogicalDay(clock) { sp }
@@ -318,7 +298,11 @@ class TodayViewModelTest {
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                TodayViewModel(logicalDay, checkIns, streaks, brainReminders = repo) as T
+                TodayViewModel(
+                    logicalDay, checkIns, streaks,
+                    brainReminders = repo,
+                    reminderChanges = ReminderChanges(repo, RecordingReminders(), clearNotification = {}),
+                ) as T
         }
         val vm = ViewModelProvider(store ?: ViewModelStore(), factory)[TodayViewModel::class.java]
         createdVms.add(vm)

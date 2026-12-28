@@ -93,6 +93,10 @@ class BrainReminderRepository(
 
     suspend fun getAllDates(): List<ImportantDateEntity> = dateDao.getAll()
 
+    /**
+     * Ao editar, o vencimento só é recalculado se a data, a repetição ou o horário mudarem: mexer no título
+     * ou na nota não pode sumir com uma ocorrência atrasada nem trazer de volta uma já resolvida.
+     */
     suspend fun saveReminder(
         id: Long?,
         title: String,
@@ -121,6 +125,9 @@ class BrainReminderRepository(
                 ),
             )
         } else {
+            val sameSchedule = existing.repeat == repeat &&
+                existing.anchorEpochDay == anchor.toEpochDay() &&
+                existing.minuteOfDay == minuteOfDay
             reminderDao.update(
                 existing.copy(
                     title = trimmedTitle,
@@ -128,7 +135,7 @@ class BrainReminderRepository(
                     repeat = repeat,
                     anchorEpochDay = anchor.toEpochDay(),
                     minuteOfDay = minuteOfDay,
-                    nextDueEpochDay = nextDue?.toEpochDay(),
+                    nextDueEpochDay = if (sameSchedule) existing.nextDueEpochDay else nextDue?.toEpochDay(),
                 ),
             )
             existing.id

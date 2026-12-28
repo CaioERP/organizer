@@ -2,7 +2,7 @@ package com.personalorganizer.feature.brain
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.personalorganizer.core.reminders.ReminderScheduling
+import com.personalorganizer.core.reminders.ReminderChanges
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.DebtEntity
 import com.personalorganizer.data.db.LinkStatus
@@ -18,12 +18,10 @@ import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.LinkRepository
 import com.personalorganizer.data.repo.ListRepository
 import com.personalorganizer.data.repo.NoteRepository
-import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.data.repo.TaskRepository
 import com.personalorganizer.data.repo.UpcomingDate
 import com.personalorganizer.data.repo.WatchRepository
-import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.domain.watch.WatchStatus
 import com.personalorganizer.feature.brain.reminders.RemindersSubTab
@@ -70,11 +68,8 @@ data class BrainUiState(
     val openDebts: List<DebtEntity> = emptyList(),
     val debtGroups: List<PersonDebts> = emptyList(),
     val paidDebts: List<DebtEntity> = emptyList(),
-    val availableTags: List<String> = emptyList(),
     /** Chaves (`task_1`, `rem_2`, `debt_3`) de itens deslizados que aguardam o Desfazer. */
     val hiddenKeys: Set<String> = emptySet(),
-    /** `false` até as listas chegarem do banco; evita fechar uma folha restaurada antes de saber se o item existe. */
-    val loaded: Boolean = false,
 )
 
 internal fun taskKey(id: Long) = "task_$id"
@@ -96,7 +91,6 @@ private data class BrainData(
     val links: List<Link>,
     val pendingTasks: List<TaskItem>,
     val completedTasks: List<TaskItem>,
-    val availableTags: List<String>,
 )
 
 private data class BrainBData(
@@ -116,14 +110,13 @@ class BrainViewModel(
     private val notes: NoteRepository,
     private val links: LinkRepository,
     private val tasks: TaskRepository,
-    private val tags: TagRepository,
     private val search: BrainSearch,
     private val logicalDay: LogicalDay,
     private val brainReminders: BrainReminderRepository? = null,
     private val lists: ListRepository? = null,
     private val watchItems: WatchRepository? = null,
     private val debts: DebtRepository? = null,
-    private val reminderScheduler: ReminderScheduling? = null,
+    private val reminderChanges: ReminderChanges? = null,
     // Escopo do app: a gravação pendente não pode morrer junto com a tela.
     private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : ViewModel() {
@@ -161,14 +154,12 @@ class BrainViewModel(
         links.observeAll(),
         tasks.observePending(),
         tasks.observeCompleted(),
-        tags.observeAll(),
-    ) { allNotes, allLinks, pending, completed, allTags ->
+    ) { allNotes, allLinks, pending, completed ->
         BrainData(
             notes = allNotes,
             links = allLinks,
             pendingTasks = pending,
             completedTasks = completed,
-            availableTags = allTags.map { it.name },
         )
     }
 
@@ -277,9 +268,7 @@ class BrainViewModel(
             openDebts = bData.openDebts,
             debtGroups = bData.debtGroups,
             paidDebts = bData.paidDebts,
-            availableTags = data.availableTags,
             hiddenKeys = hidden,
-            loaded = true,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -337,39 +326,9 @@ class BrainViewModel(
         }
     }
 
-    fun saveTask(id: Long?, title: String, note: String?, important: Boolean, tags: List<String>) {
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                tasks.save(id, title, note, important, tags)
-            }
-        }
-    }
-
-    fun deleteTask(id: Long) {
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                tasks.delete(id)
-            }
-        }
-    }
-
     fun markReminderDone(id: Long, expectedDueEpochDay: Long) {
-        val repo = brainReminders ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) { commitReminderDone(repo, id, expectedDueEpochDay) }
-        }
-    }
-
-    private suspend fun commitReminderDone(repo: BrainReminderRepository, id: Long, expectedDueEpochDay: Long) {
-        reminderScheduler?.cancelBrainReminder(id)
-        repo.markDone(id, expectedDueEpochDay)
-        reminderScheduler?.rescheduleAll()
-    }
-
-    private suspend fun commitReminderDelete(repo: BrainReminderRepository, id: Long) {
-        reminderScheduler?.cancelBrainReminder(id)
-        repo.deleteReminder(id)
-        reminderScheduler?.rescheduleAll()
+        val changes = reminderChanges ?: return
+        viewModelScope.launch { changes.done(id, expectedDueEpochDay) }
     }
 
     // Gestos de deslizar: a linha some na hora e a gravação espera o prazo do Desfazer.
@@ -382,13 +341,13 @@ class BrainViewModel(
     }
 
     fun markReminderDoneWithUndo(id: Long, expectedDueEpochDay: Long, windowMs: Long = UNDO_WINDOW_MS) {
-        val repo = brainReminders ?: return
-        pendingActions.submit(reminderKey(id), windowMs) { commitReminderDone(repo, id, expectedDueEpochDay) }
+        val changes = reminderChanges ?: return
+        pendingActions.submit(reminderKey(id), windowMs) { changes.done(id, expectedDueEpochDay) }
     }
 
     fun deleteReminderWithUndo(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
-        val repo = brainReminders ?: return
-        pendingActions.submit(reminderKey(id), windowMs) { commitReminderDelete(repo, id) }
+        val changes = reminderChanges ?: return
+        pendingActions.submit(reminderKey(id), windowMs) { changes.delete(id) }
     }
 
     fun markDebtPaidWithUndo(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
@@ -419,33 +378,8 @@ class BrainViewModel(
     }
 
     fun skipReminder(id: Long, expectedDueEpochDay: Long) {
-        val repo = brainReminders ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                reminderScheduler?.cancelBrainReminder(id)
-                repo.skip(id, expectedDueEpochDay)
-                reminderScheduler?.rescheduleAll()
-            }
-        }
-    }
-
-    fun createList(name: String, emoji: String?, pinned: Boolean, onCreated: (Long) -> Unit) {
-        val repo = lists ?: return
-        viewModelScope.launch {
-            val id = withContext(NonCancellable) {
-                repo.saveList(null, name, emoji, null, pinned)
-            }
-            onCreated(id)
-        }
-    }
-
-    fun saveWatchItem(id: Long?, title: String, kind: WatchKind, note: String?, tags: List<String>) {
-        val repo = watchItems ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                repo.save(id, title, kind, note, tags)
-            }
-        }
+        val changes = reminderChanges ?: return
+        viewModelScope.launch { changes.skip(id, expectedDueEpochDay) }
     }
 
     fun setWatchStatus(id: Long, status: WatchStatus) {
@@ -462,31 +396,6 @@ class BrainViewModel(
         viewModelScope.launch {
             withContext(NonCancellable) {
                 repo.setRating(id, rating)
-            }
-        }
-    }
-
-    fun deleteWatchItem(id: Long) {
-        val repo = watchItems ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                repo.delete(id)
-            }
-        }
-    }
-
-    fun saveDebt(
-        id: Long?,
-        direction: DebtDirection,
-        person: String,
-        amountCents: Long,
-        description: String?,
-        day: LocalDate,
-    ) {
-        val repo = debts ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                repo.save(id, direction, person, amountCents, description, day)
             }
         }
     }
@@ -522,15 +431,6 @@ class BrainViewModel(
         viewModelScope.launch {
             withContext(NonCancellable) {
                 repo.reopen(id)
-            }
-        }
-    }
-
-    fun deleteDebt(id: Long) {
-        val repo = debts ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                repo.delete(id)
             }
         }
     }

@@ -1,5 +1,8 @@
 package com.personalorganizer.ui.common
 
+import android.Manifest
+import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
@@ -15,6 +18,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -23,6 +27,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.AppContainer
+import com.personalorganizer.core.reminders.NotificationHelper
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.settings.ThemeMode
@@ -44,6 +49,7 @@ import org.junit.rules.RuleChain
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.time.Clock
@@ -115,6 +121,19 @@ class PendingFlushOnStopTest {
         container.brainReminders.saveReminder(null, "Tomar remédio", null, Repeat.DAILY, today, null)
     }
 
+    private val notificationManager
+        get() = ApplicationProvider.getApplicationContext<Context>()
+            .getSystemService(NotificationManager::class.java)
+
+    private fun shownNotifications(): Int = shadowOf(notificationManager).allNotifications.size
+
+    private fun postNotification(id: Long) {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        NotificationHelper.showBrainTimedReminder(context, runBlocking { container.brainReminders.getReminder(id) }!!)
+        assertEquals(1, shownNotifications())
+    }
+
     private fun logs() = runBlocking { container.brainReminders.observeLogsOn(today).first() }
 
     private fun waitForText(text: String) {
@@ -143,7 +162,7 @@ class PendingFlushOnStopTest {
         composeRule.onNodeWithText("Tomar remédio").performClick()
     }
 
-    private fun swipeReminderInBrain() {
+    private fun swipeReminderInBrain(toDelete: Boolean = false) {
         setScreen {
             BrainScreen(container = container, onNewNote = {}, onOpenNote = {}, onNewLink = {}, onEditLink = {})
         }
@@ -154,7 +173,7 @@ class PendingFlushOnStopTest {
         composeRule.onAllNodes(
             SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions) and
                 hasAnyDescendant(hasText("Tomar remédio")),
-        )[0].performTouchInput { swipeRight() }
+        )[0].performTouchInput { if (toDelete) swipeLeft() else swipeRight() }
     }
 
     private fun advance(seconds: Long) {
@@ -218,6 +237,35 @@ class PendingFlushOnStopTest {
         swipeReminderInBrain()
 
         stopAndAssertWrittenOnce(id)
+    }
+
+    @Test
+    fun today_doneOnStop_clearsThePostedNotification() {
+        postNotification(addReminder())
+        completeReminderInToday()
+        waitForText("Desfazer")
+
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.waitUntil(timeoutMillis = 3_000) { logs().isNotEmpty() }
+        composeRule.waitUntil(timeoutMillis = 3_000) { shownNotifications() == 0 }
+
+        assertEquals(0, shownNotifications())
+    }
+
+    @Test
+    fun brain_deleteOnStop_clearsThePostedNotification() {
+        val id = addReminder()
+        postNotification(id)
+        swipeReminderInBrain(toDelete = true)
+        waitForText("Desfazer")
+
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            runBlocking { container.brainReminders.getReminder(id) } == null
+        }
+        composeRule.waitUntil(timeoutMillis = 3_000) { shownNotifications() == 0 }
+
+        assertEquals(0, shownNotifications())
     }
 
     @Test
