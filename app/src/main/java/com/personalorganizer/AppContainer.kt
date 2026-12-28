@@ -205,6 +205,7 @@ open class AppContainer(
             settings = settings,
             logicalDay = logicalDay,
             reminders = reminders,
+            reminderChanges = reminderChanges,
             refreshWidgets = { WidgetUpdater.updateAll(appContext) },
             endWorkout = { restTimer.clear() },
         )

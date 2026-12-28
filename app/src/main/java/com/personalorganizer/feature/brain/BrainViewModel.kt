@@ -2,7 +2,7 @@ package com.personalorganizer.feature.brain
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.personalorganizer.core.reminders.ReminderScheduling
+import com.personalorganizer.core.reminders.ReminderChanges
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.DebtEntity
 import com.personalorganizer.data.db.LinkStatus
@@ -123,7 +123,7 @@ class BrainViewModel(
     private val lists: ListRepository? = null,
     private val watchItems: WatchRepository? = null,
     private val debts: DebtRepository? = null,
-    private val reminderScheduler: ReminderScheduling? = null,
+    private val reminderChanges: ReminderChanges? = null,
     // Escopo do app: a gravação pendente não pode morrer junto com a tela.
     private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : ViewModel() {
@@ -354,22 +354,8 @@ class BrainViewModel(
     }
 
     fun markReminderDone(id: Long, expectedDueEpochDay: Long) {
-        val repo = brainReminders ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) { commitReminderDone(repo, id, expectedDueEpochDay) }
-        }
-    }
-
-    private suspend fun commitReminderDone(repo: BrainReminderRepository, id: Long, expectedDueEpochDay: Long) {
-        reminderScheduler?.cancelBrainReminder(id)
-        repo.markDone(id, expectedDueEpochDay)
-        reminderScheduler?.rescheduleAll()
-    }
-
-    private suspend fun commitReminderDelete(repo: BrainReminderRepository, id: Long) {
-        reminderScheduler?.cancelBrainReminder(id)
-        repo.deleteReminder(id)
-        reminderScheduler?.rescheduleAll()
+        val changes = reminderChanges ?: return
+        viewModelScope.launch { changes.done(id, expectedDueEpochDay) }
     }
 
     // Gestos de deslizar: a linha some na hora e a gravação espera o prazo do Desfazer.
@@ -382,13 +368,13 @@ class BrainViewModel(
     }
 
     fun markReminderDoneWithUndo(id: Long, expectedDueEpochDay: Long, windowMs: Long = UNDO_WINDOW_MS) {
-        val repo = brainReminders ?: return
-        pendingActions.submit(reminderKey(id), windowMs) { commitReminderDone(repo, id, expectedDueEpochDay) }
+        val changes = reminderChanges ?: return
+        pendingActions.submit(reminderKey(id), windowMs) { changes.done(id, expectedDueEpochDay) }
     }
 
     fun deleteReminderWithUndo(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
-        val repo = brainReminders ?: return
-        pendingActions.submit(reminderKey(id), windowMs) { commitReminderDelete(repo, id) }
+        val changes = reminderChanges ?: return
+        pendingActions.submit(reminderKey(id), windowMs) { changes.delete(id) }
     }
 
     fun markDebtPaidWithUndo(id: Long, windowMs: Long = UNDO_WINDOW_MS) {
@@ -419,14 +405,8 @@ class BrainViewModel(
     }
 
     fun skipReminder(id: Long, expectedDueEpochDay: Long) {
-        val repo = brainReminders ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                reminderScheduler?.cancelBrainReminder(id)
-                repo.skip(id, expectedDueEpochDay)
-                reminderScheduler?.rescheduleAll()
-            }
-        }
+        val changes = reminderChanges ?: return
+        viewModelScope.launch { changes.skip(id, expectedDueEpochDay) }
     }
 
     fun createList(name: String, emoji: String?, pinned: Boolean, onCreated: (Long) -> Unit) {

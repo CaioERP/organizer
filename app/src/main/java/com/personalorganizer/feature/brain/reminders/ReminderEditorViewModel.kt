@@ -2,17 +2,15 @@ package com.personalorganizer.feature.brain.reminders
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.personalorganizer.core.reminders.ReminderScheduling
+import com.personalorganizer.core.reminders.ReminderChanges
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.repo.BrainReminderRepository
 import com.personalorganizer.domain.reminders.Repeat
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -32,7 +30,7 @@ class ReminderEditorViewModel(
     private val reminderId: Long?,
     initialEpochDay: Long?,
     private val repo: BrainReminderRepository,
-    private val scheduler: ReminderScheduling,
+    private val changes: ReminderChanges,
     logicalDay: LogicalDay,
 ) : ViewModel() {
     private val initialDate = initialEpochDay?.let(LocalDate::ofEpochDay) ?: logicalDay.today()
@@ -72,17 +70,14 @@ class ReminderEditorViewModel(
         if (!snapshot.canSave) return
         _state.update { it.copy(saving = true) }
         viewModelScope.launch {
-            withContext(NonCancellable) {
-                repo.saveReminder(
-                    id = reminderId,
-                    title = snapshot.title,
-                    note = snapshot.note,
-                    repeat = snapshot.repeat,
-                    anchor = snapshot.date,
-                    time = snapshot.time,
-                )
-                scheduler.rescheduleAll()
-            }
+            changes.save(
+                id = reminderId,
+                title = snapshot.title,
+                note = snapshot.note,
+                repeat = snapshot.repeat,
+                anchor = snapshot.date,
+                time = snapshot.time,
+            )
             _state.update { it.copy(saving = false) }
             onSaved()
         }
@@ -92,11 +87,7 @@ class ReminderEditorViewModel(
         val id = reminderId ?: return
         _state.update { it.copy(saving = true) }
         viewModelScope.launch {
-            withContext(NonCancellable) {
-                scheduler.cancelBrainReminder(id)
-                repo.deleteReminder(id)
-                scheduler.rescheduleAll()
-            }
+            changes.delete(id)
             _state.update { it.copy(saving = false) }
             onDeleted()
         }

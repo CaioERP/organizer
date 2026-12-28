@@ -2,6 +2,7 @@ package com.personalorganizer.data.reset
 
 import android.util.Log
 import androidx.room.withTransaction
+import com.personalorganizer.core.reminders.ReminderChanges
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.backup.PendingRestore
@@ -40,6 +41,7 @@ class DataReset(
     private val settings: SettingsRepository,
     private val logicalDay: LogicalDay,
     private val reminders: ReminderScheduling,
+    private val reminderChanges: ReminderChanges,
     private val refreshWidgets: suspend () -> Unit,
     /** Encerra o treino em andamento (timer e notificação) antes de ele ser apagado. */
     private val endWorkout: suspend () -> Unit = {},
@@ -59,8 +61,8 @@ class DataReset(
             // Uma falha ao encerrar o treino não impede o reset.
             attempt("encerrar o treino", endWorkout)
 
-            // Cancela os alarmes dos lembretes antes de apagá-los (depois não há mais ids para cancelar).
-            db.brainReminders().getAll().forEach { reminders.cancelBrainReminder(it.id) }
+            // Cancela alarmes e tira notificações antes de apagar os lembretes (depois não há mais ids).
+            reminderChanges.forgetAll()
 
             when (mode) {
                 ResetMode.RECORDS -> clearRecords()

@@ -54,28 +54,27 @@ class ReminderReceiver : BroadcastReceiver() {
                 action == BrainReminderScheduler.ACTION_BRAIN_SKIP
             if (!known) return
 
+            // Fora do try: ReminderChanges já reagenda, e o finally reagendaria de novo.
+            if (
+                action == BrainReminderScheduler.ACTION_BRAIN_DONE ||
+                action == BrainReminderScheduler.ACTION_BRAIN_SKIP
+            ) {
+                if (!container.settings.settings.first().onboardingDone) return
+                val id = reminderId ?: return
+                if (action == BrainReminderScheduler.ACTION_BRAIN_DONE) {
+                    container.reminderChanges.done(id, dueEpochDay)
+                } else {
+                    container.reminderChanges.skip(id, dueEpochDay)
+                }
+                return
+            }
+
             try {
                 val currentSettings = container.settings.settings.first()
                 if (!currentSettings.onboardingDone) return
 
                 val today = container.logicalDay.today()
                 when (action) {
-                    BrainReminderScheduler.ACTION_BRAIN_DONE -> {
-                        if (reminderId != null) {
-                            container.reminders.cancelBrainReminder(reminderId)
-                            container.brainReminders.markDone(reminderId, dueEpochDay)
-                            NotificationHelper.cancelBrainTimedNotification(context, reminderId)
-                        }
-                        return
-                    }
-                    BrainReminderScheduler.ACTION_BRAIN_SKIP -> {
-                        if (reminderId != null) {
-                            container.reminders.cancelBrainReminder(reminderId)
-                            container.brainReminders.skip(reminderId, dueEpochDay)
-                            NotificationHelper.cancelBrainTimedNotification(context, reminderId)
-                        }
-                        return
-                    }
                     BrainReminderScheduler.ACTION_BRAIN_TIMED -> {
                         if (targetEpochDay != null && targetEpochDay != today.toEpochDay()) return
                         val reminder = reminderId?.let { container.brainReminders.getReminder(it) } ?: return

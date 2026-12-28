@@ -136,7 +136,7 @@ fun TodayScreen(
                     lists = container.lists,
                     watchItems = container.watchItems,
                     debts = container.debts,
-                    reminderScheduler = container.reminders,
+                    reminderChanges = container.reminderChanges,
                     dayOverview = container.dayOverview,
                     sessions = container.sessions,
                     appScope = container.appScope,

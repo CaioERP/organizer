@@ -2,7 +2,7 @@ package com.personalorganizer.feature.today
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.personalorganizer.core.reminders.ReminderScheduling
+import com.personalorganizer.core.reminders.ReminderChanges
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.ReminderAction
 import com.personalorganizer.data.repo.BrainReminderRepository
@@ -88,7 +88,7 @@ class TodayViewModel(
     private val lists: ListRepository? = null,
     private val watchItems: WatchRepository? = null,
     private val debts: DebtRepository? = null,
-    private val reminderScheduler: ReminderScheduling? = null,
+    private val reminderChanges: ReminderChanges? = null,
     private val dayOverview: DayOverviewRepository? = null,
     private val sessions: SessionRepository? = null,
     // Escopo do app: a gravação pendente não pode morrer junto com a tela.
@@ -251,12 +251,8 @@ class TodayViewModel(
 
     /** Marca como feito depois do prazo do Desfazer: o lembrete some na hora e [undoPending] o traz de volta. */
     fun markReminderDoneWithUndo(id: Long, expectedDueEpochDay: Long, windowMs: Long = UNDO_WINDOW_MS) {
-        val repo = brainReminders ?: return
-        pendingActions.submit(reminderKey(id), windowMs) {
-            reminderScheduler?.cancelBrainReminder(id)
-            repo.markDone(id, expectedDueEpochDay)
-            reminderScheduler?.rescheduleAll()
-        }
+        val changes = reminderChanges ?: return
+        pendingActions.submit(reminderKey(id), windowMs) { changes.done(id, expectedDueEpochDay) }
     }
 
     /** Desfaz a última conclusão, se ainda estiver pendente. */

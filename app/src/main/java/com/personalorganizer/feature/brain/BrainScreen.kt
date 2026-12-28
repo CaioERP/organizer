@@ -122,7 +122,7 @@ fun BrainScreen(
                     lists = container.lists,
                     watchItems = container.watchItems,
                     debts = container.debts,
-                    reminderScheduler = container.reminders,
+                    reminderChanges = container.reminderChanges,
                     appScope = container.appScope,
                 ) as T
             }

@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.personalorganizer.core.reminders.ReminderChanges
 import com.personalorganizer.core.time.LogicalDay
 import com.personalorganizer.data.db.AppDatabase
 import com.personalorganizer.data.db.DayEntity
@@ -28,6 +29,7 @@ import com.personalorganizer.data.settings.SettingsRepository
 import com.personalorganizer.domain.model.AnswerValue
 import com.personalorganizer.domain.model.appJson
 import com.personalorganizer.domain.reminders.Repeat
+import com.personalorganizer.testing.RecordingReminders
 import com.personalorganizer.ui.common.UNDO_WINDOW_MS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -318,7 +320,11 @@ class TodayViewModelTest {
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                TodayViewModel(logicalDay, checkIns, streaks, brainReminders = repo) as T
+                TodayViewModel(
+                    logicalDay, checkIns, streaks,
+                    brainReminders = repo,
+                    reminderChanges = ReminderChanges(repo, RecordingReminders(), clearNotification = {}),
+                ) as T
         }
         val vm = ViewModelProvider(store ?: ViewModelStore(), factory)[TodayViewModel::class.java]
         createdVms.add(vm)
