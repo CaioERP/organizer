@@ -10,6 +10,8 @@ import com.personalorganizer.core.lock.LockAuthCoordinator
 import com.personalorganizer.core.lock.LockPreferences
 import com.personalorganizer.core.lock.WorkoutPass
 import com.personalorganizer.core.reminders.BrainReminderScheduler
+import com.personalorganizer.core.reminders.NotificationHelper
+import com.personalorganizer.core.reminders.ReminderChanges
 import com.personalorganizer.core.reminders.ReminderScheduler
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.core.time.LogicalDay
@@ -178,6 +180,9 @@ open class AppContainer(
                 scheduleRollover()
             }
         }
+    }
+    val reminderChanges: ReminderChanges by lazy {
+        ReminderChanges(brainReminders, reminders) { NotificationHelper.cancelBrainTimedNotification(appContext, it) }
     }
     val backupPreferences: BackupPreferences by lazy { BackupPreferences(appContext.backupDataStore) }
     val backups: BackupService by lazy {
