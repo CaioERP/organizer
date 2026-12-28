@@ -1,31 +1,31 @@
 package com.personalorganizer.feature.brain.capture
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import com.personalorganizer.data.settings.ThemeMode
 import com.personalorganizer.domain.debts.DebtDirection
+import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.feature.today.TodayScreen
 import com.personalorganizer.testing.TestContainerRule
 import com.personalorganizer.testing.waitForText
+import com.personalorganizer.testing.waitUntilIdle
 import com.personalorganizer.ui.theme.OrganizerTheme
+import java.time.LocalDate
+import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.time.LocalDate
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.performTextReplacement
-import com.personalorganizer.domain.watch.WatchKind
-import com.personalorganizer.testing.waitUntilIdle
-import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h915dp")
@@ -93,10 +93,9 @@ class CaptureSheetsTest {
         }
         composeRule.setContent { Sheets() }
 
-        composeRule.runOnUiThread {
-            state.editWatch(first)
-            state.editWatch(second)
-        }
+        composeRule.runOnUiThread { state.editWatch(first) }
+        composeRule.waitForText("Duna")
+        composeRule.runOnUiThread { state.editWatch(second) }
 
         composeRule.waitForText("Ruptura")
         composeRule.onNodeWithText("Duna").assertDoesNotExist()
@@ -105,6 +104,25 @@ class CaptureSheetsTest {
         composeRule.onNodeWithText("Salvar").performClick()
         composeRule.waitUntilIdle { runBlocking { watch.get(second)?.title } == "Ruptura 2" }
         assertEquals(listOf("suspense"), runBlocking { watch.tagsFor(second) })
+    }
+
+    @Test
+    fun watchDraftSurvivesRecreation() {
+        val watch = app.container.watchItems
+        val id = runBlocking { watch.save(null, "Duna", WatchKind.MOVIE, null, listOf("ficção")) }
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { Sheets() }
+        composeRule.runOnUiThread { state.editWatch(id) }
+        composeRule.waitForText("Duna")
+        composeRule.onNode(hasSetTextAction() and hasText("Duna")).performTextReplacement("Duna 2")
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.waitForText("Duna 2")
+        // Saving writes what the restored sheet holds, tags included.
+        composeRule.onNodeWithText("Salvar").performClick()
+        composeRule.waitUntilIdle { runBlocking { watch.get(id)?.title } == "Duna 2" }
+        assertEquals(listOf("ficção"), runBlocking { watch.tagsFor(id) })
     }
 
     private lateinit var state: CaptureState

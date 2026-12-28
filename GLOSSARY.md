@@ -5,5 +5,5 @@
 - **Cérebro:** o "segundo cérebro" do app, com notas, links, tarefas, lembretes, datas, listas, filmes, séries e livros e Acertos.
 - **Acerto:** dinheiro a pagar ou a receber de uma pessoa, aberto até ser quitado.
 - **Desfazer:** o prazo oferecido pelo snackbar depois de um gesto, em que a ação ainda não foi gravada e pode ser cancelada (`PendingActionQueue`).
-- **Mudança de lembrete (`ReminderChanges`):** o único lugar que conclui, pula ou apaga um lembrete, mantendo alarme e notificação em dia com o banco.
+- **Mudança de lembrete (`ReminderChanges`):** o único lugar que conclui, pula, apaga ou salva um lembrete, mantendo alarme e notificação em dia com o banco.
 - **Captura rápida (`CaptureSheets`):** o menu de adicionar e as folhas de tarefa, lista, filme e acerto, iguais nas telas Hoje e Cérebro.
