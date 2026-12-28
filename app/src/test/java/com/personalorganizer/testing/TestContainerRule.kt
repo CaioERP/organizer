@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.personalorganizer.AppContainer
 import com.personalorganizer.core.reminders.ReminderScheduling
 import com.personalorganizer.data.db.AppDatabase
+import com.personalorganizer.data.net.LinkTitleFetcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +45,11 @@ class RecordingReminders : ReminderScheduling {
     override fun cancelBrainReminder(id: Long) {
         cancelled += id
     }
+}
+
+/** Finds no title, so saving a link never reaches the network. */
+private object OfflineLinkTitleFetcher : LinkTitleFetcher {
+    override suspend fun fetch(url: String): String? = null
 }
 
 /**
@@ -85,12 +91,14 @@ class TestContainerRule(
             zone = { this@TestContainerRule.zone },
             db = this@TestContainerRule.db,
             dataStore = dataStore,
+            linkTitleFetcher = OfflineLinkTitleFetcher,
         ) {
             override val reminders: ReminderScheduling = this@TestContainerRule.reminders
         }
     }
 
     override fun after() {
+        container.appScope.cancel()
         db.close()
         dataStoreScope.cancel()
         tempFolder.delete()
