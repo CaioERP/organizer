@@ -382,16 +382,6 @@ class BrainViewModel(
         viewModelScope.launch { changes.skip(id, expectedDueEpochDay) }
     }
 
-    fun createList(name: String, emoji: String?, pinned: Boolean, onCreated: (Long) -> Unit) {
-        val repo = lists ?: return
-        viewModelScope.launch {
-            val id = withContext(NonCancellable) {
-                repo.saveList(null, name, emoji, null, pinned)
-            }
-            onCreated(id)
-        }
-    }
-
     fun setWatchStatus(id: Long, status: WatchStatus) {
         val repo = watchItems ?: return
         viewModelScope.launch {
