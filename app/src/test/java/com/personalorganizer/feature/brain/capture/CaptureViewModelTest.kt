@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.personalorganizer.domain.debts.DebtDirection
+import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.testing.TestContainerRule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -64,6 +66,69 @@ class CaptureViewModelTest {
         val data = withTimeout(5_000) { viewModel().data.first { it.loaded && it.debts.size == 3 } }
 
         assertEquals(listOf("Ana", "Bia"), data.knownPeople)
+    }
+
+    @Test
+    fun saveTask_persistsEveryField() = runBlocking {
+        viewModel().saveTask(null, "Comprar café", "Moído", important = true, tags = listOf("casa"))
+
+        val saved = withTimeout(5_000) { app.container.tasks.observePending().first { it.isNotEmpty() } }.single()
+
+        assertEquals("Comprar café", saved.title)
+        assertEquals("Moído", saved.note)
+        assertTrue(saved.important)
+        assertEquals(listOf("casa"), saved.tags)
+    }
+
+    @Test
+    fun deleteTask_removesTheTask() = runBlocking {
+        val tasks = app.container.tasks
+        val id = tasks.save(null, "Comprar pão", null, false, emptyList())
+
+        viewModel().deleteTask(id)
+
+        withTimeout(5_000) { tasks.observePending().first { it.isEmpty() } }
+        Unit
+    }
+
+    @Test
+    fun watchItem_isSavedReadWithItsTagsAndDeleted() = runBlocking {
+        val watch = app.container.watchItems
+        val vm = viewModel()
+
+        vm.saveWatchItem(null, "Duna", WatchKind.BOOK, "Volume 1", listOf("ficção"))
+        val saved = withTimeout(5_000) { watch.observe(null, null).first { it.isNotEmpty() } }.single()
+
+        assertEquals("Duna", saved.title)
+        assertEquals(WatchKind.BOOK, saved.kind)
+        assertEquals("Volume 1", saved.note)
+        assertEquals(listOf("ficção"), vm.watchTags(saved.id))
+
+        vm.deleteWatchItem(saved.id)
+
+        withTimeout(5_000) { watch.observe(null, null).first { it.isEmpty() } }
+        Unit
+    }
+
+    @Test
+    fun debt_isSavedAndDeleted() = runBlocking {
+        val debts = app.container.debts
+        val vm = viewModel()
+        val day = LocalDate.of(2026, 12, 19)
+
+        vm.saveDebt(null, DebtDirection.I_OWE, "Bia", 2_000, "Almoço", day)
+        val saved = withTimeout(5_000) { debts.observeOpen().first { it.isNotEmpty() } }.single()
+
+        assertEquals(DebtDirection.I_OWE, saved.direction)
+        assertEquals("Bia", saved.person)
+        assertEquals(2_000, saved.amountCents)
+        assertEquals("Almoço", saved.description)
+        assertEquals(day.toEpochDay(), saved.epochDay)
+
+        vm.deleteDebt(saved.id)
+
+        withTimeout(5_000) { debts.observeOpen().first { it.isEmpty() } }
+        Unit
     }
 
     @Test

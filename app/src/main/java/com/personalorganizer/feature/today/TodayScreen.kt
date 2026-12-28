@@ -72,12 +72,9 @@ import com.personalorganizer.domain.reminders.DateCountdown
 import com.personalorganizer.domain.reminders.ImportantDates
 import com.personalorganizer.feature.brain.BrainItemRow
 import com.personalorganizer.feature.brain.QuickAddFab
-import com.personalorganizer.feature.brain.QuickCaptureSheet
-import com.personalorganizer.feature.brain.debts.DebtEditorSheet
-import com.personalorganizer.feature.brain.lists.ListEditorDialog
+import com.personalorganizer.feature.brain.capture.CaptureSheets
+import com.personalorganizer.feature.brain.capture.rememberCaptureState
 import com.personalorganizer.feature.brain.openUrlExternally
-import com.personalorganizer.feature.brain.tasks.TaskEditorSheet
-import com.personalorganizer.feature.brain.watch.WatchEditorSheet
 import com.personalorganizer.feature.checkin.questions.MoodFace
 import com.personalorganizer.feature.training.ActiveWorkoutCard
 import com.personalorganizer.feature.update.UpdateAvailableBanner
@@ -94,7 +91,6 @@ import com.personalorganizer.ui.theme.organizerColors
 import com.personalorganizer.ui.theme.overdueBadgeBackground
 import com.personalorganizer.ui.theme.overdueBadgeText
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -133,7 +129,6 @@ fun TodayScreen(
                     links = container.links,
                     tasks = container.tasks,
                     brainReminders = container.brainReminders,
-                    lists = container.lists,
                     watchItems = container.watchItems,
                     debts = container.debts,
                     reminderChanges = container.reminderChanges,
@@ -164,13 +159,7 @@ fun TodayScreen(
     LaunchedEffect(availableUpdate == null) {
         if (availableUpdate == null) showUpdateSheet = false
     }
-    val allTags by container.tags.observeAll().collectAsState(initial = emptyList())
-    val openDebts by container.debts.observeOpen().collectAsState(initial = emptyList())
-    var showQuickCapture by rememberSaveable { mutableStateOf(false) }
-    var showTaskSheet by rememberSaveable { mutableStateOf(false) }
-    var showListDialog by rememberSaveable { mutableStateOf(false) }
-    var showWatchSheet by rememberSaveable { mutableStateOf(false) }
-    var showDebtSheet by rememberSaveable { mutableStateOf(false) }
+    val capture = rememberCaptureState()
 
     TodayContent(
         state = state,
@@ -181,7 +170,7 @@ fun TodayScreen(
         userName = settings?.userName,
         onOpenDay = onOpenDay,
         onSetPaused = vm::setPaused,
-        onQuickAdd = { showQuickCapture = true },
+        onQuickAdd = capture::openMenu,
         onOpenNote = onOpenNote,
         onOpenLink = { link -> openUrlExternally(container.appContext, link.url) },
         onEditLink = onEditLink,
@@ -193,68 +182,15 @@ fun TodayScreen(
         onOpenWorkoutSession = onOpenWorkoutSession,
     )
 
-    if (showQuickCapture) {
-        QuickCaptureSheet(
-            onDismiss = { showQuickCapture = false },
-            onNewNote = onNewNote,
-            onNewLink = onNewLink,
-            onNewTask = { showTaskSheet = true },
-            onNewReminder = onNewReminder,
-            onNewDate = onNewDate,
-            onNewList = { showListDialog = true },
-            onNewWatch = { showWatchSheet = true },
-            onNewDebt = { showDebtSheet = true },
-        )
-    }
-
-    if (showTaskSheet) {
-        TaskEditorSheet(
-            editingTask = null,
-            availableTags = allTags.map { it.name },
-            onDismiss = { showTaskSheet = false },
-            onSave = { id, title, note, important, tags ->
-                showTaskSheet = false
-                vm.saveTask(id, title, note, important, tags)
-            },
-        )
-    }
-
-    if (showListDialog) {
-        ListEditorDialog(
-            initial = null,
-            onDismiss = { showListDialog = false },
-            onSave = { name, emoji, pinned ->
-                showListDialog = false
-                vm.createList(name, emoji, pinned, onOpenList)
-            },
-        )
-    }
-
-    if (showWatchSheet) {
-        WatchEditorSheet(
-            editingItem = null,
-            initialTags = emptyList(),
-            availableTags = allTags.map { it.name },
-            onDismiss = { showWatchSheet = false },
-            onSave = { id, title, kind, note, tags ->
-                showWatchSheet = false
-                vm.saveWatchItem(id, title, kind, note, tags)
-            },
-        )
-    }
-
-    if (showDebtSheet) {
-        DebtEditorSheet(
-            editingDebt = null,
-            knownPeople = openDebts.map { it.person },
-            today = state.today,
-            onDismiss = { showDebtSheet = false },
-            onSave = { id, direction, person, cents, desc, day ->
-                showDebtSheet = false
-                vm.saveDebt(id, direction, person, cents, desc, day)
-            },
-        )
-    }
+    CaptureSheets(
+        state = capture,
+        container = container,
+        onNewNote = onNewNote,
+        onNewLink = onNewLink,
+        onNewReminder = onNewReminder,
+        onNewDate = onNewDate,
+        onOpenList = onOpenList,
+    )
 
     val targetUpdate = availableUpdate
     if (showUpdateSheet && targetUpdate != null) {

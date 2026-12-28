@@ -98,7 +98,6 @@ class BrainViewModelTest {
         notes = notes,
         links = links,
         tasks = tasks,
-        tags = tags,
         search = search,
         logicalDay = logicalDay,
         debts = debts,

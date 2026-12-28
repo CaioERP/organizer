@@ -18,12 +18,10 @@ import com.personalorganizer.data.repo.Link
 import com.personalorganizer.data.repo.LinkRepository
 import com.personalorganizer.data.repo.ListRepository
 import com.personalorganizer.data.repo.NoteRepository
-import com.personalorganizer.data.repo.TagRepository
 import com.personalorganizer.data.repo.TaskItem
 import com.personalorganizer.data.repo.TaskRepository
 import com.personalorganizer.data.repo.UpcomingDate
 import com.personalorganizer.data.repo.WatchRepository
-import com.personalorganizer.domain.debts.DebtDirection
 import com.personalorganizer.domain.watch.WatchKind
 import com.personalorganizer.domain.watch.WatchStatus
 import com.personalorganizer.feature.brain.reminders.RemindersSubTab
@@ -70,11 +68,8 @@ data class BrainUiState(
     val openDebts: List<DebtEntity> = emptyList(),
     val debtGroups: List<PersonDebts> = emptyList(),
     val paidDebts: List<DebtEntity> = emptyList(),
-    val availableTags: List<String> = emptyList(),
     /** Chaves (`task_1`, `rem_2`, `debt_3`) de itens deslizados que aguardam o Desfazer. */
     val hiddenKeys: Set<String> = emptySet(),
-    /** `false` até as listas chegarem do banco; evita fechar uma folha restaurada antes de saber se o item existe. */
-    val loaded: Boolean = false,
 )
 
 internal fun taskKey(id: Long) = "task_$id"
@@ -96,7 +91,6 @@ private data class BrainData(
     val links: List<Link>,
     val pendingTasks: List<TaskItem>,
     val completedTasks: List<TaskItem>,
-    val availableTags: List<String>,
 )
 
 private data class BrainBData(
@@ -116,7 +110,6 @@ class BrainViewModel(
     private val notes: NoteRepository,
     private val links: LinkRepository,
     private val tasks: TaskRepository,
-    private val tags: TagRepository,
     private val search: BrainSearch,
     private val logicalDay: LogicalDay,
     private val brainReminders: BrainReminderRepository? = null,
@@ -161,14 +154,12 @@ class BrainViewModel(
         links.observeAll(),
         tasks.observePending(),
         tasks.observeCompleted(),
-        tags.observeAll(),
-    ) { allNotes, allLinks, pending, completed, allTags ->
+    ) { allNotes, allLinks, pending, completed ->
         BrainData(
             notes = allNotes,
             links = allLinks,
             pendingTasks = pending,
             completedTasks = completed,
-            availableTags = allTags.map { it.name },
         )
     }
 
@@ -277,9 +268,7 @@ class BrainViewModel(
             openDebts = bData.openDebts,
             debtGroups = bData.debtGroups,
             paidDebts = bData.paidDebts,
-            availableTags = data.availableTags,
             hiddenKeys = hidden,
-            loaded = true,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -333,22 +322,6 @@ class BrainViewModel(
                 } else {
                     tasks.reopen(task.id)
                 }
-            }
-        }
-    }
-
-    fun saveTask(id: Long?, title: String, note: String?, important: Boolean, tags: List<String>) {
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                tasks.save(id, title, note, important, tags)
-            }
-        }
-    }
-
-    fun deleteTask(id: Long) {
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                tasks.delete(id)
             }
         }
     }
@@ -419,15 +392,6 @@ class BrainViewModel(
         }
     }
 
-    fun saveWatchItem(id: Long?, title: String, kind: WatchKind, note: String?, tags: List<String>) {
-        val repo = watchItems ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                repo.save(id, title, kind, note, tags)
-            }
-        }
-    }
-
     fun setWatchStatus(id: Long, status: WatchStatus) {
         val repo = watchItems ?: return
         viewModelScope.launch {
@@ -442,31 +406,6 @@ class BrainViewModel(
         viewModelScope.launch {
             withContext(NonCancellable) {
                 repo.setRating(id, rating)
-            }
-        }
-    }
-
-    fun deleteWatchItem(id: Long) {
-        val repo = watchItems ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                repo.delete(id)
-            }
-        }
-    }
-
-    fun saveDebt(
-        id: Long?,
-        direction: DebtDirection,
-        person: String,
-        amountCents: Long,
-        description: String?,
-        day: LocalDate,
-    ) {
-        val repo = debts ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                repo.save(id, direction, person, amountCents, description, day)
             }
         }
     }
@@ -502,15 +441,6 @@ class BrainViewModel(
         viewModelScope.launch {
             withContext(NonCancellable) {
                 repo.reopen(id)
-            }
-        }
-    }
-
-    fun deleteDebt(id: Long) {
-        val repo = debts ?: return
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                repo.delete(id)
             }
         }
     }

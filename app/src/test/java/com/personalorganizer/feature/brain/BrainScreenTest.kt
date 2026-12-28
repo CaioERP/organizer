@@ -511,7 +511,6 @@ class BrainScreenTest {
     private fun manyNotesState(filter: BrainFilter = BrainFilter.ALL) = BrainUiState(
         today = today,
         filter = filter,
-        loaded = true,
         feed = listOf(
             today to (0 until 40).map { i ->
                 BrainItem.NoteItem(Note(i + 1L, today, "Nota $i", "corpo $i", emptyList(), emptyList(), 100L - i))
